@@ -68,6 +68,17 @@ def test_rollback_is_reversible(db: Path) -> None:
         }
     assert {"audit_log", "approvals"} <= tables
 
+    assert rollback_last(db) == "005_mcp"
+    with open_database(db) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+    assert "mcp_servers" not in tables
+    assert "mcp_tools" not in tables
+
     assert rollback_last(db) == "004_memories"
     with open_database(db) as connection:
         tables = {

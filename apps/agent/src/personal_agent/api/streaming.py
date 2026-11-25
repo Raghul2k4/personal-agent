@@ -6,6 +6,7 @@ import json
 import os
 from collections.abc import AsyncIterator
 
+from personal_agent.mcp.router import select_tools
 from personal_agent.memory.extract import extract_memories
 from personal_agent.memory.store import save_memory, search_memories
 from personal_agent.providers.base import Message
@@ -117,7 +118,8 @@ async def chat_events(
         model_id, model_event = _begin_step(task.id, "Call model")
         yield frame(model_event)
         tool_calls = []
-        async for chunk in get_provider().stream(messages, registry.definitions()):
+        selected_tools = select_tools(request.message, registry.definitions())
+        async for chunk in get_provider().stream(messages, selected_tools):
             if cancellations.is_cancelled(task.id):
                 break
             if chunk.text:

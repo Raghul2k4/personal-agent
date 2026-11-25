@@ -109,9 +109,39 @@ DROP INDEX IF EXISTS idx_memories_category;
 DROP TABLE IF EXISTS memories;
 """
 
+MCP_UP = """
+CREATE TABLE IF NOT EXISTS mcp_servers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    command TEXT NOT NULL,
+    args_json TEXT NOT NULL,
+    cwd TEXT,
+    status TEXT NOT NULL,
+    last_error TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mcp_tools (
+    id TEXT PRIMARY KEY,
+    server_id TEXT NOT NULL REFERENCES mcp_servers(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    external_name TEXT NOT NULL,
+    description TEXT,
+    schema_json TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(server_id, name)
+);
+"""
+
+MCP_DOWN = """
+DROP TABLE IF EXISTS mcp_tools;
+DROP TABLE IF EXISTS mcp_servers;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
     ("003_tasks", TASKS_UP, TASKS_DOWN),
     ("004_memories", MEMORIES_UP, MEMORIES_DOWN),
+    ("005_mcp", MCP_UP, MCP_DOWN),
 )

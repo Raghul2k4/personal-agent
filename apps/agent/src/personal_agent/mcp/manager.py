@@ -1,0 +1,259 @@
+"""MCP server configuration, discovery, status, and tool execution.
+
+Connections are opened per operation (stdio subprocess), so there is no always-on
+network presence. Discovered tools are registered into the single tool registry
+with a prefixed name to avoid collisions with built-in tools.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from personal_agent.storage.database import open_database
+from personal_agent.tools.base import Tool, ToolDefinition, ToolResult
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _slug(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_") or "server"
+
+
+@dataclass(frozen=True)
+class MCPServer:
+    id: str
+    name: str
+    command: str
+    args: list[str]
+    cwd: str | None
+    status: str
+    last_error: str | None
+    created_at: str
+
+
+@dataclass(frozen=True)
+class MCPToolRecord:
+    id: str
+    server_id: str
+    name: str
+    external_name: str
+    description: str
+    schema: dict[str, object]
+    enabled: bool
+
+
+def _server(row: object) -> MCPServer:
+    return MCPServer(
+        row["id"],  # type: ignore[index]
+        row["name"],  # type: ignore[index]
+        row["command"],  # type: ignore[index]
+        json.loads(row["args_json"]),  # type: ignore[index]
+        row["cwd"],  # type: ignore[index]
+        row["status"],  # type: ignore[index]
+        row["last_error"],  # type: ignore[index]
+        row["created_at"],  # type: ignore[index]
+    )
+
+
+def _tool(row: object) -> MCPToolRecord:
+    return MCPToolRecord(
+        row["id"],  # type: ignore[index]
+        row["server_id"],  # type: ignore[index]
+        row["name"],  # type: ignore[index]
+        row["external_name"],  # type: ignore[index]
+        row["description"] or "",  # type: ignore[index]
+        json.loads(row["schema_json"]),  # type: ignore[index]
+        bool(row["enabled"]),  # type: ignore[index]
+    )
+
+
+class MCPToolAdapter(Tool):
+    """Adapts a discovered MCP tool into the local tool contract."""
+
+    def __init__(self, record: MCPToolRecord, manager: MCPManager) -> None:
+        self.record = record
+        self.manager = manager
+        self.definition = ToolDefinition(
+            name=record.name,
+            description=record.description or f"MCP tool {record.external_name}",
+            parameters=record.schema,
+            action_class="execute",
+        )
+
+    def scope_allowed(self, args: dict[str, object]) -> bool:
+        return self.record.enabled
+
+    def risk_for(self, args: dict[str, object]) -> str:
+        # External tools are not trusted with silent execution.
+        return "sensitive"
+
+    async def execute(
+        self,
+        args: dict[str, object],
+        on_output: object | None = None,
+        should_cancel: object | None = None,
+    ) -> ToolResult:
+        try:
+            text = await self.manager.call_tool(self.record.id, args)
+        except Exception as exc:
+            return ToolResult(False, f"MCP tool failed: {exc}")
+        return ToolResult(True, text)
+
+
+class MCPManager:
+    def add_server(
+        self, name: str, command: str, args: list[str] | None = None, cwd: str | None = None
+    ) -> MCPServer:
+        if not name.strip() or not command.strip():
+            raise ValueError("name and command are required")
+        server = MCPServer(
+            uuid.uuid4().hex, name.strip(), command.strip(), list(args or []), cwd,
+            "disconnected", None, _now(),
+        )
+        with open_database() as connection:
+            connection.execute(
+                "INSERT INTO mcp_servers(id, name, command, args_json, cwd, status, "
+                "last_error, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
+                (server.id, server.name, server.command, json.dumps(server.args),
+                 server.cwd, server.status, server.created_at),
+            )
+            connection.commit()
+        return server
+
+    def remove_server(self, server_id: str) -> bool:
+        with open_database() as connection:
+            cursor = connection.execute(
+                "DELETE FROM mcp_servers WHERE id = ?", (server_id,)
+            )
+            connection.commit()
+        return cursor.rowcount > 0
+
+    def list_servers(self) -> list[MCPServer]:
+        with open_database() as connection:
+            rows = connection.execute(
+                "SELECT * FROM mcp_servers ORDER BY created_at DESC"
+            ).fetchall()
+        return [_server(row) for row in rows]
+
+    def get_server(self, server_id: str) -> MCPServer | None:
+        with open_database() as connection:
+            row = connection.execute(
+                "SELECT * FROM mcp_servers WHERE id = ?", (server_id,)
+            ).fetchone()
+        return _server(row) if row else None
+
+    def list_tools(self, server_id: str | None = None) -> list[MCPToolRecord]:
+        with open_database() as connection:
+            if server_id:
+                rows = connection.execute(
+                    "SELECT * FROM mcp_tools WHERE server_id = ? ORDER BY name",
+                    (server_id,),
+                ).fetchall()
+            else:
+                rows = connection.execute("SELECT * FROM mcp_tools ORDER BY name").fetchall()
+        return [_tool(row) for row in rows]
+
+    def set_tool_enabled(self, tool_id: str, enabled: bool) -> bool:
+        with open_database() as connection:
+            cursor = connection.execute(
+                "UPDATE mcp_tools SET enabled = ? WHERE id = ?",
+                (int(enabled), tool_id),
+            )
+            connection.commit()
+        self.register_tools()
+        return cursor.rowcount > 0
+
+    @asynccontextmanager
+    async def _session(self, server: MCPServer):
+        params = StdioServerParameters(
+            command=server.command, args=server.args, cwd=server.cwd
+        )
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                yield session
+
+    def _set_status(self, server_id: str, status: str, error: str | None) -> None:
+        with open_database() as connection:
+            connection.execute(
+                "UPDATE mcp_servers SET status = ?, last_error = ? WHERE id = ?",
+                (status, error, server_id),
+            )
+            connection.commit()
+
+    async def test_server(self, server_id: str) -> MCPServer:
+        server = self.get_server(server_id)
+        if server is None:
+            raise ValueError("unknown MCP server")
+        try:
+            async with self._session(server) as session:
+                listed = await session.list_tools()
+            self._upsert_tools(server, listed.tools)
+            self._set_status(server_id, "connected", None)
+        except Exception as exc:
+            self._set_status(server_id, "error", str(exc)[:500])
+        self.register_tools()
+        updated = self.get_server(server_id)
+        assert updated is not None
+        return updated
+
+    def _upsert_tools(self, server: MCPServer, tools: object) -> None:
+        prefix = _slug(server.name)
+        with open_database() as connection:
+            for tool in tools:  # type: ignore[union-attr]
+                external = str(tool.name)
+                name = f"mcp_{prefix}_{_slug(external)}"
+                schema = dict(getattr(tool, "inputSchema", None) or {"type": "object"})
+                connection.execute(
+                    "INSERT INTO mcp_tools(id, server_id, name, external_name, description, "
+                    "schema_json, enabled) VALUES (?, ?, ?, ?, ?, ?, 1) "
+                    "ON CONFLICT(server_id, name) DO UPDATE SET "
+                    "external_name = excluded.external_name, "
+                    "description = excluded.description, schema_json = excluded.schema_json",
+                    (uuid.uuid4().hex, server.id, name, external,
+                     getattr(tool, "description", "") or "", json.dumps(schema)),
+                )
+            connection.commit()
+
+    async def call_tool(self, tool_id: str, arguments: dict[str, object]) -> str:
+        tools = {item.id: item for item in self.list_tools()}
+        record = tools.get(tool_id)
+        if record is None:
+            raise ValueError("unknown MCP tool")
+        if not record.enabled:
+            raise ValueError("MCP tool is disabled")
+        server = self.get_server(record.server_id)
+        if server is None:
+            raise ValueError("MCP server no longer exists")
+        async with self._session(server) as session:
+            result = await session.call_tool(record.external_name, arguments)
+        if getattr(result, "isError", False):
+            raise RuntimeError("MCP tool returned an error")
+        parts = [
+            getattr(item, "text", str(item))
+            for item in getattr(result, "content", [])
+        ]
+        return "\n".join(parts)
+
+    def register_tools(self) -> None:
+        """Register all enabled discovered tools into the shared registry."""
+        from personal_agent.runtime import registry
+
+        for name in [name for name in registry.names() if name.startswith("mcp_")]:
+            registry.unregister(name)
+        for record in self.list_tools():
+            if record.enabled:
+                registry.register(MCPToolAdapter(record, self))
+
+
+manager = MCPManager()

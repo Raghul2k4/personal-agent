@@ -31,6 +31,12 @@ class ToolRegistry:
     def register(self, tool: Tool) -> None:
         self._tools[tool.definition.name] = tool
 
+    def names(self) -> list[str]:
+        return list(self._tools)
+
+    def unregister(self, name: str) -> None:
+        self._tools.pop(name, None)
+
     def get(self, name: str) -> Tool:
         if name not in self._tools:
             raise UnknownToolError(f"unknown tool: {name}")

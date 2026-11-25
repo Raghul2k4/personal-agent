@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from personal_agent.health import probe
+from personal_agent.mcp.manager import manager as mcp_manager
 from personal_agent.memory.store import (
     delete_memory,
     list_memories,
@@ -41,6 +42,10 @@ from .schemas import (
     ChatRequest,
     ChatResponse,
     ConversationSummary,
+    MCPServerCreateRequest,
+    MCPServerRecord,
+    MCPToolRecordSchema,
+    MCPToolUpdateRequest,
     MemoryRecord,
     MemoryUpdateRequest,
     MessageRecord,
@@ -75,6 +80,7 @@ def _resolve_conversation(connection: sqlite3.Connection, requested: str | None)
 def create_app() -> FastAPI:
     """Build the bridge application, including local storage migrations."""
     initialize()
+    mcp_manager.register_tools()
     app = FastAPI(title="Personal Agent Bridge", version="0.1.0")
 
     @app.get("/health")
@@ -96,6 +102,82 @@ def create_app() -> FastAPI:
                 MessageRecord(**vars(item))
                 for item in get_messages(connection, conversation_id)
             ]
+
+    @app.get("/mcp/servers", dependencies=[Depends(verify_token)])
+    def mcp_servers() -> list[MCPServerRecord]:
+        return [
+            MCPServerRecord(
+                id=item.id,
+                name=item.name,
+                command=item.command,
+                args=item.args,
+                cwd=item.cwd,
+                status=item.status,
+                last_error=item.last_error,
+                created_at=item.created_at,
+            )
+            for item in mcp_manager.list_servers()
+        ]
+
+    @app.post("/mcp/servers", dependencies=[Depends(verify_token)])
+    def add_mcp_server(request: MCPServerCreateRequest) -> MCPServerRecord:
+        try:
+            item = mcp_manager.add_server(
+                request.name, request.command, request.args, request.cwd
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return MCPServerRecord(
+            id=item.id,
+            name=item.name,
+            command=item.command,
+            args=item.args,
+            cwd=item.cwd,
+            status=item.status,
+            last_error=item.last_error,
+            created_at=item.created_at,
+        )
+
+    @app.delete("/mcp/servers/{server_id}", dependencies=[Depends(verify_token)])
+    def remove_mcp_server(server_id: str) -> dict[str, bool]:
+        removed = mcp_manager.remove_server(server_id)
+        mcp_manager.register_tools()
+        return {"ok": removed}
+
+    @app.post("/mcp/servers/{server_id}/test", dependencies=[Depends(verify_token)])
+    async def test_mcp_server(server_id: str) -> MCPServerRecord:
+        try:
+            item = await mcp_manager.test_server(server_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return MCPServerRecord(
+            id=item.id,
+            name=item.name,
+            command=item.command,
+            args=item.args,
+            cwd=item.cwd,
+            status=item.status,
+            last_error=item.last_error,
+            created_at=item.created_at,
+        )
+
+    @app.get("/mcp/tools", dependencies=[Depends(verify_token)])
+    def mcp_tools() -> list[MCPToolRecordSchema]:
+        return [
+            MCPToolRecordSchema(
+                id=item.id,
+                server_id=item.server_id,
+                name=item.name,
+                external_name=item.external_name,
+                description=item.description,
+                enabled=item.enabled,
+            )
+            for item in mcp_manager.list_tools()
+        ]
+
+    @app.patch("/mcp/tools/{tool_id}", dependencies=[Depends(verify_token)])
+    def set_mcp_tool(tool_id: str, change: MCPToolUpdateRequest) -> dict[str, bool]:
+        return {"ok": mcp_manager.set_tool_enabled(tool_id, change.enabled)}
 
     @app.get("/monitoring", dependencies=[Depends(verify_token)])
     def monitoring_settings() -> MonitoringSettingsRecord:

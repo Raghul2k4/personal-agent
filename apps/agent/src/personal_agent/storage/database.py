@@ -11,7 +11,7 @@ from pathlib import Path
 from .schema import MIGRATIONS
 
 DB_PATH_ENV = "AGENT_DB_PATH"
-DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "agent.db"
+DEFAULT_DB_PATH = Path(__file__).resolve().parents[3] / "data" / "agent.db"
 
 
 def db_path() -> Path:

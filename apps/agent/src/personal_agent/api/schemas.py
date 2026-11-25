@@ -63,6 +63,37 @@ class ApprovalDecisionRequest(ContractModel):
     remember: bool = False
 
 
+class MCPServerRecord(ContractModel):
+    id: str
+    name: str
+    command: str
+    args: list[str]
+    cwd: str | None = None
+    status: str
+    last_error: str | None = None
+    created_at: str
+
+
+class MCPToolRecordSchema(ContractModel):
+    id: str
+    server_id: str
+    name: str
+    external_name: str
+    description: str
+    enabled: bool
+
+
+class MCPServerCreateRequest(ContractModel):
+    name: str
+    command: str
+    args: list[str] = []
+    cwd: str | None = None
+
+
+class MCPToolUpdateRequest(ContractModel):
+    enabled: bool
+
+
 class MonitoringSettingsRecord(ContractModel):
     """Which system metrics the agent is allowed to collect."""
 
