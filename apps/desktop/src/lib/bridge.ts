@@ -21,6 +21,7 @@ import type {
   MCPToolSummary,
   MemoryRecord,
   MessageRecord,
+  MobileDeviceSummary,
   MonitoringSettings,
   NotificationRecord,
   ShellStatus,
@@ -110,6 +111,10 @@ async function bridge<T>(
         method: "PATCH",
         body: JSON.stringify({ [String(args.metric)]: args.enabled }),
       });
+    case "get_pair_code":
+      return http<T>("/mobile/pair-code");
+    case "list_mobile_devices":
+      return http<T>("/mobile/devices");
     case "list_automations":
       return http<T>("/automations");
     case "create_automation":
@@ -267,6 +272,14 @@ export function decideApproval(
   remember: boolean,
 ): Promise<void> {
   return bridge<void>("decide_approval", { approvalId, approved, remember });
+}
+
+export function getPairCode(): Promise<{ code: string; expiresAt: number }> {
+  return bridge<{ code: string; expiresAt: number }>("get_pair_code");
+}
+
+export function listMobileDevices(): Promise<MobileDeviceSummary[]> {
+  return bridge<MobileDeviceSummary[]>("list_mobile_devices");
 }
 
 export function listAutomations(): Promise<AutomationRecord[]> {

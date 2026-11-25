@@ -12,6 +12,7 @@ import { CalendarPanel } from "@/features/calendar/CalendarPanel";
 import { ChatPanel } from "@/features/chat/ChatPanel";
 import { McpPanel } from "@/features/mcp/McpPanel";
 import { MemoryPanel } from "@/features/memory/MemoryPanel";
+import { MobilePanel } from "@/features/mobile/MobilePanel";
 import { SystemPanel } from "@/features/system/SystemPanel";
 import {
   getConversationMessages,
@@ -34,7 +35,7 @@ function initialMode(): Mode {
 export default function App() {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [sideTab, setSideTab] = useState<
-    "activity" | "memory" | "system" | "mcp" | "calendar" | "automations"
+    "activity" | "memory" | "system" | "mcp" | "calendar" | "automations" | "mobile"
   >("activity");
   const [status, setStatus] = useState<ShellStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -165,7 +166,15 @@ export default function App() {
         <aside className="flex w-64 shrink-0 flex-col border-l border-white/10">
           <div className="flex gap-1 border-b border-white/10 p-2" role="tablist" aria-label="Side panel">
             {(
-              ["activity", "memory", "system", "mcp", "calendar", "automations"] as const
+              [
+                "activity",
+                "memory",
+                "system",
+                "mcp",
+                "calendar",
+                "automations",
+                "mobile",
+              ] as const
             ).map((tab) => (
               <button
                 key={tab}
@@ -193,8 +202,10 @@ export default function App() {
             <McpPanel />
           ) : sideTab === "calendar" ? (
             <CalendarPanel />
-          ) : (
+          ) : sideTab === "automations" ? (
             <AutomationPanel />
+          ) : (
+            <MobilePanel />
           )}
         </aside>
       </div>

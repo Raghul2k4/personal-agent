@@ -43,6 +43,14 @@ export interface MessageRecord {
   createdAt: string;
 }
 
+/** A paired mobile device. */
+export interface MobileDeviceSummary {
+  id: string;
+  name: string;
+  pairedAt: string;
+  lastSeenAt: string;
+}
+
 /** A scheduled automation. */
 export interface AutomationRecord {
   id: string;

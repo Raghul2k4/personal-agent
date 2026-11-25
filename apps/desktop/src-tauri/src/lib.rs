@@ -390,6 +390,25 @@ pub struct NotificationWire {
     pub created_at: String,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileDeviceWire {
+    pub id: String,
+    pub name: String,
+    pub paired_at: String,
+    pub last_seen_at: String,
+}
+
+#[tauri::command]
+async fn get_pair_code() -> Result<serde_json::Value, String> {
+    api_request(reqwest::Method::GET, "/mobile/pair-code", None).await
+}
+
+#[tauri::command]
+async fn list_mobile_devices() -> Result<Vec<MobileDeviceWire>, String> {
+    api_request(reqwest::Method::GET, "/mobile/devices", None).await
+}
+
 #[tauri::command]
 async fn list_automations() -> Result<Vec<AutomationWire>, String> {
     api_request(reqwest::Method::GET, "/automations", None).await
@@ -887,6 +906,8 @@ pub fn run() {
             list_calendar_events,
             get_calendar_mode,
             set_calendar_mode,
+            get_pair_code,
+            list_mobile_devices,
             list_automations,
             create_automation,
             update_automation,
