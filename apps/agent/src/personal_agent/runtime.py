@@ -9,6 +9,7 @@ from personal_agent.tools.launch_app import LaunchApplicationTool
 from personal_agent.tools.read_file import ReadFileTool
 from personal_agent.tools.registry import ToolRegistry
 from personal_agent.tools.search_files import SearchFilesTool
+from personal_agent.tools.terminal import TerminalTool
 
 
 class ApprovalBroker:
@@ -78,3 +79,4 @@ registry = ToolRegistry()
 registry.register(LaunchApplicationTool())
 registry.register(SearchFilesTool())
 registry.register(ReadFileTool())
+registry.register(TerminalTool())

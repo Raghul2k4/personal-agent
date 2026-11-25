@@ -5,6 +5,10 @@ $env:PERSONAL_AGENT_SESSION_TOKEN = [guid]::NewGuid().ToString("N")
 $env:AGENT_BASE_URL = "http://127.0.0.1:8787"
 $env:AGENT_PROVIDER = "mock"
 $env:AGENT_DB_PATH = Join-Path $env:TEMP "personal-agent-tools-verify.db"
+$terminalRoot = Join-Path $env:TEMP "personal-agent-tools-verify-root"
+New-Item -ItemType Directory -Force -Path $terminalRoot | Out-Null
+$env:AGENT_ALLOWED_ROOTS = $terminalRoot
+$env:AGENT_TERMINAL_CWD = $terminalRoot
 if (Test-Path $env:AGENT_DB_PATH) {
   Remove-Item $env:AGENT_DB_PATH -Force
 }
@@ -79,6 +83,16 @@ async def main():
         print("SECOND_EVENTS:", second_types)
         if "approval-request" in second_types:
             raise SystemExit("remembered approval should skip the gate on the next call")
+
+        terminal_types = []
+        async with client.stream("POST", BASE + "/chat/stream", headers=AUTH,
+                                 json={"message": "get date"}) as response:
+            async for line in response.aiter_lines():
+                if line.startswith("data:"):
+                    terminal_types.append(json.loads(line.removeprefix("data:"))["type"])
+        print("TERMINAL_EVENTS:", terminal_types)
+        if "tool-result" not in terminal_types:
+            raise SystemExit("terminal tool call did not produce a result")
 
 asyncio.run(main())
 '@ | & $python -

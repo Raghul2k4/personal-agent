@@ -146,8 +146,19 @@ async def chat_events(
                     yield frame({"type": "task-cancelled", "taskId": task.id})
                     return
 
-            result = await registry.finish(prepared, approval_result)
-            reply += result.message + "\n"
+            captured: list[str] = []
+            result = await registry.finish(
+                prepared,
+                approval_result,
+                on_output=captured.append,
+                should_cancel=lambda: cancellations.is_cancelled(task.id),
+            )
+            streamed = "".join(captured) or (result.message + "\n")
+            for piece in captured or [streamed]:
+                reply += piece
+                yield frame(
+                    {"type": "delta", "conversationId": conversation_id, "text": piece}
+                )
             yield frame(
                 _end_step(
                     task.id,

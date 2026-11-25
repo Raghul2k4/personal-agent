@@ -23,5 +23,12 @@ class MockProvider:
                 )
             )
             return
+        if tools and "get date" in last.lower():
+            yield StreamChunk(
+                tool_calls=(
+                    ToolCall("call_term", "run_terminal", '{"command": "Get-Date"}'),
+                )
+            )
+            return
         for part in ("echo: ", last):
             yield StreamChunk(text=part)
