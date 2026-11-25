@@ -70,6 +70,14 @@ export function ChatPanel({
       }
       if (event.type === "error") {
         setError(event.message);
+        if (activeAssistantId.current !== null) {
+          const id = activeAssistantId.current;
+          setEntries((current) =>
+            current.map((entry) =>
+              entry.id === id ? { ...entry, text: event.message } : entry,
+            ),
+          );
+        }
       }
       if (event.type === "approval-request") {
         setApproval({
@@ -138,7 +146,13 @@ export function ChatPanel({
       );
       onTurnComplete(response.conversationId);
     } catch (cause) {
-      setError(String(cause));
+      const message = String(cause);
+      setError(message);
+      setEntries((current) =>
+        current.map((entry) =>
+          entry.id === assistantId ? { ...entry, text: message } : entry,
+        ),
+      );
     } finally {
       activeAssistantId.current = null;
       setBusy(false);

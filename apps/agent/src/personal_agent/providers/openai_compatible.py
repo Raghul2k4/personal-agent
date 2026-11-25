@@ -24,7 +24,7 @@ BASE_URL_ENV = "OPENAI_BASE_URL"
 MODEL_ENV = "AGENT_MODEL"
 DEFAULT_BASE_URL = "https://ai-gateway.kilo.ai/api/v1"
 DEFAULT_MODEL = "kilo-auto/free"
-RATE_LIMIT_RETRIES = 3
+RATE_LIMIT_RETRIES = 4
 
 
 class CompletionChunk(BaseModel):
@@ -135,8 +135,15 @@ class OpenAICompatibleProvider:
                     return
                 except ProviderError as exc:
                     if exc.status_code != 429 or attempt == RATE_LIMIT_RETRIES - 1:
+                        if exc.status_code == 429:
+                            raise ProviderError(
+                                "Free models are temporarily rate-limited. "
+                                "Try again shortly, or set AGENT_MODEL to a specific "
+                                "free model ID if the router keeps failing.",
+                                status_code=429,
+                            ) from exc
                         raise
-                    await asyncio.sleep(0.5 * (attempt + 1))
+                    await asyncio.sleep(0.5 * (2**attempt))
 
     async def _stream_single(
         self,
@@ -162,11 +169,13 @@ class OpenAICompatibleProvider:
                 },
                 json=payload,
             ) as response:
+                if response.status_code == 429:
+                    raise ProviderError("provider rate-limited", status_code=429)
                 if response.status_code != 200:
                     body = await response.aread()
                     raise ProviderError(
                         f"gateway returned {response.status_code}: "
-                        f"{body[:300].decode('utf-8', errors='replace')}",
+                        f"{body[:200].decode('utf-8', errors='replace')}",
                         status_code=response.status_code,
                     )
                 accumulated: dict[int, dict[str, str]] = {}

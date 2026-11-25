@@ -51,6 +51,8 @@ The token lives in the parent shell and the two local processes for the native a
 `dev.ps1` also exports it as `VITE_AGENT_SESSION_TOKEN` **only** for the optional
 browser preview. The Kilo API key is read from Windows Credential Manager by the
 Python provider adapter. The model defaults to `kilo-auto/free` (free models only).
+The router is retried on HTTP 429; if it stays rate-limited, set `AGENT_MODEL` to a
+currently free model ID from the gateway's `GET /models` endpoint.
 
 ### Browser preview (optional)
 
