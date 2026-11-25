@@ -5,21 +5,20 @@ milestone-level view.
 
 | Milestone | Slices | Outcome | Status |
 |---|---|---|---|
-| A — Foundation & MVP | 0–3 | Bootable app, streamed chat, persisted history | **In progress (Slice 0)** |
+| A — Foundation & MVP | 0–3 | Bootable app, streamed chat, persisted history | **In progress (Slice 1)** |
 | B — First operator | 4–7 | Scoped tools, activity center, approvals, terminal | Planned |
 | C — Intelligence | 8–11 | Memory, monitoring, MCP, LangGraph | Planned |
 | D — Companion | 12–14 | Voice, scheduling, automations | Planned |
 | E — Mobile & release | 15–16 | Flutter companion, installer, security audit | Planned |
 
-## Current status (Slice 0)
+## Current status (after Slice 1)
 
-- [x] npm workspace root + shared contracts package
-- [x] Tauri 2 desktop shell with React 19, TypeScript, Tailwind 4, ESLint
-- [x] Python venv, editable install, pytest + Ruff checks
-- [x] Repository docs, `.gitignore`, `.env.example`, check script
-- [x] Rust native build verified (`cargo check` green after installing VS Build Tools)
-- [x] Git repository initialised with four atomic commits on `main`
-- [x] `npm run tauri dev` window verified (`personal-agent-desktop.exe` launched)
+- [x] Slice 0 — toolchain, shell, workspace, docs, git, native window verified
+- [x] Shared `ChatRequest`/`ChatResponse` contract (TS + Pydantic, camelCase)
+- [x] FastAPI bridge on loopback with per-session bearer-token auth
+- [x] Tauri `send_message` command with token held in the native process
+- [x] Chat panel with send/input/response rendering
+- [ ] Live bridge verification (`scripts/verify-bridge.ps1`)
 
 ## Environment note
 

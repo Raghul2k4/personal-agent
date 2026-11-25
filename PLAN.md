@@ -611,21 +611,18 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 0 is the current slice**, split into 0a desktop scaffold, 0b Python scaffold, and
-0c docs/config/git. Do not begin Slice 1 until the Rust blocker below is resolved and
-Checkpoint A's checks are green.
+**Slice 1 is complete.** The next slice is Slice 2 (real OpenAI-compatible provider
+with SSE streaming). Do not begin Slice 3 until Slice 2's checks are green.
 
 ### Environment note
 
-The MSVC linker was missing at first; *Visual Studio Build Tools 2022* with the
-**C++ build tools** workload has now been installed. `cargo check` passes when run
-with `vcvars64.bat` loaded (`scripts/check-rust.ps1`).
+*Visual Studio Build Tools 2022* with the **C++ build tools** workload is installed.
+`cargo check` and `cargo test` pass when run with `vcvars64.bat` loaded
+(`scripts/check-rust.ps1`).
 
-### Slice 0 sub-slice status
+### Completed slice status
 
-- [x] 0a — desktop scaffold, Tailwind, ESLint, `get_status`, checks green
-- [x] 0b — Python venv, editable install, pytest + Ruff green
-- [x] 0c — docs, `.env.example`, `.gitignore`, scripts, git init
-- [x] Rust native build verification — `cargo check` green
-- [x] `npm run tauri dev` window verified — `personal-agent-desktop.exe` launched,
-  Vite ready with no dependency-scan errors
+- [x] Slice 0 — toolchain, shell, workspace, docs, git, native window verified
+- [x] Slice 1 — shared chat contract, FastAPI bridge with loopback + token auth,
+  Tauri `send_message`, chat panel, echo verified through Rust and in the browser
+- [ ] Slice 2 — real model adapter + SSE streaming

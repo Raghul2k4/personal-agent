@@ -5,13 +5,19 @@
 Slice 0 establishes the repository hygiene baseline. The permission and approval
 architecture described here is **planned** and lands in Slice 4; it is not yet implemented.
 
-## Baseline (Slice 0)
+## Baseline (Slices 0–1)
 
 - `.gitignore` excludes `.env`, virtualenvs, build output, local databases, and caches.
 - `.env.example` holds non-secret configuration only (host, port, model IDs, scopes).
 - API keys and OAuth tokens will be stored in the Windows Credential Manager, never in
   source, `.env`, or the local database.
-- The Python bridge will bind to `127.0.0.1` only and require a per-session token.
+- The Python bridge binds to loopback only: a non-loopback `AGENT_HOST` is rejected
+  before uvicorn starts.
+- Every `/chat` request requires a bearer token, compared in constant time via
+  `hmac.compare_digest`. Missing or wrong tokens get 401. `/health` is unauthenticated
+  for readiness checks only.
+- `scripts/dev.ps1` generates a fresh random token per run and passes it only to the
+  Python and Rust processes. The webview calls a Tauri command and never handles the token.
 - Desktop/mobile remote access will use Supabase auth + pairing, never port forwarding.
 
 ## Permission model (target)
@@ -38,6 +44,7 @@ Enforcement rules:
 
 ## Known gaps
 
-- No authentication on any endpoint yet (no endpoints beyond the native shell command).
-- No audit log yet.
-- No credential store integration yet.
+- The session token is passed via process environment, not the OS credential store.
+  This is acceptable for a local dev slice but must be replaced before release.
+- No audit log yet (lands with the tool registry in Slice 4).
+- The chat endpoint currently echoes input; no model, tools, or persistence yet.

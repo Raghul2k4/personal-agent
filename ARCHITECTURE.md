@@ -8,9 +8,9 @@
 | Layer | Technology | Status |
 |---|---|---|
 | Desktop shell | Tauri 2 + Rust | Slice 0: window + `get_status` command |
-| Desktop UI | React 19 + TypeScript + Tailwind 4 + shadcn-style primitives | Slice 0: shell status panel |
-| Shared contracts | `packages/contracts` (TypeScript) | Slice 0: `ShellStatus` |
-| Agent runtime | Python 3.10+, FastAPI (planned) | Slice 0: package + health probe only |
+| Desktop UI | React 19 + TypeScript + Tailwind 4 + shadcn-style primitives | Slice 1: chat panel + bridge client |
+| Shared contracts | `packages/contracts` (TypeScript) | Slice 1: `ShellStatus`, `ChatRequest`, `ChatResponse` |
+| Agent runtime | Python 3.10+, FastAPI | Slice 1: loopback bridge with token auth |
 | Local storage | SQLite (planned) | Not implemented |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
@@ -18,17 +18,19 @@
 
 ## Communication flow (intended)
 
-1. React UI calls a Tauri command.
-2. The Rust shell forwards requests to a FastAPI service bound to `127.0.0.1` with a
-   per-session token. Responses stream back to the UI over SSE.
-3. The Python agent loads recent conversation + relevant memory from SQLite, then
-   either answers directly or calls a tool through the single tool registry.
-4. The registry checks the tool's permission class; sensitive/destructive/send/share/admin
-   actions pause at an approval gate and write an audit row before execution.
-5. Results are persisted and rendered in the Activity Center.
+1. React UI calls a Tauri command (`get_status`, then `send_message`).
+2. The Rust shell forwards chat turns to a FastAPI service on `127.0.0.1` with a
+   per-session bearer token held by the native process, never by the webview.
+   Slice 1 uses plain JSON; Slice 2 changes this to streaming SSE.
+3. The Python agent returns a deterministic echo in Slice 1. Slice 3 adds SQLite
+   persistence; later slices load memory and call tools through the registry.
+4. The registry will check each tool's permission class; sensitive/destructive/send/share/admin
+   actions will pause at an approval gate and write an audit row before execution.
+5. Results will be rendered in the Activity Center (Slice 6).
 
-Slice 0 implements only step 1's local IPC path (`get_status`); the bridge in step 2
-arrives in Slice 1.
+The UI↔Python boundary is defined once in `packages/contracts` as TypeScript
+interfaces and mirrored by Pydantic models in `apps/agent/src/personal_agent/api/schemas.py`.
+Both sides emit camelCase field names.
 
 ## Boundaries
 

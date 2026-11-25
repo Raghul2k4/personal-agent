@@ -2,9 +2,10 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is in **Slice 0** of the plan in [`PLAN.md`](./PLAN.md). The current
-build is a Tauri shell that reports its native status; the Python agent, model bridge,
-tools, memory, MCP, and mobile companion are not implemented yet. See
+This repository is at **Slice 1** of the plan in [`PLAN.md`](./PLAN.md). The app
+has a chat panel that sends messages through the native shell to a local Python
+bridge, which currently returns a deterministic echo. A real model arrives in
+Slice 2; tools, memory, MCP, and mobile are not implemented yet. See
 [`ROADMAP.md`](./ROADMAP.md) for what lands next.
 
 ## Prerequisites
@@ -39,18 +40,18 @@ Pop-Location
 .\scripts\dev.ps1
 ```
 
-`dev.ps1` loads the Visual Studio environment before starting Tauri so the MSVC
-linker is available.
+`dev.ps1` starts the Python bridge with a freshly generated session token, loads the
+Visual Studio environment, and then starts Tauri so the MSVC linker is available.
+The token lives only in the parent shell and the two local processes — never in the
+webview or in source control.
 
 ## Verify everything
 
 ```powershell
-.\scripts\check.ps1
+.\scripts\check.ps1        # TypeScript + Python checks
+.\scripts\check-rust.ps1   # cargo check
+.\scripts\verify-bridge.ps1 # live Python + Rust end-to-end echo and auth checks
 ```
-
-This runs TypeScript typecheck, lint, production build, Python tests, and Ruff.
-It does **not** compile the Rust shell; use `cargo check` in `apps/desktop/src-tauri`
-for that.
 
 ## Layout
 

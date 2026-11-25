@@ -15,6 +15,14 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 1)
+
+- `ChatRequest`/`ChatResponse` in the shared contract package, mirrored by Pydantic
+  models with camelCase aliases.
+- FastAPI bridge with loopback-only binding and constant-time bearer-token auth.
+- Tauri `send_message` command; the session token stays in the native process.
+- Chat panel in the desktop UI and `scripts/verify-bridge.ps1` for live end-to-end checks.
+
 ### Fixed
 
 - Vite dev server could not resolve the `@/` import alias, which TypeScript resolved
