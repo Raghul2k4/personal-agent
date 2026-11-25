@@ -63,6 +63,55 @@ class ApprovalDecisionRequest(ContractModel):
     remember: bool = False
 
 
+class AutomationRecord(ContractModel):
+    id: str
+    name: str
+    trigger_kind: str
+    trigger_value: str
+    action_kind: str
+    action_value: str
+    enabled: bool
+    status: str
+    next_run_at: str | None = None
+    last_run_at: str | None = None
+    max_retries: int
+    created_at: str
+
+
+class AutomationCreateRequest(ContractModel):
+    name: str
+    trigger_kind: str
+    trigger_value: str
+    action_kind: str
+    action_value: str
+    max_retries: int = 2
+
+
+class AutomationUpdateRequest(ContractModel):
+    enabled: bool | None = None
+    status: str | None = None
+
+
+class AutomationRunRecord(ContractModel):
+    id: str
+    automation_id: str
+    status: str
+    attempt: int
+    result: str | None = None
+    error: str | None = None
+    started_at: str
+    finished_at: str | None = None
+
+
+class NotificationRecord(ContractModel):
+    id: str
+    kind: str
+    title: str
+    body: str
+    dedupe_key: str
+    created_at: str
+
+
 class CalendarEventRecord(ContractModel):
     id: str
     title: str

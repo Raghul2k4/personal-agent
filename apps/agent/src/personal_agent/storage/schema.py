@@ -153,6 +153,52 @@ CALENDAR_DOWN = """
 DROP TABLE IF EXISTS calendar_events;
 """
 
+AUTOMATIONS_UP = """
+CREATE TABLE IF NOT EXISTS automations (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    trigger_kind TEXT NOT NULL,
+    trigger_value TEXT NOT NULL,
+    action_kind TEXT NOT NULL,
+    action_value TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'idle',
+    next_run_at TEXT,
+    last_run_at TEXT,
+    max_retries INTEGER NOT NULL DEFAULT 2,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS automation_runs (
+    id TEXT PRIMARY KEY,
+    automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    attempt INTEGER NOT NULL DEFAULT 0,
+    result TEXT,
+    error TEXT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    dedupe_key TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_dedupe ON notifications(dedupe_key, created_at);
+"""
+
+AUTOMATIONS_DOWN = """
+DROP INDEX IF EXISTS idx_notifications_dedupe;
+DROP TABLE IF EXISTS notifications;
+DROP TABLE IF EXISTS automation_runs;
+DROP TABLE IF EXISTS automations;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
@@ -160,4 +206,5 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("004_memories", MEMORIES_UP, MEMORIES_DOWN),
     ("005_mcp", MCP_UP, MCP_DOWN),
     ("006_calendar", CALENDAR_UP, CALENDAR_DOWN),
+    ("007_automations", AUTOMATIONS_UP, AUTOMATIONS_DOWN),
 )

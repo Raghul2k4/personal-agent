@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, status
@@ -12,6 +13,17 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 import personal_agent.runtime as runtime
+from personal_agent.automation.engine import engine
+from personal_agent.automation.store import (
+    add_automation,
+    delete_automation,
+    delete_notification,
+    get_automation,
+    list_automations,
+    list_notifications,
+    list_runs,
+    set_automation,
+)
 from personal_agent.calendar.providers import CalendarError, calendar_provider
 from personal_agent.health import probe
 from personal_agent.mcp.manager import manager as mcp_manager
@@ -44,6 +56,10 @@ from personal_agent.storage.tasks import (
 from .config import token_matches
 from .schemas import (
     ApprovalDecisionRequest,
+    AutomationCreateRequest,
+    AutomationRecord,
+    AutomationRunRecord,
+    AutomationUpdateRequest,
     CalendarEventRecord,
     CalendarModeRequest,
     ChatRequest,
@@ -57,6 +73,7 @@ from .schemas import (
     MemoryUpdateRequest,
     MessageRecord,
     MonitoringSettingsRecord,
+    NotificationRecord,
     TaskDetail,
     TaskRecord,
     TaskStepRecord,
@@ -88,7 +105,18 @@ def create_app() -> FastAPI:
     """Build the bridge application, including local storage migrations."""
     initialize()
     mcp_manager.register_tools()
-    app = FastAPI(title="Personal Agent Bridge", version="0.1.0")
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        await engine.start()
+        try:
+            yield
+        finally:
+            await engine.stop()
+
+    app = FastAPI(
+        title="Personal Agent Bridge", version="0.1.0", lifespan=lifespan
+    )
     # Dev-only browser preview runs on Vite's port; the native app does not need CORS.
     app.add_middleware(
         CORSMiddleware,
@@ -120,6 +148,65 @@ def create_app() -> FastAPI:
                 MessageRecord(**vars(item))
                 for item in get_messages(connection, conversation_id)
             ]
+
+    @app.get("/automations", dependencies=[Depends(verify_token)])
+    def automations() -> list[AutomationRecord]:
+        return [AutomationRecord(**vars(item)) for item in list_automations()]
+
+    @app.post("/automations", dependencies=[Depends(verify_token)])
+    def create_automation(request: AutomationCreateRequest) -> AutomationRecord:
+        try:
+            item = add_automation(
+                request.name,
+                request.trigger_kind,
+                request.trigger_value,
+                request.action_kind,
+                request.action_value,
+                request.max_retries,
+            )
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return AutomationRecord(**vars(item))
+
+    @app.patch("/automations/{automation_id}", dependencies=[Depends(verify_token)])
+    def update_automation(
+        automation_id: str, change: AutomationUpdateRequest
+    ) -> AutomationRecord:
+        if get_automation(automation_id) is None:
+            raise HTTPException(status_code=404, detail="unknown automation")
+        set_automation(
+            automation_id, enabled=change.enabled, status=change.status
+        )
+        updated = get_automation(automation_id)
+        assert updated is not None
+        return AutomationRecord(**vars(updated))
+
+    @app.delete("/automations/{automation_id}", dependencies=[Depends(verify_token)])
+    def remove_automation(automation_id: str) -> dict[str, bool]:
+        return {"ok": delete_automation(automation_id)}
+
+    @app.post("/automations/{automation_id}/run", dependencies=[Depends(verify_token)])
+    async def run_automation(automation_id: str) -> dict[str, str]:
+        item = get_automation(automation_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="unknown automation")
+        result = await engine.run_now(item)
+        return {"result": result}
+
+    @app.get("/automation-runs", dependencies=[Depends(verify_token)])
+    def automation_runs(automation_id: str | None = None) -> list[AutomationRunRecord]:
+        return [
+            AutomationRunRecord(**vars(item))
+            for item in list_runs(automation_id)
+        ]
+
+    @app.get("/notifications", dependencies=[Depends(verify_token)])
+    def notifications() -> list[NotificationRecord]:
+        return [NotificationRecord(**vars(item)) for item in list_notifications()]
+
+    @app.delete("/notifications/{notification_id}", dependencies=[Depends(verify_token)])
+    def remove_notification(notification_id: str) -> dict[str, bool]:
+        return {"ok": delete_notification(notification_id)}
 
     @app.get("/calendar/events", dependencies=[Depends(verify_token)])
     def calendar_events() -> list[CalendarEventRecord]:

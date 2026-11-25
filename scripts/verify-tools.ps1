@@ -4,6 +4,7 @@ $ErrorActionPreference = "Stop"
 $env:PERSONAL_AGENT_SESSION_TOKEN = [guid]::NewGuid().ToString("N")
 $env:AGENT_BASE_URL = "http://127.0.0.1:8787"
 $env:AGENT_PROVIDER = "mock"
+$env:AGENT_AUTOMATIONS_ENABLED = "false"
 $env:AGENT_DB_PATH = Join-Path $env:TEMP "personal-agent-tools-verify.db"
 $terminalRoot = Join-Path $env:TEMP "personal-agent-tools-verify-root"
 New-Item -ItemType Directory -Force -Path $terminalRoot | Out-Null
@@ -125,6 +126,25 @@ async def main():
         print("CALENDAR:", [event["title"] for event in events])
         if not any(event["title"] == "Team sync" for event in events):
             raise SystemExit("approved calendar event was not created")
+
+        automation = (await client.post(
+            BASE + "/automations", headers=AUTH,
+            json={"name": "Verify automation", "trigger_kind": "interval",
+                  "trigger_value": "60", "action_kind": "notify",
+                  "action_value": "automation fired"},
+        )).json()
+        await client.post(BASE + "/automations/" + automation["id"] + "/run", headers=AUTH)
+        notes = (await client.get(BASE + "/notifications", headers=AUTH)).json()
+        print("NOTIFICATIONS:", [note["title"] for note in notes])
+        if not any(note["title"] == "Verify automation" for note in notes):
+            raise SystemExit("automation run did not create a notification")
+        paused = (await client.patch(
+            BASE + "/automations/" + automation["id"], headers=AUTH,
+            json={"enabled": False},
+        )).json()
+        if paused["enabled"]:
+            raise SystemExit("automation pause failed")
+        print("PASS: automation ran, notified, and paused")
 
         settings = (await client.get(BASE + "/monitoring", headers=AUTH)).json()
         updated = (await client.patch(BASE + "/monitoring", headers=AUTH,
