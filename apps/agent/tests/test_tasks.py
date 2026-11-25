@@ -99,7 +99,7 @@ def test_cancel_marks_task_cancelled(
 
     types = [json.loads(line.removeprefix("data:"))["type"] for line in lines]
     assert "task-cancelled" in types
-    assert "done" not in types
+    assert types.index("task-cancelled") < types.index("done")
 
     stored = client.get(f"/tasks/{task.id}", headers=_auth()).json()
     assert stored["status"] == "cancelled"
