@@ -7,6 +7,8 @@ import type {
   ConversationSummary,
   MessageRecord,
   ShellStatus,
+  TaskDetail,
+  TaskSummary,
 } from "@personal-agent/contracts";
 
 /** Read the native shell status through Tauri IPC. */
@@ -54,6 +56,21 @@ export function decideApproval(
     approved,
     remember,
   });
+}
+
+/** List tasks for the Activity Center. */
+export function listTasks(): Promise<TaskSummary[]> {
+  return invoke<TaskSummary[]>("list_tasks");
+}
+
+/** Load one task with its execution steps. */
+export function getTask(taskId: string): Promise<TaskDetail> {
+  return invoke<TaskDetail>("get_task", { task_id: taskId });
+}
+
+/** Ask the agent to cancel a running task. */
+export function cancelTask(taskId: string): Promise<void> {
+  return invoke<void>("cancel_task", { task_id: taskId });
 }
 
 /** Load the raw message history of one conversation. */

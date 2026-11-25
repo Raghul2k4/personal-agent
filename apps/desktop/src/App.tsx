@@ -6,6 +6,7 @@ import type {
 } from "@personal-agent/contracts";
 
 import { Button } from "@/components/ui/button";
+import { ActivityCenter } from "@/features/activity/ActivityCenter";
 import { ChatPanel } from "@/features/chat/ChatPanel";
 import {
   getConversationMessages,
@@ -13,7 +14,20 @@ import {
   listConversations,
 } from "@/lib/bridge";
 
+type Mode = "companion" | "operator";
+
+function initialMode(): Mode {
+  try {
+    return localStorage.getItem("personal-agent-mode") === "operator"
+      ? "operator"
+      : "companion";
+  } catch {
+    return "companion";
+  }
+}
+
 export default function App() {
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [status, setStatus] = useState<ShellStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -61,6 +75,15 @@ export default function App() {
     }
   }
 
+  function switchMode(next: Mode) {
+    setMode(next);
+    try {
+      localStorage.setItem("personal-agent-mode", next);
+    } catch {
+      // Mode is a UI preference; failure to persist is not fatal.
+    }
+  }
+
   function startNewChat() {
     setActiveId(undefined);
     setMessages([]);
@@ -70,7 +93,26 @@ export default function App() {
   return (
     <main className="flex h-screen flex-col">
       <header className="flex items-center justify-between border-b border-white/10 px-6 py-3">
-        <h1 className="text-sm font-semibold tracking-wide">Companion</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-sm font-semibold tracking-wide">Companion</h1>
+          <div className="flex gap-1" role="group" aria-label="Operating mode">
+            {(["companion", "operator"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={mode === option}
+                onClick={() => switchMode(option)}
+                className={`rounded-md px-2 py-1 text-[11px] capitalize ${
+                  mode === option
+                    ? "bg-accent/20 text-white"
+                    : "text-white/40 hover:text-white"
+                }`}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+        </div>
         <p className="text-xs text-white/40" data-testid="shell-status">
           {status
             ? `native v${status.version} · bridge: ${status.bridge}`
@@ -112,6 +154,7 @@ export default function App() {
           initialMessages={messages}
           onTurnComplete={handleTurnComplete}
         />
+        <ActivityCenter />
       </div>
     </main>
   );

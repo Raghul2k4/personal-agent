@@ -12,7 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from personal_agent.health import probe
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import get_provider
-from personal_agent.runtime import broker
+from personal_agent.runtime import broker, cancellations
 from personal_agent.security.audit import list_audit
 from personal_agent.storage.conversations import (
     append_message,
@@ -22,6 +22,12 @@ from personal_agent.storage.conversations import (
     list_conversations,
 )
 from personal_agent.storage.database import initialize, open_database
+from personal_agent.storage.tasks import (
+    get_steps,
+    get_task,
+    list_tasks,
+    set_task_status,
+)
 
 from .config import token_matches
 from .schemas import (
@@ -30,6 +36,9 @@ from .schemas import (
     ChatResponse,
     ConversationSummary,
     MessageRecord,
+    TaskDetail,
+    TaskRecord,
+    TaskStepRecord,
 )
 from .streaming import chat_events
 
@@ -78,6 +87,28 @@ def create_app() -> FastAPI:
                 MessageRecord(**vars(item))
                 for item in get_messages(connection, conversation_id)
             ]
+
+    @app.get("/tasks", dependencies=[Depends(verify_token)])
+    def tasks() -> list[TaskRecord]:
+        with open_database() as connection:
+            return [TaskRecord(**vars(item)) for item in list_tasks(connection)]
+
+    @app.get("/tasks/{task_id}", dependencies=[Depends(verify_token)])
+    def task(task_id: str) -> TaskDetail:
+        with open_database() as connection:
+            record = get_task(connection, task_id)
+            if record is None:
+                raise HTTPException(status_code=404, detail="unknown task")
+            steps = [TaskStepRecord(**vars(item)) for item in get_steps(connection, task_id)]
+        return TaskDetail(**vars(record), steps=steps)
+
+    @app.post("/tasks/{task_id}/cancel", dependencies=[Depends(verify_token)])
+    def cancel_task(task_id: str) -> dict[str, bool]:
+        cancellations.cancel(task_id)
+        with open_database() as connection:
+            if get_task(connection, task_id) is not None:
+                set_task_status(connection, task_id, "cancelled")
+        return {"ok": True}
 
     @app.get("/audit", dependencies=[Depends(verify_token)])
     def audit() -> list[dict[str, object]]:

@@ -54,6 +54,21 @@ try {
   }
   Write-Host "PASS: both sides of the turn are persisted"
 
+  # The Activity Center tracks streamed (UI) turns, so exercise that path.
+  Invoke-WebRequest -Method Post -Uri "$env:AGENT_BASE_URL/chat/stream" `
+    -Headers $headers -Body '{"message":"track me"}' -ContentType "application/json" `
+    -UseBasicParsing | Out-Null
+
+  $tasks = Invoke-RestMethod -Uri "$env:AGENT_BASE_URL/tasks" -Headers $headers
+  if ($tasks.Count -lt 1) {
+    throw "task list is empty after a chat turn"
+  }
+  $detail = Invoke-RestMethod -Uri "$env:AGENT_BASE_URL/tasks/$($tasks[0].id)" -Headers $headers
+  if ($detail.steps.Count -lt 3) {
+    throw "task detail is missing execution steps"
+  }
+  Write-Host "PASS: task state and steps are exposed for the Activity Center"
+
   $rejected = $false
   try {
     Invoke-WebRequest -Method Post -Uri "$env:AGENT_BASE_URL/chat" `

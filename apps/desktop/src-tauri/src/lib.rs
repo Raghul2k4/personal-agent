@@ -212,6 +212,106 @@ async fn get_conversation_messages(
     get_messages_impl(conversation_id).await
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskWire {
+    pub id: String,
+    pub description: String,
+    pub status: String,
+    pub mode: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub result: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskStepWire {
+    pub id: i64,
+    pub task_id: String,
+    pub title: String,
+    pub status: String,
+    pub detail: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskDetailWire {
+    pub id: String,
+    pub description: String,
+    pub status: String,
+    pub mode: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub result: Option<String>,
+    pub steps: Vec<TaskStepWire>,
+}
+
+pub async fn list_tasks_impl() -> Result<Vec<TaskWire>, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .get(format!("{}/tasks", bridge_base_url()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<Vec<TaskWire>>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn get_task_impl(task_id: String) -> Result<TaskDetailWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .get(format!("{}/tasks/{}", bridge_base_url(), task_id))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<TaskDetailWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn cancel_task_impl(task_id: String) -> Result<(), String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!("{}/tasks/{}/cancel", bridge_base_url(), task_id))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn list_tasks() -> Result<Vec<TaskWire>, String> {
+    list_tasks_impl().await
+}
+
+#[tauri::command]
+async fn get_task(task_id: String) -> Result<TaskDetailWire, String> {
+    get_task_impl(task_id).await
+}
+
+#[tauri::command]
+async fn cancel_task(task_id: String) -> Result<(), String> {
+    cancel_task_impl(task_id).await
+}
+
 #[tauri::command]
 async fn decide_approval(
     approval_id: String,
@@ -245,7 +345,10 @@ pub fn run() {
             send_message,
             list_conversations,
             get_conversation_messages,
-            decide_approval
+            decide_approval,
+            list_tasks,
+            get_task,
+            cancel_task
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

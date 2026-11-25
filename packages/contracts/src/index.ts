@@ -43,6 +43,40 @@ export interface MessageRecord {
   createdAt: string;
 }
 
+export type TaskStatus =
+  | "pending"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
+
+/** A task shown in the Activity Center. */
+export interface TaskSummary {
+  id: string;
+  description: string;
+  status: TaskStatus;
+  mode: "companion" | "operator";
+  createdAt: string;
+  updatedAt: string;
+  result: string | null;
+}
+
+/** One execution step of a task. */
+export interface TaskStepRecord {
+  id: number;
+  taskId: string;
+  title: string;
+  status: TaskStatus;
+  detail: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A task with its ordered steps. */
+export interface TaskDetail extends TaskSummary {
+  steps: TaskStepRecord[];
+}
+
 /** Typed events emitted while a chat turn streams. */
 export type ChatEvent =
   | { type: "start"; conversationId: string }
@@ -68,4 +102,15 @@ export type ChatEvent =
       tool: string;
       ok: boolean;
       message: string;
-    };
+    }
+  | { type: "task-started"; taskId: string; description: string }
+  | {
+      type: "task-step";
+      taskId: string;
+      stepId: number;
+      title: string;
+      status: TaskStatus;
+      detail: string | null;
+    }
+  | { type: "task-finished"; taskId: string; status: TaskStatus }
+  | { type: "task-cancelled"; taskId: string };

@@ -61,3 +61,33 @@ class ApprovalDecisionRequest(ContractModel):
 
     approved: bool
     remember: bool = False
+
+
+class TaskRecord(ContractModel):
+    """Persisted task state."""
+
+    id: str
+    description: str
+    status: str
+    mode: str
+    created_at: str
+    updated_at: str
+    result: str | None = None
+
+
+class TaskStepRecord(ContractModel):
+    """One execution step of a task."""
+
+    id: int
+    task_id: str
+    title: str
+    status: str
+    detail: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class TaskDetail(TaskRecord):
+    """A task together with its ordered steps."""
+
+    steps: list[TaskStepRecord]

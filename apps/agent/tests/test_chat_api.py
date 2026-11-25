@@ -115,9 +115,13 @@ def test_stream_emits_typed_sse_frames(client: TestClient) -> None:
             if line.startswith("data:")
         ]
 
-    assert [frame["type"] for frame in frames] == ["start", "delta", "delta", "done"]
-    assert frames[2]["text"] == "hello"
-    assert frames[-1]["conversationId"] == conversation_id
+    chat_frames = [
+        frame for frame in frames if frame["type"] in {"start", "delta", "done"}
+    ]
+    assert [frame["type"] for frame in chat_frames] == ["start", "delta", "delta", "done"]
+    assert chat_frames[2]["text"] == "hello"
+    assert chat_frames[-1]["conversationId"] == conversation_id
+    assert any(frame["type"] == "task-finished" for frame in frames)
 
 
 def test_request_model_mirrors_contract() -> None:
