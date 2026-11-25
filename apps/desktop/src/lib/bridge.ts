@@ -1,5 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ChatRequest, ChatResponse, ShellStatus } from "@personal-agent/contracts";
+import { listen } from "@tauri-apps/api/event";
+import type {
+  ChatEvent,
+  ChatRequest,
+  ChatResponse,
+  ShellStatus,
+} from "@personal-agent/contracts";
 
 /** Read the native shell status through Tauri IPC. */
 export function getShellStatus(): Promise<ShellStatus> {
@@ -14,5 +20,18 @@ export function sendMessage(request: ChatRequest): Promise<ChatResponse> {
   return invoke<ChatResponse>("send_message", {
     message: request.message,
     conversation_id: request.conversationId ?? null,
+  });
+}
+
+/** Subscribe to streamed chat events forwarded by the native shell. */
+export async function subscribeChatEvents(
+  onEvent: (event: ChatEvent) => void,
+): Promise<() => void> {
+  return listen<string>("chat-event", (received) => {
+    try {
+      onEvent(JSON.parse(received.payload) as ChatEvent);
+    } catch {
+      console.warn("ignoring malformed chat event", received.payload);
+    }
   });
 }

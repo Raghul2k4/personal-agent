@@ -25,3 +25,10 @@ export interface ChatResponse {
   reply: string;
   conversationId: string;
 }
+
+/** Typed events emitted while a chat turn streams. */
+export type ChatEvent =
+  | { type: "start"; conversationId: string }
+  | { type: "delta"; conversationId: string; text: string }
+  | { type: "done"; conversationId: string }
+  | { type: "error"; conversationId: string; message: string };

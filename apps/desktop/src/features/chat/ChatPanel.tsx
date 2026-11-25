@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from "react";
-import type { ChatResponse } from "@personal-agent/contracts";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { ChatEvent, ChatResponse } from "@personal-agent/contracts";
 
 import { Button } from "@/components/ui/button";
-import { sendMessage } from "@/lib/bridge";
+import { sendMessage, subscribeChatEvents } from "@/lib/bridge";
 
 interface Entry {
   id: number;
@@ -10,6 +10,7 @@ interface Entry {
   text: string;
 }
 
+// Streamed deltas update the active assistant entry in place.
 let nextEntryId = 0;
 
 export function ChatPanel() {
@@ -18,30 +19,70 @@ export function ChatPanel() {
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const activeAssistantId = useRef<number | null>(null);
+
+  useEffect(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+
+    subscribeChatEvents((event: ChatEvent) => {
+      if (disposed) return;
+      if (event.type === "delta" && activeAssistantId.current !== null) {
+        const id = activeAssistantId.current;
+        setEntries((current) =>
+          current.map((entry) =>
+            entry.id === id ? { ...entry, text: entry.text + event.text } : entry,
+          ),
+        );
+      }
+      if (event.type === "error") {
+        setError(event.message);
+      }
+    })
+      .then((stop) => {
+        if (disposed) stop();
+        else unsubscribe = stop;
+      })
+      .catch(() => {
+        // Event listening is unavailable outside Tauri (e.g. plain browser preview).
+      });
+
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const message = draft.trim();
     if (!message || busy) return;
 
+    const assistantId = nextEntryId++;
+    activeAssistantId.current = assistantId;
     setDraft("");
     setError(null);
     setBusy(true);
     setEntries((current) => [
       ...current,
       { id: nextEntryId++, role: "user", text: message },
+      { id: assistantId, role: "assistant", text: "" },
     ]);
 
     try {
       const response: ChatResponse = await sendMessage({ message, conversationId });
       setConversationId(response.conversationId);
-      setEntries((current) => [
-        ...current,
-        { id: nextEntryId++, role: "assistant", text: response.reply },
-      ]);
+      setEntries((current) =>
+        current.map((entry) =>
+          entry.id === assistantId && entry.text.length === 0
+            ? { ...entry, text: response.reply }
+            : entry,
+        ),
+      );
     } catch (cause) {
       setError(String(cause));
     } finally {
+      activeAssistantId.current = null;
       setBusy(false);
     }
   }
@@ -64,7 +105,7 @@ export function ChatPanel() {
                 : "bg-white/5 text-white/90"
             }`}
           >
-            {entry.text}
+            {entry.text || (entry.role === "assistant" ? "…" : "")}
           </article>
         ))}
         {error && (

@@ -3,6 +3,8 @@ $ErrorActionPreference = "Stop"
 # Slice 1 end-to-end verification: real Python bridge + real Rust command.
 $env:PERSONAL_AGENT_SESSION_TOKEN = [guid]::NewGuid().ToString("N")
 $env:AGENT_BASE_URL = "http://127.0.0.1:8787"
+# Deterministic provider keeps this verification offline and free.
+$env:AGENT_PROVIDER = "mock"
 
 $agentDir = Join-Path $PSScriptRoot "..\apps\agent"
 $python = Join-Path $agentDir ".venv\Scripts\python.exe"

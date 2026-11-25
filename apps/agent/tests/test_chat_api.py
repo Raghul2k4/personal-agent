@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -21,6 +23,9 @@ TOKEN = "test-session-token"
 @pytest.fixture(autouse=True)
 def session_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(TOKEN_ENV, TOKEN)
+    # Tests exercise the contract with a deterministic provider; the real
+    # gateway provider is covered in test_providers.py.
+    monkeypatch.setenv("AGENT_PROVIDER", "mock")
 
 
 @pytest.fixture()
@@ -82,6 +87,24 @@ def test_chat_rejects_empty_message(client: TestClient) -> None:
 
 def test_health_is_public(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_stream_emits_typed_sse_frames(client: TestClient) -> None:
+    with client.stream(
+        "POST",
+        "/chat/stream",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+        json={"message": "hello", "conversationId": "conv-1"},
+    ) as response:
+        frames = [
+            json.loads(line.removeprefix("data:"))
+            for line in response.iter_lines()
+            if line.startswith("data:")
+        ]
+
+    assert [frame["type"] for frame in frames] == ["start", "delta", "delta", "done"]
+    assert frames[2]["text"] == "hello"
+    assert frames[-1]["conversationId"] == "conv-1"
 
 
 def test_request_model_mirrors_contract() -> None:

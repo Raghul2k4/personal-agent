@@ -1,6 +1,9 @@
 use std::env;
 
+use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::Emitter;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,24 +46,46 @@ fn get_status() -> ShellStatus {
     }
 }
 
-/// Sends a chat turn to the local Python bridge.
+fn handle_frame(payload: &str, reply: &mut String) -> Result<(), String> {
+    let value: Value =
+        serde_json::from_str(payload).map_err(|error| format!("invalid agent event: {error}"))?;
+    match value.get("type").and_then(Value::as_str) {
+        Some("delta") => {
+            if let Some(text) = value.get("text").and_then(Value::as_str) {
+                reply.push_str(text);
+            }
+        }
+        Some("error") => {
+            let message = value
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown agent error");
+            return Err(message.to_string());
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Streams a chat turn from the local bridge.
 ///
-/// The token is held by the native process, never by the webview, and is sent
-/// only to the loopback bridge over HTTPS-less local HTTP.
-/// Implementation of the bridge call, kept separate from the command wrapper so
-/// it can be exercised by an integration test.
-pub async fn send_message_impl(
+/// Every SSE payload is forwarded to `on_event` so the UI can render tokens as
+/// they arrive. The aggregated reply is returned when the stream completes.
+pub async fn send_message_impl<F>(
     message: String,
     conversation_id: Option<String>,
-) -> Result<ChatResponseWire, String> {
+    mut on_event: F,
+) -> Result<ChatResponseWire, String>
+where
+    F: FnMut(String),
+{
     let token = session_token()?;
-    let client = reqwest::Client::new();
-    let response = client
-        .post(format!("{}/chat", bridge_base_url()))
+    let response = reqwest::Client::new()
+        .post(format!("{}/chat/stream", bridge_base_url()))
         .bearer_auth(token)
         .json(&ChatRequestWire {
             message,
-            conversation_id,
+            conversation_id: conversation_id.clone(),
         })
         .send()
         .await
@@ -70,18 +95,42 @@ pub async fn send_message_impl(
         return Err(format!("agent bridge returned {}", response.status()));
     }
 
-    response
-        .json::<ChatResponseWire>()
-        .await
-        .map_err(|error| format!("invalid agent response: {error}"))
+    let mut stream = response.bytes_stream();
+    let mut buffer: Vec<u8> = Vec::new();
+    let mut reply = String::new();
+
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|error| format!("stream failed: {error}"))?;
+        buffer.extend_from_slice(&chunk);
+
+        while let Some(position) = buffer.windows(2).position(|window| window == b"\n\n") {
+            let frame: Vec<u8> = buffer.drain(..position + 2).collect();
+            let frame = String::from_utf8_lossy(&frame);
+            let Some(line) = frame.lines().find(|line| line.starts_with("data:")) else {
+                continue;
+            };
+            let payload = line.trim_start_matches("data:").trim().to_string();
+            on_event(payload.clone());
+            handle_frame(&payload, &mut reply)?;
+        }
+    }
+
+    Ok(ChatResponseWire {
+        reply,
+        conversation_id: conversation_id.unwrap_or_else(|| "default".to_string()),
+    })
 }
 
 #[tauri::command]
 async fn send_message(
+    app: tauri::AppHandle,
     message: String,
     conversation_id: Option<String>,
 ) -> Result<ChatResponseWire, String> {
-    send_message_impl(message, conversation_id).await
+    send_message_impl(message, conversation_id, |event| {
+        let _ = app.emit("chat-event", event);
+    })
+    .await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
