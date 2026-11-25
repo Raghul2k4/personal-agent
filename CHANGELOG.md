@@ -15,6 +15,13 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 2)
+
+- OpenAI-compatible provider adapter for the Kilo AI Gateway with streamed deltas.
+- Free-model guard that rejects any model with non-zero pricing.
+- Kilo key storage in Windows Credential Manager via `scripts/set-kilo-key.ps1`.
+- SSE streaming from Python through Rust Tauri events into the chat panel.
+
 ### Added (Slice 1)
 
 - `ChatRequest`/`ChatResponse` in the shared contract package, mirrored by Pydantic

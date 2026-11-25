@@ -2,10 +2,10 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 1** of the plan in [`PLAN.md`](./PLAN.md). The app
-has a chat panel that sends messages through the native shell to a local Python
-bridge, which currently returns a deterministic echo. A real model arrives in
-Slice 2; tools, memory, MCP, and mobile are not implemented yet. See
+This repository is at **Slice 2** of the plan in [`PLAN.md`](./PLAN.md). The app
+streams responses from an OpenAI-compatible model (Kilo AI Gateway) through the
+native shell into the chat panel. Only models with zero pricing are allowed.
+Tools, memory, MCP, and mobile are not implemented yet. See
 [`ROADMAP.md`](./ROADMAP.md) for what lands next.
 
 ## Prerequisites
@@ -32,6 +32,9 @@ python -m venv apps/agent/.venv
 Push-Location apps/agent
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 Pop-Location
+
+# One-time: store the Kilo gateway key in Windows Credential Manager
+.\scripts\set-kilo-key.ps1
 ```
 
 ## Run
@@ -43,7 +46,8 @@ Pop-Location
 `dev.ps1` starts the Python bridge with a freshly generated session token, loads the
 Visual Studio environment, and then starts Tauri so the MSVC linker is available.
 The token lives only in the parent shell and the two local processes — never in the
-webview or in source control.
+webview or in source control. The Kilo API key is read from Windows Credential Manager
+by the Python provider adapter.
 
 ## Verify everything
 

@@ -18,6 +18,14 @@ architecture described here is **planned** and lands in Slice 4; it is not yet i
   for readiness checks only.
 - `scripts/dev.ps1` generates a fresh random token per run and passes it only to the
   Python and Rust processes. The webview calls a Tauri command and never handles the token.
+- The Kilo gateway key is stored in Windows Credential Manager by
+  `scripts/set-kilo-key.ps1` and read only by `personal_agent.credentials`. It never
+  appears in source, `.env`, git history, or process arguments.
+- A free-model guard reads gateway pricing metadata and refuses any model with
+  non-zero prompt or completion pricing. This enforces the "free models only" rule
+  in code, not just configuration.
+- Upstream SSE payloads are validated with Pydantic before use; they are treated as
+  untrusted data.
 - Desktop/mobile remote access will use Supabase auth + pairing, never port forwarding.
 
 ## Permission model (target)
@@ -44,7 +52,8 @@ Enforcement rules:
 
 ## Known gaps
 
-- The session token is passed via process environment, not the OS credential store.
-  This is acceptable for a local dev slice but must be replaced before release.
+- The short-lived session token is passed via process environment rather than the OS
+  credential store. It is random per run and never leaves the machine, but should be
+  hardened before release.
 - No audit log yet (lands with the tool registry in Slice 4).
-- The chat endpoint currently echoes input; no model, tools, or persistence yet.
+- No conversation persistence yet (Slice 3); memory and tools come later.

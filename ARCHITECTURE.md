@@ -10,7 +10,8 @@
 | Desktop shell | Tauri 2 + Rust | Slice 0: window + `get_status` command |
 | Desktop UI | React 19 + TypeScript + Tailwind 4 + shadcn-style primitives | Slice 1: chat panel + bridge client |
 | Shared contracts | `packages/contracts` (TypeScript) | Slice 1: `ShellStatus`, `ChatRequest`, `ChatResponse` |
-| Agent runtime | Python 3.10+, FastAPI | Slice 1: loopback bridge with token auth |
+| Agent runtime | Python 3.10+, FastAPI | Slice 2: loopback bridge with token auth and SSE streaming |
+| Provider adapter | OpenAI-compatible (Kilo Gateway) | Slice 2: streamed, free-models-only |
 | Local storage | SQLite (planned) | Not implemented |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
@@ -21,9 +22,12 @@
 1. React UI calls a Tauri command (`get_status`, then `send_message`).
 2. The Rust shell forwards chat turns to a FastAPI service on `127.0.0.1` with a
    per-session bearer token held by the native process, never by the webview.
-   Slice 1 uses plain JSON; Slice 2 changes this to streaming SSE.
-3. The Python agent returns a deterministic echo in Slice 1. Slice 3 adds SQLite
-   persistence; later slices load memory and call tools through the registry.
+   Responses stream back as SSE frames, which Rust forwards as Tauri `chat-event`
+   events so tokens render incrementally.
+3. The Python provider adapter calls the Kilo Gateway (`https://ai-gateway.kilo.ai/api/v1`)
+   with an OpenAI-compatible streaming request. A guard checks `GET /models` and
+   refuses any model whose prompt or completion pricing is non-zero. Slice 3 adds
+   SQLite persistence; later slices load memory and call tools through the registry.
 4. The registry will check each tool's permission class; sensitive/destructive/send/share/admin
    actions will pause at an approval gate and write an audit row before execution.
 5. Results will be rendered in the Activity Center (Slice 6).

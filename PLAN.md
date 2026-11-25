@@ -611,8 +611,8 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 1 is complete.** The next slice is Slice 2 (real OpenAI-compatible provider
-with SSE streaming). Do not begin Slice 3 until Slice 2's checks are green.
+**Slice 2 is complete.** The next slice is Slice 3 (SQLite conversation persistence).
+Do not begin Slice 4 until Checkpoint A has been reviewed.
 
 ### Environment note
 
@@ -625,4 +625,6 @@ with SSE streaming). Do not begin Slice 3 until Slice 2's checks are green.
 - [x] Slice 0 — toolchain, shell, workspace, docs, git, native window verified
 - [x] Slice 1 — shared chat contract, FastAPI bridge with loopback + token auth,
   Tauri `send_message`, chat panel, echo verified through Rust and in the browser
-- [ ] Slice 2 — real model adapter + SSE streaming
+- [x] Slice 2 — OpenAI-compatible provider, free-only guard, SSE streaming to the UI,
+  Kilo key in Credential Manager
+- [ ] Slice 3 — SQLite conversation persistence
