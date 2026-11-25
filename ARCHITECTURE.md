@@ -17,6 +17,7 @@
 | Task state | SQLite + typed SSE events | Slice 6: tasks, steps, cancellation, Activity Center |
 | Terminal tool | PowerShell + risk classifier | Slice 7: confined, cancellable, streamed |
 | Memory | SQLite + replaceable embedder | Slice 8: explicit save, retrieval, editing |
+| System monitoring | psutil + toggles | Slice 9: on-demand, opt-in metrics |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -56,6 +57,9 @@
    `AGENT_PERSONALITY` instruction are prepended as a system message. Memory lives in
    its own table and is editable/deletable through the Memory panel; deleting a row
    removes its embedding with it.
+10. System metrics are collected only when `system_status` is called or the System panel
+    reads settings. The user toggles each metric through `GET/PATCH /monitoring`; a
+    disabled metric is refused by the tool's scope check before any psutil call.
 
 The UI↔Python boundary is defined once in `packages/contracts` as TypeScript
 interfaces and mirrored by Pydantic models in `apps/agent/src/personal_agent/api/schemas.py`.

@@ -80,6 +80,9 @@ Enforcement rules:
   hardened before release.
 - Conversation history and task state are stored in a gitignored local SQLite file with
   an explicit migration/rollback path, separate from the future memory store.
+- Monitoring is on-demand only: no background collector exists. Battery and network
+  metrics are off by default; the user enables them in the System panel, and the tool
+  refuses disabled metrics before calling `psutil`.
 - Memory is opt-in from explicit user statements; ordinary chat is never stored there.
   Memories live in a separate table from `messages`, are inspectable in the UI, and
   deleting one removes its embedding in the same operation. Embeddings never leave

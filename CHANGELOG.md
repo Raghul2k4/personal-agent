@@ -15,6 +15,12 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 9)
+
+- `system_status` tool with CPU, memory, disk, battery, and network metrics.
+- Per-metric toggles, a System panel, and native monitoring commands.
+- On-demand-only collection: no background monitoring process.
+
 ### Added (Slice 8)
 
 - Structured memory with an offline, replaceable embedder and similarity retrieval.

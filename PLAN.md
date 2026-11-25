@@ -611,9 +611,8 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 8 is complete.** Checkpoint B was reviewed and Group C started. The next
-slice is Slice 9 (permission-controlled system monitoring). Do not begin Slice 10
-until Checkpoint C has been reviewed.
+**Slice 9 is complete.** The next slice is Slice 10 (dynamic MCP manager). Do not
+begin Slice 11 until Checkpoint C has been reviewed.
 
 ### Environment note
 
@@ -636,4 +635,5 @@ until Checkpoint C has been reviewed.
 - [x] Checkpoint B — human review completed
 - [x] Slice 7 — permission-controlled PowerShell terminal
 - [x] Slice 8 — structured memory, retrieval, Memory panel
-- [ ] Slice 9 — permission-controlled system monitoring
+- [x] Slice 9 — on-demand system monitoring with metric toggles
+- [ ] Slice 10 — dynamic MCP manager
