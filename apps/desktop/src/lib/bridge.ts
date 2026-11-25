@@ -1,3 +1,8 @@
+/**
+ * All `invoke` argument keys must be camelCase (Tauri v2 maps them to the Rust
+ * parameter names). Using snake_case here silently passes `None`/defaults or
+ * fails with "missing required key".
+ */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
@@ -27,7 +32,7 @@ export function getShellStatus(): Promise<ShellStatus> {
 export function sendMessage(request: ChatRequest): Promise<ChatResponse> {
   return invoke<ChatResponse>("send_message", {
     message: request.message,
-    conversation_id: request.conversationId ?? null,
+    conversationId: request.conversationId ?? null,
   });
 }
 
@@ -56,7 +61,7 @@ export function decideApproval(
   remember: boolean,
 ): Promise<void> {
   return invoke<void>("decide_approval", {
-    approval_id: approvalId,
+    approvalId,
     approved,
     remember,
   });
@@ -82,12 +87,12 @@ export function addMcpServer(
 
 /** Remove an MCP server and its discovered tools. */
 export function removeMcpServer(serverId: string): Promise<void> {
-  return invoke<void>("remove_mcp_server", { server_id: serverId });
+  return invoke<void>("remove_mcp_server", { serverId });
 }
 
 /** Connect to a server and refresh its tool list. */
 export function testMcpServer(serverId: string): Promise<MCPServerSummary> {
-  return invoke<MCPServerSummary>("test_mcp_server", { server_id: serverId });
+  return invoke<MCPServerSummary>("test_mcp_server", { serverId });
 }
 
 /** List discovered MCP tools. */
@@ -97,7 +102,7 @@ export function listMcpTools(): Promise<MCPToolSummary[]> {
 
 /** Enable or disable a discovered tool. */
 export function setMcpTool(toolId: string, enabled: boolean): Promise<void> {
-  return invoke<void>("set_mcp_tool", { tool_id: toolId, enabled });
+  return invoke<void>("set_mcp_tool", { toolId, enabled });
 }
 
 /** Read the current monitoring permissions. */
@@ -124,14 +129,14 @@ export function updateMemory(
   content: string,
 ): Promise<MemoryRecord> {
   return invoke<MemoryRecord>("update_memory", {
-    memory_id: memoryId,
+    memoryId,
     content,
   });
 }
 
 /** Delete a memory and its embedding. */
 export function deleteMemory(memoryId: string): Promise<void> {
-  return invoke<void>("delete_memory", { memory_id: memoryId });
+  return invoke<void>("delete_memory", { memoryId });
 }
 
 /** List tasks for the Activity Center. */
@@ -141,12 +146,12 @@ export function listTasks(): Promise<TaskSummary[]> {
 
 /** Load one task with its execution steps. */
 export function getTask(taskId: string): Promise<TaskDetail> {
-  return invoke<TaskDetail>("get_task", { task_id: taskId });
+  return invoke<TaskDetail>("get_task", { taskId });
 }
 
 /** Ask the agent to cancel a running task. */
 export function cancelTask(taskId: string): Promise<void> {
-  return invoke<void>("cancel_task", { task_id: taskId });
+  return invoke<void>("cancel_task", { taskId });
 }
 
 /** Load the raw message history of one conversation. */
@@ -154,6 +159,6 @@ export function getConversationMessages(
   conversationId: string,
 ): Promise<MessageRecord[]> {
   return invoke<MessageRecord[]>("get_conversation_messages", {
-    conversation_id: conversationId,
+    conversationId,
   });
 }
