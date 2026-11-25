@@ -2,12 +2,12 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 12** of the plan in [`PLAN.md`](./PLAN.md). It uses a
+This repository is at **Slice 13** of the plan in [`PLAN.md`](./PLAN.md). It uses a
 LangGraph orchestrator around a permission-controlled tool registry, streams from an
 OpenAI-compatible model, persists history and memory, offers on-demand monitoring and
-MCP management, and now supports push-to-talk voice input and spoken replies through a
-replaceable voice provider. Google/scheduling, automations, and mobile are not yet
-implemented. See [`ROADMAP.md`](./ROADMAP.md).
+MCP management, supports push-to-talk voice, and can propose calendar events with
+conflict detection and approval gating. Automations and mobile are not yet implemented.
+See [`ROADMAP.md`](./ROADMAP.md).
 
 ## Prerequisites
 
@@ -52,6 +52,15 @@ browser preview. The Kilo API key is read from Windows Credential Manager by the
 Python provider adapter. The model defaults to `kilo-auto/free` (free models only).
 The router is retried on HTTP 429; if it stays rate-limited, set `AGENT_MODEL` to a
 currently free model ID from the gateway's `GET /models` endpoint.
+
+### Calendar
+
+The **Calendar** tab shows upcoming events and the scheduling mode. Default mode is
+`suggest`: asking "schedule X tomorrow at 3pm" produces a proposal, checks for
+conflicts, and requires approval before anything is created. `read-only` blocks all
+creation. The default provider is a local SQLite calendar; set
+`AGENT_CALENDAR_PROVIDER=google` and store an OAuth token with
+`.\scripts\set-google-token.ps1` to use Google Calendar. Tokens never go into files.
 
 ### Voice
 

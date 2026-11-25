@@ -15,6 +15,12 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 13)
+
+- Calendar provider interface with local SQLite and Google Calendar backends.
+- Natural-language scheduling proposals, conflict detection, and mode selector.
+- Always-approved event creation and a Calendar panel.
+
 ### Added (Slice 12)
 
 - Push-to-talk voice input and spoken replies behind a replaceable `SpeechProvider`.

@@ -80,6 +80,9 @@ Enforcement rules:
   hardened before release.
 - Conversation history and task state are stored in a gitignored local SQLite file with
   an explicit migration/rollback path, separate from the future memory store.
+- Calendar creation is action class `send`, so it always requires approval. `read-only`
+  mode additionally refuses the tool at the scope check. Google OAuth tokens are stored
+  in Windows Credential Manager via `scripts/set-google-token.ps1`, never in files.
 - The orchestrator never claims success without a verification node passing. Retries are
   bounded; an exhausted retry reports an honest failure rather than a fabricated result.
 - MCP tools are untrusted. Each is registered as `sensitive`, so it requires approval

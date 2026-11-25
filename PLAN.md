@@ -611,8 +611,7 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 12 is complete.** Checkpoint C was reviewed and Group D started. The next
-slice is Slice 13 (scheduling and Google integrations).
+**Slice 13 is complete.** The next slice is Slice 14 (automations and notifications).
 
 ### Environment note
 
@@ -640,4 +639,5 @@ slice is Slice 13 (scheduling and Google integrations).
 - [x] Checkpoint C — human review completed
 - [x] Slice 11 — LangGraph orchestration with verification and bounded retries
 - [x] Slice 12 — push-to-talk voice and spoken replies
-- [ ] Slice 13 — scheduling and Google integrations
+- [x] Slice 13 — calendar provider, proposals, conflicts, approval
+- [ ] Slice 14 — automations and notifications

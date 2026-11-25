@@ -21,6 +21,7 @@
 | MCP manager | MCP Python SDK (stdio) | Slice 10: dynamic discovery, routing, per-tool gating |
 | Orchestration | LangGraph (plan/execute/verify/retry) | Slice 11: checkpoints, retry limits, honest reporting |
 | Voice | Web Speech API behind a provider interface | Slice 12: push-to-talk, TTS, interruption |
+| Calendar | Provider interface + local/Google backends | Slice 13: proposals, conflicts, approval |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -75,6 +76,10 @@
 13. Voice uses a `SpeechProvider` interface. The browser implementation uses
     `SpeechRecognition`/`speechSynthesis`; push-to-talk interrupts active TTS, and
     auto-speak can be toggled per user. Runtime support is detected at startup.
+14. Calendar providers implement one interface: a local SQLite provider (default) and
+    a Google Calendar provider using an OAuth token from Credential Manager. Scheduling
+    parses simple "schedule X tomorrow at 3pm" requests, detects overlapping events,
+    and creates events only after approval. `read-only` mode blocks creation.
 
 The UI↔Python boundary is defined once in `packages/contracts` as TypeScript
 interfaces and mirrored by Pydantic models in `apps/agent/src/personal_agent/api/schemas.py`.
