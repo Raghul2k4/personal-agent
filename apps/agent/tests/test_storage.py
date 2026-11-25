@@ -57,6 +57,26 @@ def test_messages_are_cascaded_on_conversation_delete(db: Path) -> None:
 
 
 def test_rollback_is_reversible(db: Path) -> None:
+    with open_database(db) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+    assert {"audit_log", "approvals"} <= tables
+
+    assert rollback_last(db) == "002_tools"
+    with open_database(db) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+    assert "audit_log" not in tables
+    assert "approvals" not in tables
+
     assert rollback_last(db) == "001_initial"
     with open_database(db) as connection:
         tables = {

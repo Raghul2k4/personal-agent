@@ -32,6 +32,34 @@ DROP TABLE IF EXISTS messages;
 DROP TABLE IF EXISTS conversations;
 """
 
+TOOLS_UP = """
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tool TEXT NOT NULL,
+    action_class TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    resource TEXT,
+    detail TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS approvals (
+    id TEXT PRIMARY KEY,
+    tool TEXT NOT NULL,
+    action_class TEXT NOT NULL,
+    args_json TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+"""
+
+TOOLS_DOWN = """
+DROP TABLE IF EXISTS approvals;
+DROP TABLE IF EXISTS audit_log;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
+    ("002_tools", TOOLS_UP, TOOLS_DOWN),
 )
