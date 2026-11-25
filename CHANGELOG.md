@@ -14,3 +14,8 @@ All notable changes are recorded here. Format follows
 - Python runtime skeleton with a health probe, pytest smoke tests, and Ruff config.
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
+
+### Fixed
+
+- Vite dev server could not resolve the `@/` import alias, which TypeScript resolved
+  correctly. Added the matching Vite alias.
