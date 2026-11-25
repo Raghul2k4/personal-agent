@@ -5,6 +5,8 @@ import type {
   ChatRequest,
   ChatResponse,
   ConversationSummary,
+  MCPServerSummary,
+  MCPToolSummary,
   MemoryRecord,
   MessageRecord,
   MonitoringSettings,
@@ -58,6 +60,44 @@ export function decideApproval(
     approved,
     remember,
   });
+}
+
+/** List configured MCP servers. */
+export function listMcpServers(): Promise<MCPServerSummary[]> {
+  return invoke<MCPServerSummary[]>("list_mcp_servers");
+}
+
+/** Add an MCP server by command and arguments. */
+export function addMcpServer(
+  name: string,
+  command: string,
+  args: string[],
+): Promise<MCPServerSummary> {
+  return invoke<MCPServerSummary>("add_mcp_server", {
+    name,
+    command,
+    args: JSON.stringify(args),
+  });
+}
+
+/** Remove an MCP server and its discovered tools. */
+export function removeMcpServer(serverId: string): Promise<void> {
+  return invoke<void>("remove_mcp_server", { server_id: serverId });
+}
+
+/** Connect to a server and refresh its tool list. */
+export function testMcpServer(serverId: string): Promise<MCPServerSummary> {
+  return invoke<MCPServerSummary>("test_mcp_server", { server_id: serverId });
+}
+
+/** List discovered MCP tools. */
+export function listMcpTools(): Promise<MCPToolSummary[]> {
+  return invoke<MCPToolSummary[]>("list_mcp_tools");
+}
+
+/** Enable or disable a discovered tool. */
+export function setMcpTool(toolId: string, enabled: boolean): Promise<void> {
+  return invoke<void>("set_mcp_tool", { tool_id: toolId, enabled });
 }
 
 /** Read the current monitoring permissions. */

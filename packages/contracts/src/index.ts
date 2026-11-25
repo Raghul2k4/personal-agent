@@ -43,6 +43,28 @@ export interface MessageRecord {
   createdAt: string;
 }
 
+/** A configured MCP server and its last known connection status. */
+export interface MCPServerSummary {
+  id: string;
+  name: string;
+  command: string;
+  args: string[];
+  cwd: string | null;
+  status: string;
+  lastError: string | null;
+  createdAt: string;
+}
+
+/** A tool discovered from an MCP server. */
+export interface MCPToolSummary {
+  id: string;
+  serverId: string;
+  name: string;
+  externalName: string;
+  description: string;
+  enabled: boolean;
+}
+
 /** Which system metrics the agent is allowed to collect. */
 export interface MonitoringSettings {
   cpu: boolean;

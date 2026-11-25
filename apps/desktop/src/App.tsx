@@ -8,6 +8,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import { ActivityCenter } from "@/features/activity/ActivityCenter";
 import { ChatPanel } from "@/features/chat/ChatPanel";
+import { McpPanel } from "@/features/mcp/McpPanel";
 import { MemoryPanel } from "@/features/memory/MemoryPanel";
 import { SystemPanel } from "@/features/system/SystemPanel";
 import {
@@ -30,7 +31,7 @@ function initialMode(): Mode {
 
 export default function App() {
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [sideTab, setSideTab] = useState<"activity" | "memory" | "system">("activity");
+  const [sideTab, setSideTab] = useState<"activity" | "memory" | "system" | "mcp">("activity");
   const [status, setStatus] = useState<ShellStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -159,7 +160,7 @@ export default function App() {
         />
         <aside className="flex w-64 shrink-0 flex-col border-l border-white/10">
           <div className="flex gap-1 border-b border-white/10 p-2" role="tablist" aria-label="Side panel">
-            {(["activity", "memory", "system"] as const).map((tab) => (
+            {(["activity", "memory", "system", "mcp"] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -180,8 +181,10 @@ export default function App() {
             <ActivityCenter />
           ) : sideTab === "memory" ? (
             <MemoryPanel />
-          ) : (
+          ) : sideTab === "system" ? (
             <SystemPanel />
+          ) : (
+            <McpPanel />
           )}
         </aside>
       </div>
