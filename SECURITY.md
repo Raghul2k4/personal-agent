@@ -5,7 +5,7 @@
 Slice 0 establishes the repository hygiene baseline. The permission and approval
 architecture described here is **planned** and lands in Slice 4; it is not yet implemented.
 
-## Baseline (Slices 0–1)
+## Baseline (Slices 0–4)
 
 - `.gitignore` excludes `.env`, virtualenvs, build output, local databases, and caches.
 - `.env.example` holds non-secret configuration only (host, port, model IDs, scopes).
@@ -50,12 +50,25 @@ Enforcement rules:
 5. Web, file, and MCP content is treated as untrusted data, never as instructions.
 6. High-risk actions are never auto-approved by default.
 
+## Tool enforcement (Slice 4)
+
+- Exactly one registry (`personal_agent.runtime.registry`) validates and executes tools.
+  The model receives OpenAI-compatible tool metadata only; the API layer exposes no
+  callable tool handlers.
+- The first tool, `launch_application`, is restricted to a fixed allowlist
+  (`notepad`, `calc`, `paint`). It uses `subprocess.Popen([exe], shell=False)` — no
+  shell, no paths, no arbitrary arguments.
+- `execute` tools require approval on first use; the user can remember the decision
+  for the runtime session. `delete`, `send`, `share`, and `admin` are always approved.
+- Every decision (allow, deny, approve, cancel, error) is written to `audit_log`
+  with a timestamp and exposed via `GET /audit`.
+
 ## Known gaps
 
 - The short-lived session token is passed via process environment rather than the OS
   credential store. It is random per run and never leaves the machine, but should be
   hardened before release.
-- No audit log yet (lands with the tool registry in Slice 4).
 - Conversation history is stored in a gitignored local SQLite file with an explicit
-  migration/rollback path. It is kept separate from the future memory store.
-- Memory, tools, and audit logging come in later slices.
+  migration/rollback path, separate from the future memory store.
+- Tool arguments are checked by each tool's scope method, not yet by a shared schema
+  validator. Terminal and file tools arrive in later slices.

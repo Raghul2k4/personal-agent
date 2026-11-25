@@ -2,11 +2,11 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 3** of the plan in [`PLAN.md`](./PLAN.md). The app
-streams responses from an OpenAI-compatible model (Kilo AI Gateway) and persists
-conversation history in local SQLite, with a sidebar to revisit past chats. Only
-models with zero pricing are allowed. Tools, memory, MCP, and mobile are not
-implemented yet. See [`ROADMAP.md`](./ROADMAP.md) for what lands next.
+This repository is at **Slice 4** of the plan in [`PLAN.md`](./PLAN.md). The app
+streams from an OpenAI-compatible model, persists history in SQLite, and can call
+one permission-controlled tool (`launch_application`) through an approval gate
+with a full audit trail. Memory, terminal, MCP, and mobile are not implemented
+yet. See [`ROADMAP.md`](./ROADMAP.md) for what lands next.
 
 ## Prerequisites
 
@@ -55,6 +55,7 @@ by the Python provider adapter.
 .\scripts\check.ps1        # TypeScript + Python checks
 .\scripts\check-rust.ps1   # cargo check
 .\scripts\verify-bridge.ps1 # live Python + Rust end-to-end echo and auth checks
+.\scripts\verify-tools.ps1  # tool call -> approval -> execution -> audit trail
 ```
 
 ## Layout

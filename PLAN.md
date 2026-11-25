@@ -611,8 +611,9 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 3 is complete. Checkpoint A has been reached.** Stop here for human review
-before starting Slice 4 (tool registry), which begins Group B.
+**Slice 4 is complete.** Checkpoint A was reviewed and Group B started. The next
+slice is Slice 5 (scoped file search and read tools). Do not begin Slice 6 until
+Checkpoint B has been reviewed.
 
 ### Environment note
 
@@ -627,5 +628,7 @@ before starting Slice 4 (tool registry), which begins Group B.
   Tauri `send_message`, chat panel, echo verified through Rust and in the browser
 - [x] Slice 2 — OpenAI-compatible provider, free-only guard, SSE streaming to the UI,
   Kilo key in Credential Manager
+- [x] Checkpoint A — human review completed
 - [x] Slice 3 — SQLite migrations, repository, history endpoints, sidebar
-- [ ] Checkpoint A — human review before Slice 4
+- [x] Slice 4 — tool registry, permissions, approval gate, audit, app launcher
+- [ ] Slice 5 — scoped file search and read tools

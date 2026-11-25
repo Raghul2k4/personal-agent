@@ -15,6 +15,14 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 4)
+
+- Single tool registry with action-class permissions, approval gating, and an audit log.
+- `launch_application` tool restricted to a fixed allowlist.
+- Tool-call streaming from the model, an in-stream approval card in the UI, and a
+  native approval decision command.
+- Tool-call support in the OpenAI-compatible provider, including streamed tool-call deltas.
+
 ### Added (Slice 3)
 
 - SQLite conversation history with a reversible initial migration.
