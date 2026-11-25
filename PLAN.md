@@ -611,8 +611,8 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 11 is complete. Checkpoint C has been reached.** Stop for human review before
-starting Slice 12 (voice), which begins Group D.
+**Slice 12 is complete.** Checkpoint C was reviewed and Group D started. The next
+slice is Slice 13 (scheduling and Google integrations).
 
 ### Environment note
 
@@ -637,5 +637,7 @@ starting Slice 12 (voice), which begins Group D.
 - [x] Slice 8 — structured memory, retrieval, Memory panel
 - [x] Slice 9 — on-demand system monitoring with metric toggles
 - [x] Slice 10 — dynamic MCP manager, discovery, routing, per-tool gating
+- [x] Checkpoint C — human review completed
 - [x] Slice 11 — LangGraph orchestration with verification and bounded retries
-- [ ] Checkpoint C — human review before Slice 12
+- [x] Slice 12 — push-to-talk voice and spoken replies
+- [ ] Slice 13 — scheduling and Google integrations

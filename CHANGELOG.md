@@ -15,6 +15,12 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 12)
+
+- Push-to-talk voice input and spoken replies behind a replaceable `SpeechProvider`.
+- Auto-speak toggle, manual "Stop speaking", and interruption on new voice input.
+- Runtime capability detection with a graceful message when STT is unavailable.
+
 ### Fixed
 
 - Tauri command arguments now use camelCase keys, fixing conversation history and

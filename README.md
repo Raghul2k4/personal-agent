@@ -2,13 +2,12 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 11** of the plan in [`PLAN.md`](./PLAN.md). The app
-uses a LangGraph orchestrator (plan → execute → verify → retry/report) around the
-existing permission-controlled tool registry. It streams from an OpenAI-compatible
-model, persists history, keeps structured memories, offers on-demand monitoring,
-and manages MCP servers with dynamic discovery and routing. Checkpoint C has been
-reached. Voice, Google/scheduling, automations, and mobile are not implemented yet.
-See [`ROADMAP.md`](./ROADMAP.md).
+This repository is at **Slice 12** of the plan in [`PLAN.md`](./PLAN.md). It uses a
+LangGraph orchestrator around a permission-controlled tool registry, streams from an
+OpenAI-compatible model, persists history and memory, offers on-demand monitoring and
+MCP management, and now supports push-to-talk voice input and spoken replies through a
+replaceable voice provider. Google/scheduling, automations, and mobile are not yet
+implemented. See [`ROADMAP.md`](./ROADMAP.md).
 
 ## Prerequisites
 
@@ -53,6 +52,15 @@ browser preview. The Kilo API key is read from Windows Credential Manager by the
 Python provider adapter. The model defaults to `kilo-auto/free` (free models only).
 The router is retried on HTTP 429; if it stays rate-limited, set `AGENT_MODEL` to a
 currently free model ID from the gateway's `GET /models` endpoint.
+
+### Voice
+
+The chat panel has a **🎤 Talk** push-to-talk button and a **🔊 Auto** toggle for
+spoken replies. Voice uses the Web Speech API behind a `SpeechProvider` interface, so
+a different STT/TTS backend can replace it. Speech recognition requires a runtime that
+exposes it (Chrome does; WebView2 may only support speech synthesis). If recognition is
+unavailable, the mic button is disabled with an explanatory note. Starting voice input
+interrupts any reply currently being spoken; **Stop speaking** cancels TTS manually.
 
 ### Browser preview (optional)
 
