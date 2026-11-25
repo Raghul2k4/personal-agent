@@ -80,6 +80,8 @@ Enforcement rules:
   hardened before release.
 - Conversation history and task state are stored in a gitignored local SQLite file with
   an explicit migration/rollback path, separate from the future memory store.
+- The orchestrator never claims success without a verification node passing. Retries are
+  bounded; an exhausted retry reports an honest failure rather than a fabricated result.
 - MCP tools are untrusted. Each is registered as `sensitive`, so it requires approval
   before execution, and can be disabled entirely from the MCP panel. Servers are
   connected per operation (stdio subprocess), with connection status and last error

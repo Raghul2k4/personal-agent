@@ -19,6 +19,7 @@
 | Memory | SQLite + replaceable embedder | Slice 8: explicit save, retrieval, editing |
 | System monitoring | psutil + toggles | Slice 9: on-demand, opt-in metrics |
 | MCP manager | MCP Python SDK (stdio) | Slice 10: dynamic discovery, routing, per-tool gating |
+| Orchestration | LangGraph (plan/execute/verify/retry) | Slice 11: checkpoints, retry limits, honest reporting |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -65,6 +66,11 @@
     Discovered tools are stored with status and enable flags, registered into the same
     tool registry with an `mcp_` prefix, and treated as sensitive. The router sends only
     a small set of relevant tool definitions to the model instead of the whole catalogue.
+12. A LangGraph state machine owns control flow: `plan → execute → verify → (retry | report | end)`.
+    Node callbacks emit the same typed events, so the UI and task state are unchanged.
+    `MemorySaver` checkpoints are keyed by task id for in-process resumption; durable
+    progress is recorded as task steps in SQLite. A failed verification retries up to a
+    fixed limit, then reports failure instead of claiming success.
 
 The UI↔Python boundary is defined once in `packages/contracts` as TypeScript
 interfaces and mirrored by Pydantic models in `apps/agent/src/personal_agent/api/schemas.py`.

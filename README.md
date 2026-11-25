@@ -2,12 +2,13 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 10** of the plan in [`PLAN.md`](./PLAN.md). The app
-streams from an OpenAI-compatible model, persists history, calls permission-controlled
-tools with approvals and an audit trail, exposes task state in an Activity Center,
-runs risk-classified PowerShell commands, keeps structured memories, offers on-demand
-system monitoring, and manages MCP servers with dynamic tool discovery and routing.
-Mobile is not implemented yet. See [`ROADMAP.md`](./ROADMAP.md).
+This repository is at **Slice 11** of the plan in [`PLAN.md`](./PLAN.md). The app
+uses a LangGraph orchestrator (plan → execute → verify → retry/report) around the
+existing permission-controlled tool registry. It streams from an OpenAI-compatible
+model, persists history, keeps structured memories, offers on-demand monitoring,
+and manages MCP servers with dynamic discovery and routing. Checkpoint C has been
+reached. Voice, Google/scheduling, automations, and mobile are not implemented yet.
+See [`ROADMAP.md`](./ROADMAP.md).
 
 ## Prerequisites
 

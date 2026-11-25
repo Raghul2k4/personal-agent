@@ -15,6 +15,12 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 11)
+
+- LangGraph state machine with plan/execute/verify/retry/report nodes.
+- In-memory checkpoints keyed by task id and bounded retry limits.
+- Honest failure reporting when verification cannot be achieved.
+
 ### Added (Slice 10)
 
 - MCP server configuration with on-demand stdio connections and status tracking.
