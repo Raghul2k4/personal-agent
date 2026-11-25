@@ -611,8 +611,8 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 6 is complete.** The next slice is Slice 7 (permission-controlled PowerShell
-terminal). Do not begin Slice 8 until Checkpoint B has been reviewed.
+**Slice 7 is complete. Checkpoint B has been reached.** Stop for human review before
+starting Slice 8 (memory), which begins Group C.
 
 ### Environment note
 
@@ -632,4 +632,5 @@ terminal). Do not begin Slice 8 until Checkpoint B has been reviewed.
 - [x] Slice 4 — tool registry, permissions, approval gate, audit, app launcher
 - [x] Slice 5 — scoped file search and read tools
 - [x] Slice 6 — task state, Activity Center, cancellation, mode switch
-- [ ] Slice 7 — permission-controlled PowerShell terminal
+- [x] Slice 7 — permission-controlled PowerShell terminal
+- [ ] Checkpoint B — human review before Slice 8

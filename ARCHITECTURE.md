@@ -15,6 +15,7 @@
 | Local storage | SQLite + reversible migrations | Slices 3–4: history, approvals, audit |
 | Tool registry | Python, one enforcement point | Slices 4–5: permissions, approval, audit, scoped file tools |
 | Task state | SQLite + typed SSE events | Slice 6: tasks, steps, cancellation, Activity Center |
+| Terminal tool | PowerShell + risk classifier | Slice 7: confined, cancellable, streamed |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -45,9 +46,10 @@
    polls `GET /tasks` and `GET /tasks/{id}` and can call `POST /tasks/{id}/cancel`.
    Companion/Operator mode is a UI preference stored in localStorage; switching modes
    does not reset conversations or task state.
-4. The registry will check each tool's permission class; sensitive/destructive/send/share/admin
-   actions will pause at an approval gate and write an audit row before execution.
-5. Results will be rendered in the Activity Center (Slice 6).
+8. The terminal tool classifies a command first: low-risk commands run without a prompt,
+   sensitive ones need approval (rememberable per session), destructive ones always need
+   approval. PowerShell is invoked with explicit argv (no `Invoke-Expression`), a confined
+   cwd, a timeout, cancellation checks, and line-by-line output events.
 
 The UI↔Python boundary is defined once in `packages/contracts` as TypeScript
 interfaces and mirrored by Pydantic models in `apps/agent/src/personal_agent/api/schemas.py`.

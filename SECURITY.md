@@ -58,13 +58,20 @@ Enforcement rules:
 - The first tool, `launch_application`, is restricted to a fixed allowlist
   (`notepad`, `calc`, `paint`). It uses `subprocess.Popen([exe], shell=False)` — no
   shell, no paths, no arbitrary arguments.
-- `execute` tools require approval on first use; the user can remember the decision
-  for the runtime session. `delete`, `send`, `share`, and `admin` are always approved.
+- Command risk is classified before execution. Low-risk `execute` commands run without
+  a prompt; sensitive ones require approval on first use and can be remembered for the
+  runtime session; destructive/admin ones always require approval. `delete`, `send`,
+  `share`, and `admin` action classes always require approval.
 - Every decision (allow, deny, approve, cancel, error) is written to `audit_log`
   with a timestamp and exposed via `GET /audit`.
 - File tools are confined to `AGENT_ALLOWED_ROOTS` minus `AGENT_EXCLUDED_PATHS`.
   Paths are resolved before comparison, so `..` and symlinks cannot escape, and
   `read_file` re-checks scope at execution time. No roots configured means no access.
+- The terminal tool uses an explicit `powershell.exe -NoProfile -NonInteractive -Command`
+  argv (never a shell string or `Invoke-Expression`), a working directory inside the
+  allowed roots, a configurable timeout, cancellation checks, and an output line cap.
+  Compound commands are classified by their highest-risk segment; unknown verbs fail
+  closed as sensitive, and `-EncodedCommand` is always destructive.
 
 ## Known gaps
 

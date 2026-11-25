@@ -2,12 +2,12 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 6** of the plan in [`PLAN.md`](./PLAN.md). The app
+This repository is at **Slice 7** of the plan in [`PLAN.md`](./PLAN.md). The app
 streams from an OpenAI-compatible model, persists history in SQLite, calls
-permission-controlled tools with approvals and an audit trail, and exposes task
-state and execution steps in an Activity Center with cancellation and a
-Companion/Operator mode switch. Terminal, memory, MCP, and mobile are not
-implemented yet. See [`ROADMAP.md`](./ROADMAP.md).
+permission-controlled tools with approvals and an audit trail, exposes task state
+in an Activity Center, and can run PowerShell commands with risk classification,
+a confined working directory, timeouts, cancellation, and streamed output.
+Memory, MCP, and mobile are not implemented yet. See [`ROADMAP.md`](./ROADMAP.md).
 
 ## Prerequisites
 
@@ -58,6 +58,7 @@ by the Python provider adapter.
 .\scripts\verify-bridge.ps1 # live Python + Rust end-to-end echo and auth checks
 .\scripts\verify-tools.ps1  # tool call -> approval -> execution -> audit trail
 .\scripts\verify-files.ps1  # scoped search/read and denial audit
+.\scripts\verify-terminal.ps1 # risk classification, gating, confined execution
 ```
 
 Configure `AGENT_ALLOWED_ROOTS` (comma-separated absolute paths) in your environment
