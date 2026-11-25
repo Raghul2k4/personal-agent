@@ -43,6 +43,44 @@ export interface MessageRecord {
   createdAt: string;
 }
 
+/** A scheduled automation. */
+export interface AutomationRecord {
+  id: string;
+  name: string;
+  triggerKind: "interval" | "once";
+  triggerValue: string;
+  actionKind: "notify" | "prompt";
+  actionValue: string;
+  enabled: boolean;
+  status: string;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  maxRetries: number;
+  createdAt: string;
+}
+
+/** One execution attempt of an automation. */
+export interface AutomationRunRecord {
+  id: string;
+  automationId: string;
+  status: string;
+  attempt: number;
+  result: string | null;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+/** A deduplicated notification. */
+export interface NotificationRecord {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  dedupeKey: string;
+  createdAt: string;
+}
+
 /** A calendar event shown in the Calendar panel. */
 export interface CalendarEventRecord {
   id: string;

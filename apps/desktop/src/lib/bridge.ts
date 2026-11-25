@@ -9,6 +9,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  AutomationRecord,
+  AutomationRunRecord,
   CalendarEventRecord,
   CalendarMode,
   ChatEvent,
@@ -20,6 +22,7 @@ import type {
   MemoryRecord,
   MessageRecord,
   MonitoringSettings,
+  NotificationRecord,
   ShellStatus,
   TaskDetail,
   TaskSummary,
@@ -107,6 +110,34 @@ async function bridge<T>(
         method: "PATCH",
         body: JSON.stringify({ [String(args.metric)]: args.enabled }),
       });
+    case "list_automations":
+      return http<T>("/automations");
+    case "create_automation":
+      return http<T>("/automations", {
+        method: "POST",
+        body: JSON.stringify({
+          name: args.name,
+          trigger_kind: args.triggerKind,
+          trigger_value: args.triggerValue,
+          action_kind: args.actionKind,
+          action_value: args.actionValue,
+        }),
+      });
+    case "update_automation":
+      return http<T>(`/automations/${args.automationId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled: args.enabled, status: args.status }),
+      });
+    case "delete_automation":
+      return http<T>(`/automations/${args.automationId}`, { method: "DELETE" });
+    case "run_automation":
+      return http<T>(`/automations/${args.automationId}/run`, { method: "POST" });
+    case "list_automation_runs":
+      return http<T>("/automation-runs");
+    case "list_notifications":
+      return http<T>("/notifications");
+    case "delete_notification":
+      return http<T>(`/notifications/${args.notificationId}`, { method: "DELETE" });
     case "list_calendar_events":
       return http<T>("/calendar/events");
     case "get_calendar_mode":
@@ -236,6 +267,50 @@ export function decideApproval(
   remember: boolean,
 ): Promise<void> {
   return bridge<void>("decide_approval", { approvalId, approved, remember });
+}
+
+export function listAutomations(): Promise<AutomationRecord[]> {
+  return bridge<AutomationRecord[]>("list_automations");
+}
+
+export function createAutomation(input: {
+  name: string;
+  triggerKind: string;
+  triggerValue: string;
+  actionKind: string;
+  actionValue: string;
+}): Promise<AutomationRecord> {
+  return bridge<AutomationRecord>("create_automation", input);
+}
+
+export function updateAutomation(
+  automationId: string,
+  change: { enabled?: boolean; status?: string },
+): Promise<AutomationRecord> {
+  return bridge<AutomationRecord>("update_automation", {
+    automationId,
+    ...change,
+  });
+}
+
+export function deleteAutomation(automationId: string): Promise<void> {
+  return bridge<void>("delete_automation", { automationId });
+}
+
+export function runAutomation(automationId: string): Promise<string> {
+  return bridge<string>("run_automation", { automationId });
+}
+
+export function listAutomationRuns(): Promise<AutomationRunRecord[]> {
+  return bridge<AutomationRunRecord[]>("list_automation_runs");
+}
+
+export function listNotifications(): Promise<NotificationRecord[]> {
+  return bridge<NotificationRecord[]>("list_notifications");
+}
+
+export function deleteNotification(notificationId: string): Promise<void> {
+  return bridge<void>("delete_notification", { notificationId });
 }
 
 export function listCalendarEvents(): Promise<CalendarEventRecord[]> {

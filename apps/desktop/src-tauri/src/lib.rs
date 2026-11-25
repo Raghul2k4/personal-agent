@@ -3,6 +3,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 use futures_util::StreamExt;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::Emitter;
@@ -55,6 +56,32 @@ fn bridge_base_url() -> String {
 fn session_token() -> Result<String, String> {
     env::var("PERSONAL_AGENT_SESSION_TOKEN")
         .map_err(|_| "agent session token is not configured".to_string())
+}
+
+async fn api_request<T: DeserializeOwned>(
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<T, String> {
+    let token = session_token()?;
+    let client = reqwest::Client::new();
+    let mut request = client
+        .request(method, format!("{}{}", bridge_base_url(), path))
+        .bearer_auth(token);
+    if let Some(payload) = body {
+        request = request.json(&payload);
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<T>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
 }
 
 fn bridge_address() -> String {
@@ -320,6 +347,131 @@ pub async fn cancel_task_impl(task_id: String) -> Result<(), String> {
         return Err(format!("agent bridge returned {}", response.status()));
     }
     Ok(())
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationWire {
+    pub id: String,
+    pub name: String,
+    pub trigger_kind: String,
+    pub trigger_value: String,
+    pub action_kind: String,
+    pub action_value: String,
+    pub enabled: bool,
+    pub status: String,
+    pub next_run_at: Option<String>,
+    pub last_run_at: Option<String>,
+    pub max_retries: i64,
+    pub created_at: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationRunWire {
+    pub id: String,
+    pub automation_id: String,
+    pub status: String,
+    pub attempt: i64,
+    pub result: Option<String>,
+    pub error: Option<String>,
+    pub started_at: String,
+    pub finished_at: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationWire {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+    pub dedupe_key: String,
+    pub created_at: String,
+}
+
+#[tauri::command]
+async fn list_automations() -> Result<Vec<AutomationWire>, String> {
+    api_request(reqwest::Method::GET, "/automations", None).await
+}
+
+#[tauri::command]
+async fn create_automation(
+    name: String,
+    trigger_kind: String,
+    trigger_value: String,
+    action_kind: String,
+    action_value: String,
+) -> Result<AutomationWire, String> {
+    api_request(
+        reqwest::Method::POST,
+        "/automations",
+        Some(serde_json::json!({
+            "name": name,
+            "trigger_kind": trigger_kind,
+            "trigger_value": trigger_value,
+            "action_kind": action_kind,
+            "action_value": action_value,
+        })),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn update_automation(
+    automation_id: String,
+    enabled: Option<bool>,
+    status: Option<String>,
+) -> Result<AutomationWire, String> {
+    api_request(
+        reqwest::Method::PATCH,
+        &format!("/automations/{automation_id}"),
+        Some(serde_json::json!({"enabled": enabled, "status": status})),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn delete_automation(automation_id: String) -> Result<(), String> {
+    api_request::<Value>(
+        reqwest::Method::DELETE,
+        &format!("/automations/{automation_id}"),
+        None,
+    )
+    .await
+    .map(|_| ())
+}
+
+#[tauri::command]
+async fn run_automation(automation_id: String) -> Result<String, String> {
+    let payload: Value = api_request(
+        reqwest::Method::POST,
+        &format!("/automations/{automation_id}/run"),
+        None,
+    )
+    .await?;
+    Ok(payload["result"].as_str().unwrap_or("").to_string())
+}
+
+#[tauri::command]
+async fn list_automation_runs() -> Result<Vec<AutomationRunWire>, String> {
+    api_request(reqwest::Method::GET, "/automation-runs", None).await
+}
+
+#[tauri::command]
+async fn list_notifications() -> Result<Vec<NotificationWire>, String> {
+    api_request(reqwest::Method::GET, "/notifications", None).await
+}
+
+#[tauri::command]
+async fn delete_notification(notification_id: String) -> Result<(), String> {
+    api_request::<Value>(
+        reqwest::Method::DELETE,
+        &format!("/notifications/{notification_id}"),
+        None,
+    )
+    .await
+    .map(|_| ())
 }
 
 #[derive(Deserialize, Serialize)]
@@ -734,7 +886,15 @@ pub fn run() {
             set_mcp_tool,
             list_calendar_events,
             get_calendar_mode,
-            set_calendar_mode
+            set_calendar_mode,
+            list_automations,
+            create_automation,
+            update_automation,
+            delete_automation,
+            run_automation,
+            list_automation_runs,
+            list_notifications,
+            delete_notification
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
