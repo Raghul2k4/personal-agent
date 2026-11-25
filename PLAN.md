@@ -611,7 +611,8 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 13 is complete.** The next slice is Slice 14 (automations and notifications).
+**Slice 14 is complete. Checkpoint D has been reached.** Stop for human review before
+starting Slice 15 (Flutter mobile companion).
 
 ### Environment note
 
@@ -640,4 +641,5 @@ Decisions recorded so far:
 - [x] Slice 11 — LangGraph orchestration with verification and bounded retries
 - [x] Slice 12 — push-to-talk voice and spoken replies
 - [x] Slice 13 — calendar provider, proposals, conflicts, approval
-- [ ] Slice 14 — automations and notifications
+- [x] Slice 14 — automations, run logs, retries, notifications
+- [ ] Checkpoint D — human review before Slice 15

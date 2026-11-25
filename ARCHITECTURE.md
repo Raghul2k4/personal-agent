@@ -22,6 +22,7 @@
 | Orchestration | LangGraph (plan/execute/verify/retry) | Slice 11: checkpoints, retry limits, honest reporting |
 | Voice | Web Speech API behind a provider interface | Slice 12: push-to-talk, TTS, interruption |
 | Calendar | Provider interface + local/Google backends | Slice 13: proposals, conflicts, approval |
+| Automations | Async scheduler + SQLite runs | Slice 14: triggers, retries, notifications |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -80,6 +81,9 @@
     a Google Calendar provider using an OAuth token from Credential Manager. Scheduling
     parses simple "schedule X tomorrow at 3pm" requests, detects overlapping events,
     and creates events only after approval. `read-only` mode blocks creation.
+15. The automation engine polls due `interval`/`once` automations on an async tick,
+    records each attempt in `automation_runs`, retries on failure, and writes deduplicated
+    notifications. Pause/resume/cancel are stored flags; manual runs use the same path.
 
 The UI↔Python boundary is defined once in `packages/contracts` as TypeScript
 interfaces and mirrored by Pydantic models in `apps/agent/src/personal_agent/api/schemas.py`.

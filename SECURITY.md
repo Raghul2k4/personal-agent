@@ -80,6 +80,9 @@ Enforcement rules:
   hardened before release.
 - Conversation history and task state are stored in a gitignored local SQLite file with
   an explicit migration/rollback path, separate from the future memory store.
+- Automation actions are limited to safe built-ins (`notify`, `prompt` with no tools).
+  Every attempt is recorded; identical notifications are deduplicated for 60 seconds to
+  prevent notification floods.
 - Calendar creation is action class `send`, so it always requires approval. `read-only`
   mode additionally refuses the tool at the scope check. Google OAuth tokens are stored
   in Windows Credential Manager via `scripts/set-google-token.ps1`, never in files.

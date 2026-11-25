@@ -15,6 +15,11 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 14)
+
+- Async automation scheduler with interval/once triggers, retries, and run logs.
+- Deduplicated notifications, pause/resume/cancel, manual runs, and an Automations panel.
+
 ### Added (Slice 13)
 
 - Calendar provider interface with local SQLite and Google Calendar backends.

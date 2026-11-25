@@ -8,7 +8,7 @@ milestone-level view.
 | A — Foundation & MVP | 0–3 | Bootable app, streamed chat, persisted history | **Complete — awaiting Checkpoint A review** |
 | B — First operator | 4–7 | Scoped tools, activity center, approvals, terminal | **Complete — awaiting Checkpoint B review** |
 | C — Intelligence | 8–11 | Memory, monitoring, MCP, LangGraph | **Complete — awaiting Checkpoint C review** |
-| D — Companion | 12–14 | Voice, scheduling, automations | **In progress (Slice 13)** |
+| D — Companion | 12–14 | Voice, scheduling, automations | **Complete — awaiting Checkpoint D review** |
 | E — Mobile & release | 15–16 | Flutter companion, installer, security audit | Planned |
 
 ## Current status (after Slice 2)
@@ -31,7 +31,8 @@ milestone-level view.
 - [x] Slice 11 — LangGraph orchestration with verification and bounded retries
 - [x] Slice 12 — push-to-talk voice input and spoken replies
 - [x] Slice 13 — calendar provider, proposals, conflict detection, approval
-- [ ] Slice 14 — automations and notifications
+- [x] Slice 14 — automations, run logs, retries, deduplicated notifications
+- [ ] Checkpoint D — human review before mobile
 
 ## Environment note
 

@@ -2,11 +2,11 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 13** of the plan in [`PLAN.md`](./PLAN.md). It uses a
+This repository is at **Slice 14** of the plan in [`PLAN.md`](./PLAN.md). It uses a
 LangGraph orchestrator around a permission-controlled tool registry, streams from an
-OpenAI-compatible model, persists history and memory, offers on-demand monitoring and
-MCP management, supports push-to-talk voice, and can propose calendar events with
-conflict detection and approval gating. Automations and mobile are not yet implemented.
+OpenAI-compatible model, persists history and memory, offers on-demand monitoring, MCP
+management, push-to-talk voice, calendar proposals with approvals, and scheduled
+automations with logs and deduplicated notifications. Mobile is not yet implemented.
 See [`ROADMAP.md`](./ROADMAP.md).
 
 ## Prerequisites
@@ -52,6 +52,14 @@ browser preview. The Kilo API key is read from Windows Credential Manager by the
 Python provider adapter. The model defaults to `kilo-auto/free` (free models only).
 The router is retried on HTTP 429; if it stays rate-limited, set `AGENT_MODEL` to a
 currently free model ID from the gateway's `GET /models` endpoint.
+
+### Automations
+
+The **Automations** tab can add interval automations (notify or model prompt), pause /
+resume them, run them manually, and inspect notifications. Every attempt is written to
+`automation_runs`; failures retry up to the configured limit and then raise an
+`automation-error` notification. Repeated identical notifications are suppressed for
+60 seconds. The scheduler can be disabled with `AGENT_AUTOMATIONS_ENABLED=false`.
 
 ### Calendar
 
