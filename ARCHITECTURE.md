@@ -13,7 +13,7 @@
 | Agent runtime | Python 3.10+, FastAPI | Slice 2: loopback bridge with token auth and SSE streaming |
 | Provider adapter | OpenAI-compatible (Kilo Gateway) | Slice 2: streamed, free-models-only, tool calls |
 | Local storage | SQLite + reversible migrations | Slices 3–4: history, approvals, audit |
-| Tool registry | Python, one enforcement point | Slice 4: permissions, approval gate, audit |
+| Tool registry | Python, one enforcement point | Slices 4–5: permissions, approval, audit, scoped file tools |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -36,6 +36,9 @@
    `approval-request` event and pauses; the UI resolves it through a native command;
    only then does `finish()` audit the decision and execute the tool. Models receive
    tool metadata but never a callable handler.
+6. File tools (`search_files`, `read_file`) resolve every path before use and check it
+   against `AGENT_ALLOWED_ROOTS` and `AGENT_EXCLUDED_PATHS`. `read_file` re-checks the
+   scope at execution time as defence in depth.
 4. The registry will check each tool's permission class; sensitive/destructive/send/share/admin
    actions will pause at an approval gate and write an audit row before execution.
 5. Results will be rendered in the Activity Center (Slice 6).

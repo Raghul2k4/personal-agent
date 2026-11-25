@@ -62,6 +62,9 @@ Enforcement rules:
   for the runtime session. `delete`, `send`, `share`, and `admin` are always approved.
 - Every decision (allow, deny, approve, cancel, error) is written to `audit_log`
   with a timestamp and exposed via `GET /audit`.
+- File tools are confined to `AGENT_ALLOWED_ROOTS` minus `AGENT_EXCLUDED_PATHS`.
+  Paths are resolved before comparison, so `..` and symlinks cannot escape, and
+  `read_file` re-checks scope at execution time. No roots configured means no access.
 
 ## Known gaps
 
@@ -71,4 +74,4 @@ Enforcement rules:
 - Conversation history is stored in a gitignored local SQLite file with an explicit
   migration/rollback path, separate from the future memory store.
 - Tool arguments are checked by each tool's scope method, not yet by a shared schema
-  validator. Terminal and file tools arrive in later slices.
+  validator. The terminal tool arrives in Slice 7.

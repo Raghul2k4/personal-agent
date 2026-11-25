@@ -6,7 +6,7 @@ milestone-level view.
 | Milestone | Slices | Outcome | Status |
 |---|---|---|---|
 | A — Foundation & MVP | 0–3 | Bootable app, streamed chat, persisted history | **Complete — awaiting Checkpoint A review** |
-| B — First operator | 4–7 | Scoped tools, activity center, approvals, terminal | **In progress (Slice 4)** |
+| B — First operator | 4–7 | Scoped tools, activity center, approvals, terminal | **In progress (Slice 5)** |
 | C — Intelligence | 8–11 | Memory, monitoring, MCP, LangGraph | Planned |
 | D — Companion | 12–14 | Voice, scheduling, automations | Planned |
 | E — Mobile & release | 15–16 | Flutter companion, installer, security audit | Planned |
@@ -20,7 +20,8 @@ milestone-level view.
 - [x] Live Kilo gateway streaming with the stored key; paid model rejected
 - [x] Checkpoint A — reviewed; Group B started
 - [x] Slice 4 — tool registry, permissions, approval gate, audit log, app launcher
-- [ ] Slice 5 — scoped file search and read tools
+- [x] Slice 5 — scoped file search and read tools with configurable roots
+- [ ] Slice 6 — task state and Activity Center UI
 
 ## Environment note
 

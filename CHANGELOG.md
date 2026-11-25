@@ -15,6 +15,11 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 5)
+
+- `search_files` and `read_file` tools confined to configurable allowed roots and exclusions.
+- Path resolution guard against traversal, with denial auditing.
+
 ### Added (Slice 4)
 
 - Single tool registry with action-class permissions, approval gating, and an audit log.
