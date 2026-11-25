@@ -7,6 +7,7 @@ import type {
   ConversationSummary,
   MemoryRecord,
   MessageRecord,
+  MonitoringSettings,
   ShellStatus,
   TaskDetail,
   TaskSummary,
@@ -57,6 +58,19 @@ export function decideApproval(
     approved,
     remember,
   });
+}
+
+/** Read the current monitoring permissions. */
+export function getMonitoring(): Promise<MonitoringSettings> {
+  return invoke<MonitoringSettings>("get_monitoring");
+}
+
+/** Enable or disable one system metric. */
+export function setMonitoring(
+  metric: keyof MonitoringSettings,
+  enabled: boolean,
+): Promise<MonitoringSettings> {
+  return invoke<MonitoringSettings>("set_monitoring", { metric, enabled });
 }
 
 /** List structured memories. */

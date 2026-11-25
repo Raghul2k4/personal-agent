@@ -94,6 +94,23 @@ async def main():
         if "tool-result" not in terminal_types:
             raise SystemExit("terminal tool call did not produce a result")
 
+        system_types = []
+        async with client.stream("POST", BASE + "/chat/stream", headers=AUTH,
+                                 json={"message": "system status"}) as response:
+            async for line in response.aiter_lines():
+                if line.startswith("data:"):
+                    system_types.append(json.loads(line.removeprefix("data:"))["type"])
+        print("SYSTEM_EVENTS:", system_types)
+        if "tool-result" not in system_types:
+            raise SystemExit("system status tool call did not produce a result")
+
+        settings = (await client.get(BASE + "/monitoring", headers=AUTH)).json()
+        updated = (await client.patch(BASE + "/monitoring", headers=AUTH,
+                                      json={"battery": True})).json()
+        print("MONITORING:", settings, "->", updated)
+        if updated["battery"] is not True:
+            raise SystemExit("monitoring toggle was not applied")
+
 asyncio.run(main())
 '@ | & $python -
   if ($LASTEXITCODE -ne 0) {

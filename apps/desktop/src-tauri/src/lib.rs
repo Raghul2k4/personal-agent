@@ -299,6 +299,64 @@ pub async fn cancel_task_impl(task_id: String) -> Result<(), String> {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct MonitoringWire {
+    pub cpu: bool,
+    pub memory: bool,
+    pub disk: bool,
+    pub battery: bool,
+    pub network: bool,
+}
+
+pub async fn get_monitoring_impl() -> Result<MonitoringWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .get(format!("{}/monitoring", bridge_base_url()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<MonitoringWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn set_monitoring_impl(
+    metric: String,
+    enabled: bool,
+) -> Result<MonitoringWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .patch(format!("{}/monitoring", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ metric: enabled }))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<MonitoringWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn get_monitoring() -> Result<MonitoringWire, String> {
+    get_monitoring_impl().await
+}
+
+#[tauri::command]
+async fn set_monitoring(metric: String, enabled: bool) -> Result<MonitoringWire, String> {
+    set_monitoring_impl(metric, enabled).await
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MemoryWire {
     pub id: String,
     pub category: String,
@@ -430,7 +488,9 @@ pub fn run() {
             cancel_task,
             list_memories,
             update_memory,
-            delete_memory
+            delete_memory,
+            get_monitoring,
+            set_monitoring
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

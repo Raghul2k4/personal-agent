@@ -43,6 +43,15 @@ export interface MessageRecord {
   createdAt: string;
 }
 
+/** Which system metrics the agent is allowed to collect. */
+export interface MonitoringSettings {
+  cpu: boolean;
+  memory: boolean;
+  disk: boolean;
+  battery: boolean;
+  network: boolean;
+}
+
 /** Structured memory metadata. Embeddings never leave the runtime. */
 export interface MemoryRecord {
   id: string;

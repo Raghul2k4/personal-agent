@@ -4,8 +4,9 @@
 //! session token and sets `PERSONAL_AGENT_SESSION_TOKEN` / `AGENT_BASE_URL`.
 
 use personal_agent_desktop_lib::{
-    delete_memory_impl, get_messages_impl, get_task_impl, list_conversations_impl,
-    list_memories_impl, list_tasks_impl, send_message_impl, update_memory_impl,
+    delete_memory_impl, get_messages_impl, get_monitoring_impl, get_task_impl,
+    list_conversations_impl, list_memories_impl, list_tasks_impl, send_message_impl,
+    set_monitoring_impl, update_memory_impl,
 };
 
 #[test]
@@ -95,4 +96,19 @@ fn memory_round_trip_through_the_native_shell() {
     let remaining = tauri::async_runtime::block_on(list_memories_impl())
         .expect("memory list should succeed");
     assert!(remaining.iter().all(|item| item.content != "light mode"));
+}
+
+#[test]
+fn monitoring_toggles_round_trip() {
+    let initial = tauri::async_runtime::block_on(get_monitoring_impl())
+        .expect("monitoring read should succeed");
+    assert!(initial.cpu);
+    assert!(!initial.battery);
+
+    let updated = tauri::async_runtime::block_on(set_monitoring_impl(
+        "battery".to_string(),
+        true,
+    ))
+    .expect("monitoring write should succeed");
+    assert!(updated.battery);
 }
