@@ -69,6 +69,26 @@ try {
   }
   Write-Host "PASS: task state and steps are exposed for the Activity Center"
 
+  Invoke-WebRequest -Method Post -Uri "$env:AGENT_BASE_URL/chat/stream" `
+    -Headers $headers -Body '{"message":"I prefer dark mode"}' -ContentType "application/json" `
+    -UseBasicParsing | Out-Null
+  $memories = Invoke-RestMethod -Uri "$env:AGENT_BASE_URL/memories" -Headers $headers
+  if ($memories.Count -ne 1 -or $memories[0].content -ne "dark mode") {
+    throw "explicit preference was not stored as a memory"
+  }
+  $edited = Invoke-RestMethod -Method Patch -Uri "$env:AGENT_BASE_URL/memories/$($memories[0].id)" `
+    -Headers $headers -Body '{"content":"light mode"}' -ContentType "application/json"
+  if ($edited.content -ne "light mode") {
+    throw "memory edit failed"
+  }
+  Invoke-WebRequest -Method Delete -Uri "$env:AGENT_BASE_URL/memories/$($memories[0].id)" `
+    -Headers $headers -UseBasicParsing | Out-Null
+  $remaining = Invoke-RestMethod -Uri "$env:AGENT_BASE_URL/memories" -Headers $headers
+  if ($remaining.Count -ne 0) {
+    throw "memory deletion failed"
+  }
+  Write-Host "PASS: memory saved from an explicit preference, edited, and deleted"
+
   $rejected = $false
   try {
     Invoke-WebRequest -Method Post -Uri "$env:AGENT_BASE_URL/chat" `

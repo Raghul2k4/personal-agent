@@ -5,6 +5,7 @@ import type {
   ChatRequest,
   ChatResponse,
   ConversationSummary,
+  MemoryRecord,
   MessageRecord,
   ShellStatus,
   TaskDetail,
@@ -56,6 +57,27 @@ export function decideApproval(
     approved,
     remember,
   });
+}
+
+/** List structured memories. */
+export function listMemories(): Promise<MemoryRecord[]> {
+  return invoke<MemoryRecord[]>("list_memories");
+}
+
+/** Edit a memory's content (its embedding is regenerated server-side). */
+export function updateMemory(
+  memoryId: string,
+  content: string,
+): Promise<MemoryRecord> {
+  return invoke<MemoryRecord>("update_memory", {
+    memory_id: memoryId,
+    content,
+  });
+}
+
+/** Delete a memory and its embedding. */
+export function deleteMemory(memoryId: string): Promise<void> {
+  return invoke<void>("delete_memory", { memory_id: memoryId });
 }
 
 /** List tasks for the Activity Center. */

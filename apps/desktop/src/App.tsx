@@ -8,6 +8,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import { ActivityCenter } from "@/features/activity/ActivityCenter";
 import { ChatPanel } from "@/features/chat/ChatPanel";
+import { MemoryPanel } from "@/features/memory/MemoryPanel";
 import {
   getConversationMessages,
   getShellStatus,
@@ -28,6 +29,7 @@ function initialMode(): Mode {
 
 export default function App() {
   const [mode, setMode] = useState<Mode>(initialMode);
+  const [sideTab, setSideTab] = useState<"activity" | "memory">("activity");
   const [status, setStatus] = useState<ShellStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -154,7 +156,27 @@ export default function App() {
           initialMessages={messages}
           onTurnComplete={handleTurnComplete}
         />
-        <ActivityCenter />
+        <aside className="flex w-64 shrink-0 flex-col border-l border-white/10">
+          <div className="flex gap-1 border-b border-white/10 p-2" role="tablist" aria-label="Side panel">
+            {(["activity", "memory"] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={sideTab === tab}
+                onClick={() => setSideTab(tab)}
+                className={`flex-1 rounded-md px-2 py-1 text-xs capitalize ${
+                  sideTab === tab
+                    ? "bg-accent/20 text-white"
+                    : "text-white/40 hover:text-white"
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+          {sideTab === "activity" ? <ActivityCenter /> : <MemoryPanel />}
+        </aside>
       </div>
     </main>
   );

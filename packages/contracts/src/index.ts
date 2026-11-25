@@ -43,6 +43,16 @@ export interface MessageRecord {
   createdAt: string;
 }
 
+/** Structured memory metadata. Embeddings never leave the runtime. */
+export interface MemoryRecord {
+  id: string;
+  category: string;
+  content: string;
+  source: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type TaskStatus =
   | "pending"
   | "running"
@@ -113,4 +123,10 @@ export type ChatEvent =
       detail: string | null;
     }
   | { type: "task-finished"; taskId: string; status: TaskStatus }
-  | { type: "task-cancelled"; taskId: string };
+  | { type: "task-cancelled"; taskId: string }
+  | {
+      type: "memory-saved";
+      memoryId: string;
+      category: string;
+      content: string;
+    };

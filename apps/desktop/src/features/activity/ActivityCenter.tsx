@@ -74,7 +74,7 @@ export function ActivityCenter() {
   }
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-l border-white/10" aria-label="Activity Center">
+    <section className="flex min-h-0 flex-1 flex-col" aria-label="Activity Center">
       <header className="border-b border-white/10 px-3 py-3">
         <h2 className="text-xs font-semibold tracking-wide">Activity</h2>
       </header>
@@ -138,6 +138,6 @@ export function ActivityCenter() {
           </p>
         )}
       </div>
-    </aside>
+    </section>
   );
 }

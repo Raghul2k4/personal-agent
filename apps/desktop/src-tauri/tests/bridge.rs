@@ -4,8 +4,8 @@
 //! session token and sets `PERSONAL_AGENT_SESSION_TOKEN` / `AGENT_BASE_URL`.
 
 use personal_agent_desktop_lib::{
-    get_messages_impl, get_task_impl, list_conversations_impl, list_tasks_impl,
-    send_message_impl,
+    delete_memory_impl, get_messages_impl, get_task_impl, list_conversations_impl,
+    list_memories_impl, list_tasks_impl, send_message_impl, update_memory_impl,
 };
 
 #[test]
@@ -67,4 +67,32 @@ fn task_state_is_exposed_to_the_native_shell() {
 
     assert_eq!(detail.status, "succeeded");
     assert_eq!(detail.steps.len(), 3);
+}
+
+#[test]
+fn memory_round_trip_through_the_native_shell() {
+    tauri::async_runtime::block_on(send_message_impl(
+        "I prefer dark mode".to_string(),
+        None,
+        |_event| {},
+    ))
+    .expect("bridge call should succeed");
+
+    let memories = tauri::async_runtime::block_on(list_memories_impl())
+        .expect("memory list should succeed");
+    let saved = memories.iter().find(|item| item.content == "dark mode");
+    assert!(saved.is_some());
+
+    let id = saved.unwrap().id.clone();
+    let updated = tauri::async_runtime::block_on(update_memory_impl(
+        id.clone(),
+        "light mode".to_string(),
+    ))
+    .expect("memory update should succeed");
+    assert_eq!(updated.content, "light mode");
+
+    tauri::async_runtime::block_on(delete_memory_impl(id)).expect("delete should succeed");
+    let remaining = tauri::async_runtime::block_on(list_memories_impl())
+        .expect("memory list should succeed");
+    assert!(remaining.iter().all(|item| item.content != "light mode"));
 }

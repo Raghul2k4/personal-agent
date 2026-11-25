@@ -297,6 +297,85 @@ pub async fn cancel_task_impl(task_id: String) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryWire {
+    pub id: String,
+    pub category: String,
+    pub content: String,
+    pub source: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub expires_at: Option<String>,
+}
+
+pub async fn list_memories_impl() -> Result<Vec<MemoryWire>, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .get(format!("{}/memories", bridge_base_url()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<Vec<MemoryWire>>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn update_memory_impl(
+    memory_id: String,
+    content: String,
+) -> Result<MemoryWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .patch(format!("{}/memories/{}", bridge_base_url(), memory_id))
+        .bearer_auth(token)
+        .json(&serde_json::json!({"content": content}))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<MemoryWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn delete_memory_impl(memory_id: String) -> Result<(), String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .delete(format!("{}/memories/{}", bridge_base_url(), memory_id))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn list_memories() -> Result<Vec<MemoryWire>, String> {
+    list_memories_impl().await
+}
+
+#[tauri::command]
+async fn update_memory(memory_id: String, content: String) -> Result<MemoryWire, String> {
+    update_memory_impl(memory_id, content).await
+}
+
+#[tauri::command]
+async fn delete_memory(memory_id: String) -> Result<(), String> {
+    delete_memory_impl(memory_id).await
+}
+
 #[tauri::command]
 async fn list_tasks() -> Result<Vec<TaskWire>, String> {
     list_tasks_impl().await
@@ -348,7 +427,10 @@ pub fn run() {
             decide_approval,
             list_tasks,
             get_task,
-            cancel_task
+            cancel_task,
+            list_memories,
+            update_memory,
+            delete_memory
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
