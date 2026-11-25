@@ -7,6 +7,15 @@ $ErrorActionPreference = "Stop"
 $env:PERSONAL_AGENT_SESSION_TOKEN = [guid]::NewGuid().ToString("N")
 $env:VITE_AGENT_SESSION_TOKEN = $env:PERSONAL_AGENT_SESSION_TOKEN
 
+# Refuse to start if a stale bridge already owns the port. Otherwise dev.ps1
+# launches a second process that silently fails to bind, and the UI talks to
+# the stale one with old code/config.
+$listener = Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue
+if ($listener) {
+  $owner = Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue
+  throw "Port 8787 is already in use by $($owner.ProcessName) (PID $($listener.OwningProcess)). Stop that process before running dev.ps1."
+}
+
 $agentDir = Join-Path $PSScriptRoot "..\apps\agent"
 $python = Join-Path $agentDir ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) {

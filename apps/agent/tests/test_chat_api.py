@@ -98,7 +98,10 @@ def test_chat_rejects_empty_message(client: TestClient) -> None:
 
 
 def test_health_is_public(client: TestClient) -> None:
-    assert client.get("/health").json() == {"status": "ok"}
+    health = client.get("/health").json()
+    assert health["status"] == "ok"
+    assert health["model"]
+    assert health["provider"]
 
 
 def test_stream_emits_typed_sse_frames(client: TestClient) -> None:

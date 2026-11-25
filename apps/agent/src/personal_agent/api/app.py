@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from typing import Annotated
 
@@ -18,7 +19,8 @@ from personal_agent.memory.store import (
     update_memory,
 )
 from personal_agent.providers.base import Message
-from personal_agent.providers.factory import get_provider
+from personal_agent.providers.factory import PROVIDER_ENV, get_provider
+from personal_agent.providers.openai_compatible import DEFAULT_MODEL, MODEL_ENV
 from personal_agent.runtime import broker, cancellations, monitoring
 from personal_agent.security.audit import list_audit
 from personal_agent.security.monitoring import METRICS
@@ -93,7 +95,11 @@ def create_app() -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, str]:
-        return probe()
+        return {
+            **probe(),
+            "model": os.environ.get(MODEL_ENV, DEFAULT_MODEL),
+            "provider": os.environ.get(PROVIDER_ENV, "openai"),
+        }
 
     @app.get("/conversations", dependencies=[Depends(verify_token)])
     def conversations() -> list[ConversationSummary]:
