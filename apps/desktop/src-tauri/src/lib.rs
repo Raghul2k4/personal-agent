@@ -1,5 +1,6 @@
 use std::env;
 use std::net::{TcpStream, ToSocketAddrs};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -13,6 +14,52 @@ use uuid::Uuid;
 
 /// Lifecycle handle for the bundled agent in production builds.
 static AGENT_CHILD: Mutex<Option<Child>> = Mutex::new(None);
+
+fn find_agent_exe(root: &Path, depth: usize) -> Option<PathBuf> {
+    if depth == 0 {
+        return None;
+    }
+    let entries = std::fs::read_dir(root).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() && path.file_name().and_then(|name| name.to_str()) == Some("agent.exe") {
+            return Some(path);
+        }
+        if path.is_dir() {
+            if let Some(found) = find_agent_exe(&path, depth - 1) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+fn spawn_bundled_agent(app: &tauri::App) -> Result<String, String> {
+    let resource_dir = app.path().resource_dir().map_err(|e| e.to_string())?;
+    let mut roots = vec![resource_dir.clone()];
+    if let Some(parent) = resource_dir.parent() {
+        roots.push(parent.to_path_buf());
+    }
+    let executable = roots
+        .iter()
+        .find_map(|root| find_agent_exe(root, 5))
+        .ok_or_else(|| format!("bundled agent.exe not found under {:?}", roots))?;
+
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+    let token = Uuid::new_v4().simple().to_string();
+    let child = Command::new(&executable)
+        .env("PERSONAL_AGENT_SESSION_TOKEN", token)
+        .env("AGENT_DB_PATH", data_dir.join("agent.db"))
+        .env("AGENT_HOST", "127.0.0.1")
+        .env("AGENT_PORT", "8787")
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    *AGENT_CHILD
+        .lock()
+        .map_err(|_| "agent process lock poisoned".to_string())? = Some(child);
+    Ok(format!("spawned {:?}", executable))
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -893,30 +940,13 @@ pub fn run() {
             // In production the bundled agent must be started by the app itself.
             // Development uses scripts/dev.ps1 instead.
             if !tauri::is_dev() {
-                let resource_dir = app.path().resource_dir()?;
-                let candidates = [
-                    resource_dir.join("agent").join("agent.exe"),
-                    resource_dir
-                        .join("agent-dist")
-                        .join("agent")
-                        .join("agent.exe"),
-                ];
-                let executable = candidates
-                    .into_iter()
-                    .find(|path| path.exists())
-                    .ok_or("bundled agent.exe not found")?;
-                let data_dir = app.path().app_data_dir()?;
-                std::fs::create_dir_all(&data_dir)?;
-                let token = Uuid::new_v4().simple().to_string();
-                let child = Command::new(executable)
-                    .env("PERSONAL_AGENT_SESSION_TOKEN", token)
-                    .env("AGENT_DB_PATH", data_dir.join("agent.db"))
-                    .env("AGENT_HOST", "127.0.0.1")
-                    .env("AGENT_PORT", "8787")
-                    .spawn()?;
-                *AGENT_CHILD
-                    .lock()
-                    .map_err(|_| "agent process lock poisoned")? = Some(child);
+                let message = match spawn_bundled_agent(app) {
+                    Ok(message) => message,
+                    Err(error) => format!("ERROR: {error}"),
+                };
+                let log = std::env::temp_dir().join("personal-agent-setup.log");
+                let _ = std::fs::write(log, message);
+                // A bundle failure must not prevent the window from opening.
             }
             Ok(())
         })
