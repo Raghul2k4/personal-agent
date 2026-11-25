@@ -7,6 +7,7 @@ import type {
 
 import { Button } from "@/components/ui/button";
 import { decideApproval, sendMessage, subscribeChatEvents } from "@/lib/bridge";
+import { browserSpeech } from "@/voice/browser";
 
 interface Entry {
   id: number;
@@ -48,7 +49,13 @@ export function ChatPanel({
   const [busy, setBusy] = useState(false);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
   const [remember, setRemember] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(
+    () => localStorage.getItem("voice-auto") === "true",
+  );
   const activeAssistantId = useRef<number | null>(null);
+  const replyRef = useRef("");
 
   useEffect(() => {
     setEntries(toEntries(initialMessages));
@@ -62,6 +69,7 @@ export function ChatPanel({
       if (disposed) return;
       if (event.type === "delta" && activeAssistantId.current !== null) {
         const id = activeAssistantId.current;
+        replyRef.current += event.text;
         setEntries((current) =>
           current.map((entry) =>
             entry.id === id ? { ...entry, text: entry.text + event.text } : entry,
@@ -116,25 +124,25 @@ export function ChatPanel({
     }
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const message = draft.trim();
-    if (!message || busy) return;
+  async function sendText(message: string) {
+    const text = message.trim();
+    if (!text || busy) return;
 
     const assistantId = nextEntryId++;
     activeAssistantId.current = assistantId;
+    replyRef.current = "";
     setDraft("");
     setError(null);
     setBusy(true);
     setEntries((current) => [
       ...current,
-      { id: nextEntryId++, role: "user", text: message },
+      { id: nextEntryId++, role: "user", text },
       { id: assistantId, role: "assistant", text: "" },
     ]);
 
     try {
       const response: ChatResponse = await sendMessage({
-        message,
+        message: text,
         conversationId,
       });
       setEntries((current) =>
@@ -144,18 +152,58 @@ export function ChatPanel({
             : entry,
         ),
       );
+      const spoken = replyRef.current || response.reply;
+      if (autoSpeak && spoken.trim()) {
+        browserSpeech.speak(spoken);
+        setSpeaking(true);
+      }
       onTurnComplete(response.conversationId);
     } catch (cause) {
-      const message = String(cause);
-      setError(message);
+      const failure = String(cause);
+      setError(failure);
       setEntries((current) =>
         current.map((entry) =>
-          entry.id === assistantId ? { ...entry, text: message } : entry,
+          entry.id === assistantId ? { ...entry, text: failure } : entry,
         ),
       );
     } finally {
       activeAssistantId.current = null;
       setBusy(false);
+    }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void sendText(draft);
+  }
+
+  function startListening() {
+    if (!browserSpeech.available || busy) return;
+    browserSpeech.cancel(); // interrupt any speech currently playing
+    setSpeaking(false);
+    browserSpeech.start((transcript) => {
+      setDraft(transcript.text);
+      if (transcript.final && transcript.text.trim()) {
+        browserSpeech.stop();
+        setListening(false);
+        void sendText(transcript.text);
+      }
+    });
+    setListening(true);
+  }
+
+  function stopListening() {
+    browserSpeech.stop();
+    setListening(false);
+  }
+
+  function toggleAutoSpeak() {
+    const next = !autoSpeak;
+    setAutoSpeak(next);
+    localStorage.setItem("voice-auto", String(next));
+    if (!next) {
+      browserSpeech.cancel();
+      setSpeaking(false);
     }
   }
 
@@ -221,7 +269,52 @@ export function ChatPanel({
         </div>
       )}
 
-      <form onSubmit={submit} className="flex gap-2 border-t border-white/10 p-4">
+      <div className="flex items-center gap-2 border-t border-white/10 px-4 pt-2">
+        <button
+          type="button"
+          aria-label={listening ? "Stop listening" : "Push to talk"}
+          disabled={!browserSpeech.available || busy}
+          onPointerDown={startListening}
+          onPointerUp={stopListening}
+          onPointerLeave={stopListening}
+          className={`rounded-md px-2 py-1 text-xs ${
+            listening ? "bg-red-500/30 text-red-200" : "text-white/50 hover:text-white"
+          } disabled:opacity-30`}
+        >
+          {listening ? "Listening…" : "🎤 Talk"}
+        </button>
+        <button
+          type="button"
+          aria-label="Auto speak replies"
+          aria-pressed={autoSpeak}
+          onClick={toggleAutoSpeak}
+          className={`rounded-md px-2 py-1 text-xs ${
+            autoSpeak ? "bg-accent/20 text-white" : "text-white/40 hover:text-white"
+          }`}
+        >
+          🔊 Auto
+        </button>
+        {speaking && (
+          <button
+            type="button"
+            aria-label="Stop speaking"
+            onClick={() => {
+              browserSpeech.cancel();
+              setSpeaking(false);
+            }}
+            className="rounded-md px-2 py-1 text-xs text-amber-300 hover:text-white"
+          >
+            Stop speaking
+          </button>
+        )}
+        {!browserSpeech.available && (
+          <span className="text-[10px] text-white/30">
+            Voice input unavailable in this runtime
+          </span>
+        )}
+      </div>
+
+      <form onSubmit={submit} className="flex gap-2 p-4 pt-2">
         <input
           id="message"
           name="message"
