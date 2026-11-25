@@ -1,7 +1,10 @@
 /**
- * All `invoke` argument keys must be camelCase (Tauri v2 maps them to the Rust
- * parameter names). Using snake_case here silently passes `None`/defaults or
- * fails with "missing required key".
+ * UI -> agent bridge.
+ *
+ * In the Tauri desktop app, commands are invoked through native IPC with
+ * camelCase argument keys (Tauri v2 maps them to Rust parameter names).
+ * For local browser preview only, a dev-only HTTP fallback talks to the same
+ * Python bridge; it is disabled in production builds and never ships a token.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -20,26 +23,131 @@ import type {
   TaskSummary,
 } from "@personal-agent/contracts";
 
-/** Read the native shell status through Tauri IPC. */
-export function getShellStatus(): Promise<ShellStatus> {
-  return invoke<ShellStatus>("get_status");
+const BASE = "http://127.0.0.1:8787";
+const isTauri =
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = import.meta.env.VITE_AGENT_SESSION_TOKEN;
+  if (!token) {
+    throw new Error(
+      "Browser preview needs a session token. Start the app with .\\scripts\\dev.ps1",
+    );
+  }
+  const response = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...(init.headers ?? {}),
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`agent bridge returned ${response.status}`);
+  }
+  return (await response.json()) as T;
 }
 
-/**
- * Send a chat turn to the local Python bridge through the native process.
- * The session token never enters the webview; the Rust command supplies it.
- */
+async function bridge<T>(
+  command: string,
+  args: Record<string, unknown> = {},
+): Promise<T> {
+  if (isTauri) return invoke<T>(command, args);
+  if (!import.meta.env.DEV) {
+    throw new Error("This app requires the Tauri desktop runtime.");
+  }
+
+  switch (command) {
+    case "get_status":
+      return { version: "dev", mode: "companion", bridge: "connected" } as T;
+    case "send_message":
+      return http<T>("/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          message: args.message,
+          conversationId: args.conversationId ?? undefined,
+        }),
+      });
+    case "list_conversations":
+      return http<T>("/conversations");
+    case "get_conversation_messages":
+      return http<T>(`/conversations/${args.conversationId}/messages`);
+    case "decide_approval":
+      return http<T>(`/approvals/${args.approvalId}/decide`, {
+        method: "POST",
+        body: JSON.stringify({
+          approved: args.approved,
+          remember: args.remember,
+        }),
+      });
+    case "list_tasks":
+      return http<T>("/tasks");
+    case "get_task":
+      return http<T>(`/tasks/${args.taskId}`);
+    case "cancel_task":
+      return http<T>(`/tasks/${args.taskId}/cancel`, { method: "POST" });
+    case "list_memories":
+      return http<T>("/memories");
+    case "update_memory":
+      return http<T>(`/memories/${args.memoryId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ content: args.content }),
+      });
+    case "delete_memory":
+      return http<T>(`/memories/${args.memoryId}`, { method: "DELETE" });
+    case "get_monitoring":
+      return http<T>("/monitoring");
+    case "set_monitoring":
+      return http<T>("/monitoring", {
+        method: "PATCH",
+        body: JSON.stringify({ [String(args.metric)]: args.enabled }),
+      });
+    case "list_mcp_servers":
+      return http<T>("/mcp/servers");
+    case "add_mcp_server":
+      return http<T>("/mcp/servers", {
+        method: "POST",
+        body: JSON.stringify({
+          name: args.name,
+          command: args.command,
+          args: JSON.parse(String(args.args)),
+        }),
+      });
+    case "remove_mcp_server":
+      return http<T>(`/mcp/servers/${args.serverId}`, { method: "DELETE" });
+    case "test_mcp_server":
+      return http<T>(`/mcp/servers/${args.serverId}/test`, { method: "POST" });
+    case "list_mcp_tools":
+      return http<T>("/mcp/tools");
+    case "set_mcp_tool":
+      return http<T>(`/mcp/tools/${args.toolId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled: args.enabled }),
+      });
+    default:
+      throw new Error(`Unknown command in browser preview: ${command}`);
+  }
+}
+
+export function getShellStatus(): Promise<ShellStatus> {
+  return bridge<ShellStatus>("get_status");
+}
+
 export function sendMessage(request: ChatRequest): Promise<ChatResponse> {
-  return invoke<ChatResponse>("send_message", {
+  return bridge<ChatResponse>("send_message", {
     message: request.message,
     conversationId: request.conversationId ?? null,
   });
 }
 
-/** Subscribe to streamed chat events forwarded by the native shell. */
+/** Tauri streams events; browser preview uses the non-streaming endpoint. */
 export async function subscribeChatEvents(
   onEvent: (event: ChatEvent) => void,
 ): Promise<() => void> {
+  if (!isTauri) {
+    console.info("chat events are unavailable in browser preview");
+    return () => {};
+  }
   return listen<string>("chat-event", (received) => {
     try {
       onEvent(JSON.parse(received.payload) as ChatEvent);
@@ -49,116 +157,92 @@ export async function subscribeChatEvents(
   });
 }
 
-/** List persisted conversations, most recently updated first. */
 export function listConversations(): Promise<ConversationSummary[]> {
-  return invoke<ConversationSummary[]>("list_conversations");
+  return bridge<ConversationSummary[]>("list_conversations");
 }
 
-/** Approve or deny a pending tool request. */
 export function decideApproval(
   approvalId: string,
   approved: boolean,
   remember: boolean,
 ): Promise<void> {
-  return invoke<void>("decide_approval", {
-    approvalId,
-    approved,
-    remember,
-  });
+  return bridge<void>("decide_approval", { approvalId, approved, remember });
 }
 
-/** List configured MCP servers. */
 export function listMcpServers(): Promise<MCPServerSummary[]> {
-  return invoke<MCPServerSummary[]>("list_mcp_servers");
+  return bridge<MCPServerSummary[]>("list_mcp_servers");
 }
 
-/** Add an MCP server by command and arguments. */
 export function addMcpServer(
   name: string,
   command: string,
   args: string[],
 ): Promise<MCPServerSummary> {
-  return invoke<MCPServerSummary>("add_mcp_server", {
+  return bridge<MCPServerSummary>("add_mcp_server", {
     name,
     command,
     args: JSON.stringify(args),
   });
 }
 
-/** Remove an MCP server and its discovered tools. */
 export function removeMcpServer(serverId: string): Promise<void> {
-  return invoke<void>("remove_mcp_server", { serverId });
+  return bridge<void>("remove_mcp_server", { serverId });
 }
 
-/** Connect to a server and refresh its tool list. */
 export function testMcpServer(serverId: string): Promise<MCPServerSummary> {
-  return invoke<MCPServerSummary>("test_mcp_server", { serverId });
+  return bridge<MCPServerSummary>("test_mcp_server", { serverId });
 }
 
-/** List discovered MCP tools. */
 export function listMcpTools(): Promise<MCPToolSummary[]> {
-  return invoke<MCPToolSummary[]>("list_mcp_tools");
+  return bridge<MCPToolSummary[]>("list_mcp_tools");
 }
 
-/** Enable or disable a discovered tool. */
 export function setMcpTool(toolId: string, enabled: boolean): Promise<void> {
-  return invoke<void>("set_mcp_tool", { toolId, enabled });
+  return bridge<void>("set_mcp_tool", { toolId, enabled });
 }
 
-/** Read the current monitoring permissions. */
 export function getMonitoring(): Promise<MonitoringSettings> {
-  return invoke<MonitoringSettings>("get_monitoring");
+  return bridge<MonitoringSettings>("get_monitoring");
 }
 
-/** Enable or disable one system metric. */
 export function setMonitoring(
   metric: keyof MonitoringSettings,
   enabled: boolean,
 ): Promise<MonitoringSettings> {
-  return invoke<MonitoringSettings>("set_monitoring", { metric, enabled });
+  return bridge<MonitoringSettings>("set_monitoring", { metric, enabled });
 }
 
-/** List structured memories. */
 export function listMemories(): Promise<MemoryRecord[]> {
-  return invoke<MemoryRecord[]>("list_memories");
+  return bridge<MemoryRecord[]>("list_memories");
 }
 
-/** Edit a memory's content (its embedding is regenerated server-side). */
 export function updateMemory(
   memoryId: string,
   content: string,
 ): Promise<MemoryRecord> {
-  return invoke<MemoryRecord>("update_memory", {
-    memoryId,
-    content,
-  });
+  return bridge<MemoryRecord>("update_memory", { memoryId, content });
 }
 
-/** Delete a memory and its embedding. */
 export function deleteMemory(memoryId: string): Promise<void> {
-  return invoke<void>("delete_memory", { memoryId });
+  return bridge<void>("delete_memory", { memoryId });
 }
 
-/** List tasks for the Activity Center. */
 export function listTasks(): Promise<TaskSummary[]> {
-  return invoke<TaskSummary[]>("list_tasks");
+  return bridge<TaskSummary[]>("list_tasks");
 }
 
-/** Load one task with its execution steps. */
 export function getTask(taskId: string): Promise<TaskDetail> {
-  return invoke<TaskDetail>("get_task", { taskId });
+  return bridge<TaskDetail>("get_task", { taskId });
 }
 
-/** Ask the agent to cancel a running task. */
 export function cancelTask(taskId: string): Promise<void> {
-  return invoke<void>("cancel_task", { taskId });
+  return bridge<void>("cancel_task", { taskId });
 }
 
-/** Load the raw message history of one conversation. */
 export function getConversationMessages(
   conversationId: string,
 ): Promise<MessageRecord[]> {
-  return invoke<MessageRecord[]>("get_conversation_messages", {
+  return bridge<MessageRecord[]>("get_conversation_messages", {
     conversationId,
   });
 }

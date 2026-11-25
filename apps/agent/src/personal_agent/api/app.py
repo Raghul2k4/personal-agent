@@ -6,6 +6,7 @@ import sqlite3
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -82,6 +83,13 @@ def create_app() -> FastAPI:
     initialize()
     mcp_manager.register_tools()
     app = FastAPI(title="Personal Agent Bridge", version="0.1.0")
+    # Dev-only browser preview runs on Vite's port; the native app does not need CORS.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:1420", "http://127.0.0.1:1420"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
     @app.get("/health")
     def health() -> dict[str, str]:

@@ -47,9 +47,18 @@ Pop-Location
 
 `dev.ps1` starts the Python bridge with a freshly generated session token, loads the
 Visual Studio environment, and then starts Tauri so the MSVC linker is available.
-The token lives only in the parent shell and the two local processes — never in the
-webview or in source control. The Kilo API key is read from Windows Credential Manager
-by the Python provider adapter.
+The token lives in the parent shell and the two local processes for the native app.
+`dev.ps1` also exports it as `VITE_AGENT_SESSION_TOKEN` **only** for the optional
+browser preview. The Kilo API key is read from Windows Credential Manager by the
+Python provider adapter. The model defaults to `kilo-auto/free` (free models only).
+
+### Browser preview (optional)
+
+While `dev.ps1` is running, you can open `http://localhost:1420` in a browser. A
+dev-only HTTP bridge is used instead of Tauri IPC. It uses the non-streaming chat
+endpoint, so tokens appear at once and approval cards are not available there —
+use the Tauri window for the full experience. This fallback is disabled in
+production builds.
 
 ## Verify everything
 

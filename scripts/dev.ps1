@@ -1,8 +1,11 @@
 $ErrorActionPreference = "Stop"
 
-# Slice 1: start the local Python bridge with a fresh session token, then launch
-# Tauri. Both processes inherit the token from this shell; the webview never sees it.
+# Start the local Python bridge with a fresh session token, then launch Tauri.
+# The native app reads the token from the process environment (never the webview).
+# VITE_AGENT_SESSION_TOKEN is only for the optional browser preview at
+# http://localhost:1420 and is not used by the Tauri runtime.
 $env:PERSONAL_AGENT_SESSION_TOKEN = [guid]::NewGuid().ToString("N")
+$env:VITE_AGENT_SESSION_TOKEN = $env:PERSONAL_AGENT_SESSION_TOKEN
 
 $agentDir = Join-Path $PSScriptRoot "..\apps\agent"
 $python = Join-Path $agentDir ".venv\Scripts\python.exe"
