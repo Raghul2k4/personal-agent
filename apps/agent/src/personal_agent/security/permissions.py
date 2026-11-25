@@ -26,17 +26,23 @@ def decide(
     *,
     scope_allowed: bool = True,
     remembered: bool = False,
+    always_approve: bool = False,
+    risk: str = "low",
 ) -> PermissionDecision:
-    """Evaluate a tool action. Unknown classes are denied, not guessed."""
+    """Evaluate a tool action. Unknown classes are denied, not guessed.
+
+    For `execute`, the command risk decides: low-risk commands run without a
+    prompt, sensitive/destructive ones always require approval.
+    """
     if action_class not in ACTION_CLASSES:
         return PermissionDecision(False, False, f"unknown action class: {action_class}")
     if not scope_allowed:
         return PermissionDecision(False, False, "resource is outside the allowed scope")
-    if action_class in ALWAYS_APPROVE:
-        return PermissionDecision(True, True, f"{action_class} always requires approval")
-    if action_class in {"execute", "write"}:
+    if action_class in ALWAYS_APPROVE or always_approve or risk in {"destructive", "admin"}:
+        return PermissionDecision(True, True, f"{action_class} requires approval")
+    if action_class == "write" or (action_class == "execute" and risk == "sensitive"):
         return PermissionDecision(
-            True, not remembered, f"{action_class} requires approval until remembered"
+            True, not remembered, "approval required until remembered"
         )
     return PermissionDecision(True, False, f"{action_class} is allowed in scope")
 

@@ -48,7 +48,7 @@ class SearchFilesTool(Tool):
             return True
         return isinstance(candidate, str) and is_allowed(candidate)
 
-    async def execute(self, args: dict[str, object]) -> ToolResult:
+    async def execute(self, args: dict[str, object], **kwargs: object) -> ToolResult:
         query = str(args["query"]).lower()
         file_type = str(args.get("file_type", "")).lower().lstrip(".")
         raw_limit = args.get("limit", DEFAULT_LIMIT)

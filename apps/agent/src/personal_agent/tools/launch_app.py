@@ -41,7 +41,11 @@ class LaunchApplicationTool(Tool):
         app = args.get("app")
         return isinstance(app, str) and app.strip().lower() in ALLOWED_APPS
 
-    async def execute(self, args: dict[str, object]) -> ToolResult:
+    def risk_for(self, args: dict[str, object]) -> str:
+        # Starting a GUI application has an external side effect but is reversible.
+        return "sensitive"
+
+    async def execute(self, args: dict[str, object], **kwargs: object) -> ToolResult:
         app = str(args["app"]).strip().lower()
         executable = ALLOWED_APPS[app]
         try:

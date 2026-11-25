@@ -21,13 +21,13 @@ class FakeTool(Tool):
         name="fake",
         description="A harmless test tool.",
         parameters={"type": "object", "properties": {}, "additionalProperties": False},
-        action_class="execute",
+        action_class="write",
     )
 
     def __init__(self) -> None:
         self.calls = 0
 
-    async def execute(self, args: dict[str, object]) -> ToolResult:
+    async def execute(self, args: dict[str, object], **kwargs: object) -> ToolResult:
         self.calls += 1
         return ToolResult(True, "done")
 
@@ -42,8 +42,9 @@ def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_permission_policy() -> None:
     assert decide("read").requires_approval is False
-    assert decide("execute").requires_approval is True
-    assert decide("execute", remembered=True).requires_approval is False
+    assert decide("execute").requires_approval is False  # low-risk command
+    assert decide("execute", risk="sensitive").requires_approval is True
+    assert decide("execute", risk="destructive", remembered=True).requires_approval is True
     assert decide("delete").requires_approval is True
     assert decide("admin", remembered=True).requires_approval is True
     assert decide("mystery").allowed is False

@@ -30,7 +30,7 @@ class ReadFileTool(Tool):
         path = args.get("path")
         return isinstance(path, str) and is_allowed(path)
 
-    async def execute(self, args: dict[str, object]) -> ToolResult:
+    async def execute(self, args: dict[str, object], **kwargs: object) -> ToolResult:
         path = Path(str(args["path"])).resolve()
         # Defence in depth: re-check at execution time, not only at prepare time.
         if not is_allowed(path):

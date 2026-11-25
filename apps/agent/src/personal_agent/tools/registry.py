@@ -16,7 +16,7 @@ from personal_agent.security.audit import (
 )
 from personal_agent.security.permissions import ApprovalMemory, decide
 
-from .base import PreparedCall, Tool, ToolResult
+from .base import CancelCheck, OutputSink, PreparedCall, Tool, ToolResult
 
 
 class UnknownToolError(ValueError):
@@ -61,10 +61,13 @@ class ToolRegistry:
             raise ValueError("tool arguments must be a JSON object")
 
         action_class = tool.definition.action_class
+        risk = tool.risk_for(parsed)
         decision = decide(
             action_class,
             scope_allowed=tool.scope_allowed(parsed),
             remembered=self.memory.is_remembered(name, action_class),
+            always_approve=risk in {"destructive", "admin"},
+            risk=risk,
         )
         if self.memory.is_denied(name, action_class):
             decision = type(decision)(False, False, "tool was denied for this session")
@@ -74,12 +77,14 @@ class ToolRegistry:
             approval = create_approval(name, action_class, parsed)
         if not decision.allowed:
             record_decision(name, action_class, "deny", detail=decision.reason)
-        return PreparedCall(name, parsed, tool, decision, approval)
+        return PreparedCall(name, parsed, tool, decision, approval, risk)
 
     async def finish(
         self,
         prepared: PreparedCall,
         approval_result: tuple[bool, bool] | None,
+        on_output: OutputSink | None = None,
+        should_cancel: CancelCheck | None = None,
     ) -> ToolResult:
         """Apply the approval decision, audit it, and execute the tool."""
         name = prepared.name
@@ -107,7 +112,9 @@ class ToolRegistry:
                 return ToolResult(False, "user denied the tool call")
 
         try:
-            result = await prepared.tool.execute(prepared.args)
+            result = await prepared.tool.execute(
+                prepared.args, on_output=on_output, should_cancel=should_cancel
+            )
         except Exception as exc:  # tool failures are reported, never swallowed
             record_decision(name, action_class, "error", detail=str(exc))
             return ToolResult(False, f"tool failed: {exc}")
