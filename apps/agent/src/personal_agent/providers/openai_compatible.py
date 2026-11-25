@@ -7,6 +7,7 @@ metadata does not show zero prompt and completion pricing.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from collections.abc import AsyncIterator
@@ -23,6 +24,7 @@ BASE_URL_ENV = "OPENAI_BASE_URL"
 MODEL_ENV = "AGENT_MODEL"
 DEFAULT_BASE_URL = "https://ai-gateway.kilo.ai/api/v1"
 DEFAULT_MODEL = "kilo-auto/free"
+RATE_LIMIT_RETRIES = 3
 
 
 class CompletionChunk(BaseModel):
@@ -121,68 +123,89 @@ class OpenAICompatibleProvider:
     ) -> AsyncIterator[StreamChunk]:
         async with self._client() as client:
             await FreeModelGuard(self._base_url, client).ensure_free(self._model)
-            payload: dict[str, object] = {
-                "model": self._model,
-                "messages": [{"role": m.role, "content": m.content} for m in messages],
-                "stream": True,
-            }
-            if tools:
-                payload["tools"] = tools
-            try:
-                async with client.stream(
-                    "POST",
-                    f"{self._base_url}/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {self._api_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json=payload,
-                ) as response:
-                    if response.status_code != 200:
-                        body = await response.aread()
-                        raise ProviderError(
-                            f"gateway returned {response.status_code}: "
-                            f"{body[:300].decode('utf-8', errors='replace')}"
-                        )
-                    accumulated: dict[int, dict[str, str]] = {}
-                    async for line in response.aiter_lines():
-                        if not line.startswith("data:"):
-                            continue
-                        data = line.removeprefix("data:").strip()
-                        if not data or data == "[DONE]":
-                            break
-                        try:
-                            chunk = CompletionChunk.model_validate(json.loads(data))
-                        except (ValueError, TypeError) as exc:
-                            raise ProviderError(f"invalid upstream chunk: {exc}") from exc
-                        if not chunk.choices:
-                            continue
-                        delta = chunk.choices[0].delta
-                        if delta.content:
-                            yield StreamChunk(text=delta.content)
-                        for call in delta.tool_calls:
-                            current = accumulated.setdefault(
-                                call.index, {"id": "", "name": "", "arguments": ""}
-                            )
-                            if call.id:
-                                current["id"] = call.id
-                            if call.name:
-                                current["name"] = call.name
-                            if call.arguments:
-                                current["arguments"] += call.arguments
+            # `kilo-auto/free` is a router over whatever free models are currently
+            # available. Individual model ids are temporary, so we always retry the
+            # router itself rather than switching to a hardcoded model id.
+            for attempt in range(RATE_LIMIT_RETRIES):
+                try:
+                    async for chunk in self._stream_single(
+                        client, messages, tools, self._model
+                    ):
+                        yield chunk
+                    return
+                except ProviderError as exc:
+                    if exc.status_code != 429 or attempt == RATE_LIMIT_RETRIES - 1:
+                        raise
+                    await asyncio.sleep(0.5 * (attempt + 1))
 
-                    if accumulated:
-                        yield StreamChunk(
-                            tool_calls=tuple(
-                                ToolCall(
-                                    item["id"], item["name"], item["arguments"]
-                                )
-                                for item in accumulated.values()
-                                if item["name"]
-                            )
+    async def _stream_single(
+        self,
+        client: httpx.AsyncClient,
+        messages: list[Message],
+        tools: list[dict[str, object]] | None,
+        model: str,
+    ) -> AsyncIterator[StreamChunk]:
+        payload: dict[str, object] = {
+            "model": model,
+            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "stream": True,
+        }
+        if tools:
+            payload["tools"] = tools
+        try:
+            async with client.stream(
+                "POST",
+                f"{self._base_url}/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {self._api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+            ) as response:
+                if response.status_code != 200:
+                    body = await response.aread()
+                    raise ProviderError(
+                        f"gateway returned {response.status_code}: "
+                        f"{body[:300].decode('utf-8', errors='replace')}",
+                        status_code=response.status_code,
+                    )
+                accumulated: dict[int, dict[str, str]] = {}
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line.removeprefix("data:").strip()
+                    if not data or data == "[DONE]":
+                        break
+                    try:
+                        chunk = CompletionChunk.model_validate(json.loads(data))
+                    except (ValueError, TypeError) as exc:
+                        raise ProviderError(f"invalid upstream chunk: {exc}") from exc
+                    if not chunk.choices:
+                        continue
+                    delta = chunk.choices[0].delta
+                    if delta.content:
+                        yield StreamChunk(text=delta.content)
+                    for call in delta.tool_calls:
+                        current = accumulated.setdefault(
+                            call.index, {"id": "", "name": "", "arguments": ""}
                         )
-            except httpx.HTTPError as exc:
-                raise ProviderError(f"gateway request failed: {exc}") from exc
+                        if call.id:
+                            current["id"] = call.id
+                        if call.name:
+                            current["name"] = call.name
+                        if call.arguments:
+                            current["arguments"] += call.arguments
+
+                if accumulated:
+                    yield StreamChunk(
+                        tool_calls=tuple(
+                            ToolCall(item["id"], item["name"], item["arguments"])
+                            for item in accumulated.values()
+                            if item["name"]
+                        )
+                    )
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"gateway request failed: {exc}") from exc
 
 
 def create_provider() -> OpenAICompatibleProvider:

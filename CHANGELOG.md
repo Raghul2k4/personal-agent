@@ -15,6 +15,14 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Fixed
+
+- Tauri command arguments now use camelCase keys, fixing conversation history and
+  other native commands after sending a message.
+- Browser preview no longer fails with `window.__TAURI_INTERNALS__` errors; a dev-only
+  HTTP bridge is used when Tauri is absent.
+- HTTP 429 from the free-model router is retried with backoff instead of failing the turn.
+
 ### Added (Slice 11)
 
 - LangGraph state machine with plan/execute/verify/retry/report nodes.

@@ -103,6 +103,43 @@ def test_openai_provider_parses_sse_deltas() -> None:
     assert asyncio.run(run()) == ["Hel", "lo"]
 
 
+def test_rate_limited_router_is_retried() -> None:
+    attempts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "kilo-auto/free",
+                            "pricing": {"prompt": "0", "completion": "0"},
+                        }
+                    ]
+                },
+            )
+        used_model = json.loads(request.content)["model"]
+        attempts.append(used_model)
+        if len(attempts) == 1:
+            return httpx.Response(429, json={"error": {"message": "rate limited"}})
+        body = "data: {\"choices\":[{\"delta\":{\"content\":\"retry-ok\"}}]}\n\ndata: [DONE]\n\n"
+        return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
+
+    async def run() -> list[str]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAICompatibleProvider(
+                "https://example.test/v1", "kilo-auto/free", "test-key", client=client
+            )
+            return [
+                chunk.text
+                async for chunk in provider.stream([Message("user", "hi")])
+            ]
+
+    assert asyncio.run(run()) == ["retry-ok"]
+    assert attempts == ["kilo-auto/free", "kilo-auto/free"]
+
+
 def test_chunk_validation_rejects_malformed_payload() -> None:
     with pytest.raises(ValueError):
         CompletionChunk.model_validate({"choices": [{"delta": {"content": 42}}]})
