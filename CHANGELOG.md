@@ -15,6 +15,11 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Documentation)
+
+- `docs/PROJECT_SUMMARY.md`: consolidated record of all 16 slices, verification,
+  security architecture, run/build instructions, and known limitations.
+
 ### Added (Slice 16)
 
 - PyInstaller bundle for the Python agent and a Windows NSIS installer build script.

@@ -145,6 +145,9 @@ packages/contracts/  Shared TypeScript contracts
 scripts/         Developer helpers
 ```
 
+A complete record of everything built, verified, and known-limited is in
+[`docs/PROJECT_SUMMARY.md`](./docs/PROJECT_SUMMARY.md).
+
 ## Documentation
 
 - [`PLAN.md`](./PLAN.md) — slice-by-slice implementation plan (source of truth)
