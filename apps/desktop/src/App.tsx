@@ -107,6 +107,7 @@ export default function App() {
         </aside>
 
         <ChatPanel
+          key={activeId ?? "new"}
           conversationId={activeId}
           initialMessages={messages}
           onTurnComplete={handleTurnComplete}

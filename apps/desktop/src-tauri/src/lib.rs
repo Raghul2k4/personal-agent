@@ -212,6 +212,30 @@ async fn get_conversation_messages(
     get_messages_impl(conversation_id).await
 }
 
+#[tauri::command]
+async fn decide_approval(
+    approval_id: String,
+    approved: bool,
+    remember: bool,
+) -> Result<(), String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!(
+            "{}/approvals/{}/decide",
+            bridge_base_url(),
+            approval_id
+        ))
+        .bearer_auth(token)
+        .json(&serde_json::json!({"approved": approved, "remember": remember}))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -220,7 +244,8 @@ pub fn run() {
             get_status,
             send_message,
             list_conversations,
-            get_conversation_messages
+            get_conversation_messages,
+            decide_approval
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

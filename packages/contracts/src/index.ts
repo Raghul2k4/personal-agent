@@ -48,4 +48,24 @@ export type ChatEvent =
   | { type: "start"; conversationId: string }
   | { type: "delta"; conversationId: string; text: string }
   | { type: "done"; conversationId: string }
-  | { type: "error"; conversationId: string; message: string };
+  | { type: "error"; conversationId: string; message: string }
+  | {
+      type: "approval-request";
+      conversationId: string;
+      approvalId: string;
+      tool: string;
+      args: Record<string, unknown>;
+    }
+  | {
+      type: "approval-resolved";
+      conversationId: string;
+      approvalId: string;
+      approved: boolean;
+    }
+  | {
+      type: "tool-result";
+      conversationId: string;
+      tool: string;
+      ok: boolean;
+      message: string;
+    };

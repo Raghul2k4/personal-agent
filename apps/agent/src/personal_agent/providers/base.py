@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 
@@ -19,9 +19,30 @@ class Message:
     content: str
 
 
-class ModelProvider(Protocol):
-    """Streams text deltas for a conversation."""
+@dataclass(frozen=True)
+class ToolCall:
+    """A tool call requested by the model."""
 
-    async def stream(self, messages: list[Message]) -> AsyncIterator[str]:
-        """Yield text fragments in order. Implementations must not swallow errors."""
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass
+class StreamChunk:
+    """One provider output chunk: text and/or a completed tool call."""
+
+    text: str = ""
+    tool_calls: tuple[ToolCall, ...] = field(default_factory=tuple)
+
+
+class ModelProvider(Protocol):
+    """Streams text deltas and tool calls for a conversation."""
+
+    async def stream(
+        self,
+        messages: list[Message],
+        tools: list[dict[str, object]] | None = None,
+    ) -> AsyncIterator[StreamChunk]:
+        """Yield fragments in order. Implementations must not swallow errors."""
         ...

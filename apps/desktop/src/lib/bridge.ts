@@ -43,6 +43,19 @@ export function listConversations(): Promise<ConversationSummary[]> {
   return invoke<ConversationSummary[]>("list_conversations");
 }
 
+/** Approve or deny a pending tool request. */
+export function decideApproval(
+  approvalId: string,
+  approved: boolean,
+  remember: boolean,
+): Promise<void> {
+  return invoke<void>("decide_approval", {
+    approval_id: approvalId,
+    approved,
+    remember,
+  });
+}
+
 /** Load the raw message history of one conversation. */
 export function getConversationMessages(
   conversationId: string,

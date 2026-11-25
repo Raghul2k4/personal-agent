@@ -54,3 +54,10 @@ class MessageRecord(ContractModel):
     role: str
     content: str
     created_at: str
+
+
+class ApprovalDecisionRequest(ContractModel):
+    """User response to a pending approval request."""
+
+    approved: bool
+    remember: bool = False

@@ -21,7 +21,10 @@ from personal_agent.providers.openai_compatible import (
 def test_mock_provider_streams_deterministic_parts() -> None:
     async def run() -> list[str]:
         provider = MockProvider()
-        return [part async for part in provider.stream([Message("user", "hello")])]
+        return [
+            chunk.text
+            async for chunk in provider.stream([Message("user", "hello")])
+        ]
 
     assert asyncio.run(run()) == ["echo: ", "hello"]
 
@@ -92,7 +95,10 @@ def test_openai_provider_parses_sse_deltas() -> None:
             provider = OpenAICompatibleProvider(
                 "https://example.test/v1", "kilo-auto/free", "test-key", client=client
             )
-            return [part async for part in provider.stream([Message("user", "hi")])]
+            return [
+                chunk.text
+                async for chunk in provider.stream([Message("user", "hi")])
+            ]
 
     assert asyncio.run(run()) == ["Hel", "lo"]
 

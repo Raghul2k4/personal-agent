@@ -17,7 +17,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from personal_agent.credentials import get_kilo_key
-from personal_agent.providers.base import Message, ProviderError
+from personal_agent.providers.base import Message, ProviderError, StreamChunk, ToolCall
 
 BASE_URL_ENV = "OPENAI_BASE_URL"
 MODEL_ENV = "AGENT_MODEL"
@@ -35,8 +35,16 @@ class ChunkChoice(BaseModel):
     delta: ChunkDelta = Field(default_factory=lambda: ChunkDelta())
 
 
+class ToolCallDelta(BaseModel):
+    index: int
+    id: str | None = None
+    name: str | None = None
+    arguments: str | None = None
+
+
 class ChunkDelta(BaseModel):
     content: str | None = None
+    tool_calls: list[ToolCallDelta] = Field(default_factory=list)
 
 
 CompletionChunk.model_rebuild()
@@ -106,14 +114,20 @@ class OpenAICompatibleProvider:
         async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, read=60.0)) as client:
             yield client
 
-    async def stream(self, messages: list[Message]) -> AsyncIterator[str]:
+    async def stream(
+        self,
+        messages: list[Message],
+        tools: list[dict[str, object]] | None = None,
+    ) -> AsyncIterator[StreamChunk]:
         async with self._client() as client:
             await FreeModelGuard(self._base_url, client).ensure_free(self._model)
-            payload = {
+            payload: dict[str, object] = {
                 "model": self._model,
                 "messages": [{"role": m.role, "content": m.content} for m in messages],
                 "stream": True,
             }
+            if tools:
+                payload["tools"] = tools
             try:
                 async with client.stream(
                     "POST",
@@ -130,6 +144,7 @@ class OpenAICompatibleProvider:
                             f"gateway returned {response.status_code}: "
                             f"{body[:300].decode('utf-8', errors='replace')}"
                         )
+                    accumulated: dict[int, dict[str, str]] = {}
                     async for line in response.aiter_lines():
                         if not line.startswith("data:"):
                             continue
@@ -142,9 +157,30 @@ class OpenAICompatibleProvider:
                             raise ProviderError(f"invalid upstream chunk: {exc}") from exc
                         if not chunk.choices:
                             continue
-                        delta = chunk.choices[0].delta.content
-                        if delta:
-                            yield delta
+                        delta = chunk.choices[0].delta
+                        if delta.content:
+                            yield StreamChunk(text=delta.content)
+                        for call in delta.tool_calls:
+                            current = accumulated.setdefault(
+                                call.index, {"id": "", "name": "", "arguments": ""}
+                            )
+                            if call.id:
+                                current["id"] = call.id
+                            if call.name:
+                                current["name"] = call.name
+                            if call.arguments:
+                                current["arguments"] += call.arguments
+
+                    if accumulated:
+                        yield StreamChunk(
+                            tool_calls=tuple(
+                                ToolCall(
+                                    item["id"], item["name"], item["arguments"]
+                                )
+                                for item in accumulated.values()
+                                if item["name"]
+                            )
+                        )
             except httpx.HTTPError as exc:
                 raise ProviderError(f"gateway request failed: {exc}") from exc
 

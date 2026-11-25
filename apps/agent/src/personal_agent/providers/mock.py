@@ -4,13 +4,24 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 
-from .base import Message
+from .base import Message, StreamChunk, ToolCall
 
 
 class MockProvider:
-    """Returns a predictable two-part stream derived from the last user message."""
+    """Returns predictable output derived from the last user message."""
 
-    async def stream(self, messages: list[Message]) -> AsyncIterator[str]:
+    async def stream(
+        self,
+        messages: list[Message],
+        tools: list[dict[str, object]] | None = None,
+    ) -> AsyncIterator[StreamChunk]:
         last = messages[-1].content if messages else ""
+        if tools and "open notepad" in last.lower():
+            yield StreamChunk(
+                tool_calls=(
+                    ToolCall("call_mock", "launch_application", '{"app": "notepad"}'),
+                )
+            )
+            return
         for part in ("echo: ", last):
-            yield part
+            yield StreamChunk(text=part)

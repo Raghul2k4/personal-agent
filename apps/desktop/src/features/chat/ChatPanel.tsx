@@ -6,12 +6,18 @@ import type {
 } from "@personal-agent/contracts";
 
 import { Button } from "@/components/ui/button";
-import { sendMessage, subscribeChatEvents } from "@/lib/bridge";
+import { decideApproval, sendMessage, subscribeChatEvents } from "@/lib/bridge";
 
 interface Entry {
   id: number;
   role: "user" | "assistant";
   text: string;
+}
+
+interface ApprovalRequest {
+  id: string;
+  tool: string;
+  args: Record<string, unknown>;
 }
 
 interface ChatPanelProps {
@@ -20,6 +26,7 @@ interface ChatPanelProps {
   onTurnComplete: (conversationId: string) => void;
 }
 
+// Approval requests pause the stream until the user decides.
 let nextEntryId = 0;
 
 function toEntries(messages: MessageRecord[]): Entry[] {
@@ -39,6 +46,8 @@ export function ChatPanel({
   const [entries, setEntries] = useState<Entry[]>(() => toEntries(initialMessages));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [approval, setApproval] = useState<ApprovalRequest | null>(null);
+  const [remember, setRemember] = useState(false);
   const activeAssistantId = useRef<number | null>(null);
 
   useEffect(() => {
@@ -62,6 +71,16 @@ export function ChatPanel({
       if (event.type === "error") {
         setError(event.message);
       }
+      if (event.type === "approval-request") {
+        setApproval({
+          id: event.approvalId,
+          tool: event.tool,
+          args: event.args,
+        });
+      }
+      if (event.type === "approval-resolved") {
+        setApproval(null);
+      }
     })
       .then((stop) => {
         if (disposed) stop();
@@ -76,6 +95,18 @@ export function ChatPanel({
       unsubscribe?.();
     };
   }, []);
+
+  async function resolveApproval(approved: boolean) {
+    if (!approval) return;
+    try {
+      await decideApproval(approval.id, approved, remember);
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setApproval(null);
+      setRemember(false);
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -141,6 +172,40 @@ export function ChatPanel({
           </p>
         )}
       </div>
+
+      {approval && (
+        <div
+          role="alertdialog"
+          aria-label="Tool approval"
+          className="mx-4 mb-2 rounded-lg border border-amber-400/30 bg-amber-400/10 p-3"
+        >
+          <p className="text-sm font-medium text-amber-200">Approval required</p>
+          <p className="mt-1 text-xs text-white/70">
+            Tool: <code>{approval.tool}</code> · args:{" "}
+            <code>{JSON.stringify(approval.args)}</code>
+          </p>
+          <label className="mt-2 flex items-center gap-2 text-xs text-white/60">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(event) => setRemember(event.target.checked)}
+            />
+            Remember for this session
+          </label>
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" onClick={() => void resolveApproval(true)}>
+              Approve
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void resolveApproval(false)}
+            >
+              Deny
+            </Button>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={submit} className="flex gap-2 border-t border-white/10 p-4">
         <input

@@ -12,6 +12,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from personal_agent.health import probe
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import get_provider
+from personal_agent.runtime import broker
+from personal_agent.security.audit import list_audit
 from personal_agent.storage.conversations import (
     append_message,
     create_conversation,
@@ -23,6 +25,7 @@ from personal_agent.storage.database import initialize, open_database
 
 from .config import token_matches
 from .schemas import (
+    ApprovalDecisionRequest,
     ChatRequest,
     ChatResponse,
     ConversationSummary,
@@ -76,6 +79,27 @@ def create_app() -> FastAPI:
                 for item in get_messages(connection, conversation_id)
             ]
 
+    @app.get("/audit", dependencies=[Depends(verify_token)])
+    def audit() -> list[dict[str, object]]:
+        """Recent tool permission decisions, for the Activity Center."""
+        with open_database() as connection:
+            return list_audit(connection)
+
+    @app.post("/approvals/{approval_id}/decide", dependencies=[Depends(verify_token)])
+    async def decide_approval(
+        approval_id: str, decision: ApprovalDecisionRequest
+    ) -> dict[str, bool]:
+        """Resolve a pending approval and unblock the waiting chat stream."""
+        accepted = broker.decide(
+            approval_id, decision.approved, decision.remember
+        )
+        if not accepted:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="approval is not pending",
+            )
+        return {"ok": True}
+
     @app.post("/chat", dependencies=[Depends(verify_token)])
     async def chat(request: ChatRequest) -> ChatResponse:
         """Non-streaming turn: persist both sides and return the full reply."""
@@ -86,10 +110,10 @@ def create_app() -> FastAPI:
         try:
             provider = get_provider()
             reply = ""
-            async for delta in provider.stream(
+            async for chunk in provider.stream(
                 [Message(role="user", content=request.message)]
             ):
-                reply += delta
+                reply += chunk.text
         except Exception as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
