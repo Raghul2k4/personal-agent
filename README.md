@@ -2,11 +2,11 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 2** of the plan in [`PLAN.md`](./PLAN.md). The app
-streams responses from an OpenAI-compatible model (Kilo AI Gateway) through the
-native shell into the chat panel. Only models with zero pricing are allowed.
-Tools, memory, MCP, and mobile are not implemented yet. See
-[`ROADMAP.md`](./ROADMAP.md) for what lands next.
+This repository is at **Slice 3** of the plan in [`PLAN.md`](./PLAN.md). The app
+streams responses from an OpenAI-compatible model (Kilo AI Gateway) and persists
+conversation history in local SQLite, with a sidebar to revisit past chats. Only
+models with zero pricing are allowed. Tools, memory, MCP, and mobile are not
+implemented yet. See [`ROADMAP.md`](./ROADMAP.md) for what lands next.
 
 ## Prerequisites
 

@@ -56,4 +56,6 @@ Enforcement rules:
   credential store. It is random per run and never leaves the machine, but should be
   hardened before release.
 - No audit log yet (lands with the tool registry in Slice 4).
-- No conversation persistence yet (Slice 3); memory and tools come later.
+- Conversation history is stored in a gitignored local SQLite file with an explicit
+  migration/rollback path. It is kept separate from the future memory store.
+- Memory, tools, and audit logging come in later slices.

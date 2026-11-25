@@ -5,7 +5,7 @@ milestone-level view.
 
 | Milestone | Slices | Outcome | Status |
 |---|---|---|---|
-| A — Foundation & MVP | 0–3 | Bootable app, streamed chat, persisted history | **In progress (Slice 2)** |
+| A — Foundation & MVP | 0–3 | Bootable app, streamed chat, persisted history | **Complete — awaiting Checkpoint A review** |
 | B — First operator | 4–7 | Scoped tools, activity center, approvals, terminal | Planned |
 | C — Intelligence | 8–11 | Memory, monitoring, MCP, LangGraph | Planned |
 | D — Companion | 12–14 | Voice, scheduling, automations | Planned |
@@ -18,7 +18,8 @@ milestone-level view.
 - [x] Slice 2 — OpenAI-compatible provider, free-model guard, SSE streaming to UI
 - [x] Live bridge verification (`scripts/verify-bridge.ps1`)
 - [x] Live Kilo gateway streaming with the stored key; paid model rejected
-- [ ] Slice 3 — SQLite conversation persistence
+- [x] Slice 3 — SQLite migrations, repository, history endpoints and sidebar
+- [ ] Checkpoint A — human review before Group B (tool registry)
 
 ## Environment note
 

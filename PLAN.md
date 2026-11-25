@@ -611,8 +611,8 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 2 is complete.** The next slice is Slice 3 (SQLite conversation persistence).
-Do not begin Slice 4 until Checkpoint A has been reviewed.
+**Slice 3 is complete. Checkpoint A has been reached.** Stop here for human review
+before starting Slice 4 (tool registry), which begins Group B.
 
 ### Environment note
 
@@ -627,4 +627,5 @@ Do not begin Slice 4 until Checkpoint A has been reviewed.
   Tauri `send_message`, chat panel, echo verified through Rust and in the browser
 - [x] Slice 2 — OpenAI-compatible provider, free-only guard, SSE streaming to the UI,
   Kilo key in Credential Manager
-- [ ] Slice 3 — SQLite conversation persistence
+- [x] Slice 3 — SQLite migrations, repository, history endpoints, sidebar
+- [ ] Checkpoint A — human review before Slice 4

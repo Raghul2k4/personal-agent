@@ -12,7 +12,7 @@
 | Shared contracts | `packages/contracts` (TypeScript) | Slice 1: `ShellStatus`, `ChatRequest`, `ChatResponse` |
 | Agent runtime | Python 3.10+, FastAPI | Slice 2: loopback bridge with token auth and SSE streaming |
 | Provider adapter | OpenAI-compatible (Kilo Gateway) | Slice 2: streamed, free-models-only |
-| Local storage | SQLite (planned) | Not implemented |
+| Local storage | SQLite + reversible migrations | Slice 3: conversations and raw messages |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -26,8 +26,10 @@
    events so tokens render incrementally.
 3. The Python provider adapter calls the Kilo Gateway (`https://ai-gateway.kilo.ai/api/v1`)
    with an OpenAI-compatible streaming request. A guard checks `GET /models` and
-   refuses any model whose prompt or completion pricing is non-zero. Slice 3 adds
-   SQLite persistence; later slices load memory and call tools through the registry.
+   refuses any model whose prompt or completion pricing is non-zero.
+4. Both sides of every turn are written to SQLite (`conversations`/`messages`) via
+   the repository layer. `GET /conversations` and `GET /conversations/{id}/messages`
+   expose history to the UI through native commands. Later slices add memory and tools.
 4. The registry will check each tool's permission class; sensitive/destructive/send/share/admin
    actions will pause at an approval gate and write an audit row before execution.
 5. Results will be rendered in the Activity Center (Slice 6).

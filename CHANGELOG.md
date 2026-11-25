@@ -15,6 +15,12 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 3)
+
+- SQLite conversation history with a reversible initial migration.
+- Repository layer and history endpoints, with tests for persistence across restarts.
+- Conversation sidebar in the desktop UI.
+
 ### Added (Slice 2)
 
 - OpenAI-compatible provider adapter for the Kilo AI Gateway with streamed deltas.
