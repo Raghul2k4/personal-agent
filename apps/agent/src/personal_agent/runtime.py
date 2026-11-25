@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 
 from personal_agent.tools.launch_app import LaunchApplicationTool
 from personal_agent.tools.read_file import ReadFileTool
@@ -29,6 +30,24 @@ class ApprovalBroker:
         finally:
             self._pending.pop(approval_id, None)
 
+    async def wait_until(
+        self,
+        approval_id: str,
+        cancelled: Callable[[], bool],
+    ) -> tuple[bool, bool] | None:
+        """Wait for a decision while remaining cancellable."""
+        future = self._pending.get(approval_id)
+        if future is None:
+            return None
+        while not cancelled():
+            done, _ = await asyncio.wait({future}, timeout=0.5)
+            if future in done:
+                result = future.result()
+                self._pending.pop(approval_id, None)
+                return result
+        self._pending.pop(approval_id, None)
+        return None
+
     def decide(self, approval_id: str, approved: bool, remember: bool) -> bool:
         future = self._pending.get(approval_id)
         if future is None or future.done():
@@ -37,7 +56,24 @@ class ApprovalBroker:
         return True
 
 
+class CancellationRegistry:
+    """Tracks task ids the user asked to cancel."""
+
+    def __init__(self) -> None:
+        self._cancelled: set[str] = set()
+
+    def cancel(self, task_id: str) -> None:
+        self._cancelled.add(task_id)
+
+    def is_cancelled(self, task_id: str) -> bool:
+        return task_id in self._cancelled
+
+    def clear(self, task_id: str) -> None:
+        self._cancelled.discard(task_id)
+
+
 broker = ApprovalBroker()
+cancellations = CancellationRegistry()
 registry = ToolRegistry()
 registry.register(LaunchApplicationTool())
 registry.register(SearchFilesTool())

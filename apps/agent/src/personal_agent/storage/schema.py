@@ -59,7 +59,38 @@ DROP TABLE IF EXISTS approvals;
 DROP TABLE IF EXISTS audit_log;
 """
 
+TASKS_UP = """
+CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY,
+    description TEXT NOT NULL,
+    status TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    result TEXT
+);
+
+CREATE TABLE IF NOT EXISTS task_steps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL,
+    detail TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_task_steps_task ON task_steps(task_id, id);
+"""
+
+TASKS_DOWN = """
+DROP INDEX IF EXISTS idx_task_steps_task;
+DROP TABLE IF EXISTS task_steps;
+DROP TABLE IF EXISTS tasks;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
+    ("003_tasks", TASKS_UP, TASKS_DOWN),
 )
