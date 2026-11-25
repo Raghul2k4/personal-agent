@@ -1,0 +1,31 @@
+# Node / Vite
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Local state and secrets
+.env
+.env.*
+!.env.example
+apps/agent/data/
+apps/agent/*.db
+apps/agent/*.db-journal
+
+# Rust / Tauri build output
+apps/desktop/src-tauri/target/
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
