@@ -22,6 +22,13 @@ apps/agent/*.db-journal
 
 # Rust / Tauri build output
 apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/target-release/
+
+# Python bundle / installer intermediates
+apps/agent-dist/
+apps/agent/build/
+apps/agent/*.spec
+.pyinstaller/
 
 # IDE and OS
 .vscode/

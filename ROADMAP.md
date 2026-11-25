@@ -9,7 +9,7 @@ milestone-level view.
 | B — First operator | 4–7 | Scoped tools, activity center, approvals, terminal | **Complete — awaiting Checkpoint B review** |
 | C — Intelligence | 8–11 | Memory, monitoring, MCP, LangGraph | **Complete — awaiting Checkpoint C review** |
 | D — Companion | 12–14 | Voice, scheduling, automations | **Complete — awaiting Checkpoint D review** |
-| E — Mobile & release | 15–16 | Flutter companion, installer, security audit | **In progress (Slice 15)** |
+| E — Mobile & release | 15–16 | Flutter companion, installer, security audit | **Complete — Checkpoint E** |
 
 ## Current status (after Slice 2)
 
@@ -34,7 +34,8 @@ milestone-level view.
 - [x] Slice 14 — automations, run logs, retries, deduplicated notifications
 - [x] Checkpoint D — human review completed
 - [x] Slice 15 — Flutter mobile companion with pairing and remote tasks
-- [ ] Slice 16 — installer, packaging, security audit, release
+- [x] Slice 16 — bundled Python agent, NSIS installer, security audit
+- [x] Checkpoint E — all slices complete (pending human final review)
 
 ## Environment note
 

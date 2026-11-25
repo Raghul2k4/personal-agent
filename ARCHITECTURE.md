@@ -24,6 +24,7 @@
 | Calendar | Provider interface + local/Google backends | Slice 13: proposals, conflicts, approval |
 | Automations | Async scheduler + SQLite runs | Slice 14: triggers, retries, notifications |
 | Mobile | Flutter client + local paired relay | Slice 15: pairing, remote tasks, approvals |
+| Packaging | PyInstaller + Tauri NSIS | Slice 16: bundled agent, installer, release |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -89,6 +90,10 @@
     issues a per-device token; all state/task/approval endpoints require that token, so
     unpaired devices cannot read anything. Remote tasks run through the same graph as
     desktop chat. Supabase relay for physical devices is not implemented yet.
+17. Packaging: PyInstaller produces `apps/agent-dist/agent` which Tauri embeds as a
+    resource. In production (`!tauri::is_dev()`) the Rust shell spawns that bundled agent
+    with a random session token and an app-data SQLite path, then kills it on exit.
+    `scripts/build-windows.ps1` runs both stages and produces an NSIS `.exe` installer.
 
 The UI↔Python boundary is defined once in `packages/contracts` as TypeScript
 interfaces and mirrored by Pydantic models in `apps/agent/src/personal_agent/api/schemas.py`.

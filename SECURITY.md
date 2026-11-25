@@ -73,6 +73,24 @@ Enforcement rules:
   Compound commands are classified by their highest-risk segment; unknown verbs fail
   closed as sensitive, and `-EncodedCommand` is always destructive.
 
+## Release security audit (Slice 16)
+
+- [x] Tracked files scanned for API keys / JWTs / session tokens — none found.
+- [x] Secrets live in Windows Credential Manager (Kilo key, Google token), never in
+      source, `.env`, `.env.example`, git history, or process arguments.
+- [x] The bridge binds to loopback only; `AGENT_HOST` rejects non-loopback values.
+- [x] Every tool call goes through one registry; models receive metadata, not handlers.
+- [x] `delete`, `send`, `share`, `admin`, destructive commands, calendar writes, and MCP
+      tools require approval; approval decisions can be remembered only for reversible
+      sensitive actions.
+- [x] File and terminal scopes are configurable, default-deny, and resolved before use.
+- [x] Mobile access requires pairing; unpaired devices get 401 and no task data.
+- [x] Automation actions are safe built-ins with logs and retry limits.
+- [x] Audit log records all permission decisions with timestamps.
+- [x] Bundled Python runtime is launched by the native shell with a random per-run token.
+- [ ] Signed installer / code-signing certificate — not done (costs money and a certificate).
+- [ ] Independent penetration test — not done. This is a self-audit, not a certification.
+
 ## Known gaps
 
 - The short-lived session token is passed via process environment rather than the OS

@@ -2,10 +2,10 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 15** of the plan in [`PLAN.md`](./PLAN.md). It includes
-the LangGraph agent, permission-controlled tools, memory, monitoring, MCP, voice,
-calendar, automations, and a Flutter mobile companion with device pairing and remote
-tasks. Only the final installer/release slice remains. See [`ROADMAP.md`](./ROADMAP.md).
+This repository is at **Slice 16** — the final slice. It includes the LangGraph agent,
+permission-controlled tools, memory, monitoring, MCP, voice, calendar, automations, and
+a Flutter mobile companion, plus a Windows installer that bundles the Python runtime.
+See [`ROADMAP.md`](./ROADMAP.md).
 
 ## Prerequisites
 
@@ -102,6 +102,24 @@ dev-only HTTP bridge is used instead of Tauri IPC. It uses the non-streaming cha
 endpoint, so tokens appear at once and approval cards are not available there —
 use the Tauri window for the full experience. This fallback is disabled in
 production builds.
+
+## Build the Windows installer
+
+```powershell
+.\scripts\build-windows.ps1
+```
+
+This bundles the Python agent with PyInstaller into `apps/agent-dist/agent`, then runs
+Tauri's NSIS bundler. The installer is written to:
+
+```
+apps/desktop/src-tauri/target/release/bundle/nsis/
+```
+
+On first launch the installed app starts its own bundled agent process with a random
+session token and stores its SQLite database under `%APPDATA%\com.personalagent.desktop`.
+No separate Python installation or terminal is required. The installer is **unsigned**;
+Windows SmartScreen will warn until a code-signing certificate is configured.
 
 ## Verify everything
 

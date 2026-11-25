@@ -611,8 +611,9 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 15 is complete.** Checkpoint D was reviewed. The final slice is 16: packaging,
-installer, security audit, and release. Checkpoint E follows it.
+**All slices are complete — Checkpoint E.** The final installer was built and a
+release security audit was recorded in `SECURITY.md`. Remaining work is optional
+hardening (code signing, Supabase relay, OS notifications, independent audit).
 
 ### Environment note
 
@@ -644,4 +645,5 @@ installer, security audit, and release. Checkpoint E follows it.
 - [x] Checkpoint D — human review completed
 - [x] Slice 14 — automations, run logs, retries, notifications
 - [x] Slice 15 — Flutter mobile companion with pairing
-- [ ] Slice 16 — installer, packaging, security audit, release
+- [x] Slice 16 — bundled Python agent, NSIS installer, security audit
+- [x] Checkpoint E — all slices complete (pending human final review)

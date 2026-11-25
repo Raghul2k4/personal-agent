@@ -15,6 +15,12 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 16)
+
+- PyInstaller bundle for the Python agent and a Windows NSIS installer build script.
+- Native shell lifecycle management for the bundled agent in production builds.
+- Release security audit checklist and documented unsigned-installer limitation.
+
 ### Added (Slice 15)
 
 - Flutter mobile companion with pairing, remote tasks, approvals, and notifications.
