@@ -324,6 +324,78 @@ pub async fn cancel_task_impl(task_id: String) -> Result<(), String> {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CalendarWire {
+    pub id: String,
+    pub title: String,
+    pub start_at: String,
+    pub end_at: String,
+    pub source: String,
+    pub created_at: String,
+}
+
+pub async fn list_calendar_events_impl() -> Result<Vec<CalendarWire>, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .get(format!("{}/calendar/events", bridge_base_url()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<Vec<CalendarWire>>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn list_calendar_events() -> Result<Vec<CalendarWire>, String> {
+    list_calendar_events_impl().await
+}
+
+#[tauri::command]
+async fn get_calendar_mode() -> Result<String, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .get(format!("{}/calendar/mode", bridge_base_url()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    let payload: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))?;
+    Ok(payload["mode"].as_str().unwrap_or("suggest").to_string())
+}
+
+#[tauri::command]
+async fn set_calendar_mode(mode: String) -> Result<String, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .patch(format!("{}/calendar/mode", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&serde_json::json!({"mode": mode}))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    let payload: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))?;
+    Ok(payload["mode"].as_str().unwrap_or("suggest").to_string())
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MCPServerWire {
     pub id: String,
     pub name: String,
@@ -659,7 +731,10 @@ pub fn run() {
             remove_mcp_server,
             test_mcp_server,
             list_mcp_tools,
-            set_mcp_tool
+            set_mcp_tool,
+            list_calendar_events,
+            get_calendar_mode,
+            set_calendar_mode
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

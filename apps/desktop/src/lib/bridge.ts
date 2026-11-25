@@ -9,6 +9,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  CalendarEventRecord,
+  CalendarMode,
   ChatEvent,
   ChatRequest,
   ChatResponse,
@@ -104,6 +106,15 @@ async function bridge<T>(
       return http<T>("/monitoring", {
         method: "PATCH",
         body: JSON.stringify({ [String(args.metric)]: args.enabled }),
+      });
+    case "list_calendar_events":
+      return http<T>("/calendar/events");
+    case "get_calendar_mode":
+      return http<T>("/calendar/mode");
+    case "set_calendar_mode":
+      return http<T>("/calendar/mode", {
+        method: "PATCH",
+        body: JSON.stringify({ mode: args.mode }),
       });
     case "list_mcp_servers":
       return http<T>("/mcp/servers");
@@ -225,6 +236,22 @@ export function decideApproval(
   remember: boolean,
 ): Promise<void> {
   return bridge<void>("decide_approval", { approvalId, approved, remember });
+}
+
+export function listCalendarEvents(): Promise<CalendarEventRecord[]> {
+  return bridge<CalendarEventRecord[]>("list_calendar_events");
+}
+
+export function getCalendarMode(): Promise<CalendarMode> {
+  return bridge<string>("get_calendar_mode").then(
+    (mode) => mode as CalendarMode,
+  );
+}
+
+export function setCalendarMode(mode: CalendarMode): Promise<CalendarMode> {
+  return bridge<string>("set_calendar_mode", { mode }).then(
+    (result) => result as CalendarMode,
+  );
 }
 
 export function listMcpServers(): Promise<MCPServerSummary[]> {

@@ -43,6 +43,18 @@ export interface MessageRecord {
   createdAt: string;
 }
 
+/** A calendar event shown in the Calendar panel. */
+export interface CalendarEventRecord {
+  id: string;
+  title: string;
+  startAt: string;
+  endAt: string;
+  source: string;
+  createdAt: string;
+}
+
+export type CalendarMode = "read-only" | "suggest";
+
 /** A configured MCP server and its last known connection status. */
 export interface MCPServerSummary {
   id: string;
