@@ -63,6 +63,16 @@ class ApprovalDecisionRequest(ContractModel):
     remember: bool = False
 
 
+class MonitoringSettingsRecord(ContractModel):
+    """Which system metrics the agent is allowed to collect."""
+
+    cpu: bool
+    memory: bool
+    disk: bool
+    battery: bool
+    network: bool
+
+
 class MemoryRecord(ContractModel):
     """Structured memory metadata. Embeddings never leave the runtime."""
 

@@ -17,8 +17,9 @@ from personal_agent.memory.store import (
 )
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import get_provider
-from personal_agent.runtime import broker, cancellations
+from personal_agent.runtime import broker, cancellations, monitoring
 from personal_agent.security.audit import list_audit
+from personal_agent.security.monitoring import METRICS
 from personal_agent.storage.conversations import (
     append_message,
     create_conversation,
@@ -43,6 +44,7 @@ from .schemas import (
     MemoryRecord,
     MemoryUpdateRequest,
     MessageRecord,
+    MonitoringSettingsRecord,
     TaskDetail,
     TaskRecord,
     TaskStepRecord,
@@ -94,6 +96,24 @@ def create_app() -> FastAPI:
                 MessageRecord(**vars(item))
                 for item in get_messages(connection, conversation_id)
             ]
+
+    @app.get("/monitoring", dependencies=[Depends(verify_token)])
+    def monitoring_settings() -> MonitoringSettingsRecord:
+        return MonitoringSettingsRecord(
+            cpu=monitoring.cpu,
+            memory=monitoring.memory,
+            disk=monitoring.disk,
+            battery=monitoring.battery,
+            network=monitoring.network,
+        )
+
+    @app.patch("/monitoring", dependencies=[Depends(verify_token)])
+    def update_monitoring(changes: dict[str, bool]) -> MonitoringSettingsRecord:
+        for key, value in changes.items():
+            if key not in METRICS:
+                raise HTTPException(status_code=400, detail=f"unknown metric: {key}")
+            setattr(monitoring, key, value)
+        return monitoring_settings()
 
     @app.get("/memories", dependencies=[Depends(verify_token)])
     def memories() -> list[MemoryRecord]:

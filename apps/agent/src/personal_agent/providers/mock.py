@@ -23,6 +23,17 @@ class MockProvider:
                 )
             )
             return
+        if tools and "system status" in last.lower():
+            yield StreamChunk(
+                tool_calls=(
+                    ToolCall(
+                        "call_sys",
+                        "system_status",
+                        '{"metrics": ["cpu", "memory"]}',
+                    ),
+                )
+            )
+            return
         if tools and "get date" in last.lower():
             yield StreamChunk(
                 tool_calls=(

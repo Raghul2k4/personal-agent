@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 
+from personal_agent.security.monitoring import MonitoringSettings, from_environment
 from personal_agent.tools.launch_app import LaunchApplicationTool
 from personal_agent.tools.read_file import ReadFileTool
 from personal_agent.tools.registry import ToolRegistry
 from personal_agent.tools.search_files import SearchFilesTool
+from personal_agent.tools.system import SystemStatusTool
 from personal_agent.tools.terminal import TerminalTool
 
 
@@ -75,8 +77,10 @@ class CancellationRegistry:
 
 broker = ApprovalBroker()
 cancellations = CancellationRegistry()
+monitoring: MonitoringSettings = from_environment()
 registry = ToolRegistry()
 registry.register(LaunchApplicationTool())
 registry.register(SearchFilesTool())
 registry.register(ReadFileTool())
 registry.register(TerminalTool())
+registry.register(SystemStatusTool())
