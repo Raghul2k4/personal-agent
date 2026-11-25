@@ -1,0 +1,24 @@
+"""Credential storage boundary.
+
+Secrets live in the Windows Credential Manager, never in source, `.env`, or the
+local database. This module is the only place that reads them.
+"""
+
+from __future__ import annotations
+
+import keyring
+
+SERVICE = "personal-agent"
+KILO_KEY_USERNAME = "kilo-api-key"
+
+
+def store_kilo_key(key: str) -> None:
+    """Store the Kilo gateway key in the OS credential store."""
+    if not key.strip():
+        raise ValueError("empty API key")
+    keyring.set_password(SERVICE, KILO_KEY_USERNAME, key.strip())
+
+
+def get_kilo_key() -> str | None:
+    """Read the Kilo gateway key from the OS credential store."""
+    return keyring.get_password(SERVICE, KILO_KEY_USERNAME)

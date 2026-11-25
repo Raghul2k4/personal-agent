@@ -1,0 +1,102 @@
+"""Provider contract tests: streaming, segmentation, and the free-only guard."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from personal_agent.providers.base import Message, ProviderError
+from personal_agent.providers.factory import get_provider
+from personal_agent.providers.mock import MockProvider
+from personal_agent.providers.openai_compatible import (
+    CompletionChunk,
+    FreeModelGuard,
+    OpenAICompatibleProvider,
+)
+
+
+def test_mock_provider_streams_deterministic_parts() -> None:
+    async def run() -> list[str]:
+        provider = MockProvider()
+        return [part async for part in provider.stream([Message("user", "hello")])]
+
+    assert asyncio.run(run()) == ["echo: ", "hello"]
+
+
+def test_factory_selects_mock_and_rejects_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGENT_PROVIDER", "mock")
+    assert isinstance(get_provider(), MockProvider)
+
+    monkeypatch.setenv("AGENT_PROVIDER", "mystery")
+    with pytest.raises(ProviderError, match="unknown provider"):
+        get_provider()
+
+
+def _client(handler: httpx.MockTransport) -> httpx.AsyncClient:
+    return httpx.AsyncClient(transport=handler)
+
+
+def test_free_guard_accepts_free_and_rejects_paid() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url).endswith("/models")
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": "free/model", "pricing": {"prompt": "0", "completion": "0"}},
+                    {"id": "paid/model", "pricing": {"prompt": "0.001", "completion": "0.002"}},
+                ]
+            },
+        )
+
+    async def run() -> None:
+        async with _client(httpx.MockTransport(handler)) as client:
+            guard = FreeModelGuard("https://example.test/v1", client)
+            await guard.ensure_free("free/model")
+            with pytest.raises(ProviderError, match="not free"):
+                await guard.ensure_free("paid/model")
+            with pytest.raises(ProviderError, match="unknown model"):
+                await guard.ensure_free("missing/model")
+
+    asyncio.run(run())
+
+
+def test_openai_provider_parses_sse_deltas() -> None:
+    chunks = [
+        {"choices": [{"delta": {"content": "Hel"}}]},
+        {"choices": [{"delta": {"content": "lo"}}]},
+    ]
+    body = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "kilo-auto/free",
+                            "pricing": {"prompt": "0", "completion": "0"},
+                        }
+                    ]
+                },
+            )
+        assert request.url.path.endswith("/chat/completions")
+        return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
+
+    async def run() -> list[str]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAICompatibleProvider(
+                "https://example.test/v1", "kilo-auto/free", "test-key", client=client
+            )
+            return [part async for part in provider.stream([Message("user", "hi")])]
+
+    assert asyncio.run(run()) == ["Hel", "lo"]
+
+
+def test_chunk_validation_rejects_malformed_payload() -> None:
+    with pytest.raises(ValueError):
+        CompletionChunk.model_validate({"choices": [{"delta": {"content": 42}}]})
