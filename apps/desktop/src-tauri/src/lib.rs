@@ -1,12 +1,18 @@
 use std::env;
 use std::net::{TcpStream, ToSocketAddrs};
+use std::process::{Child, Command};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use futures_util::StreamExt;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
+use uuid::Uuid;
+
+/// Lifecycle handle for the bundled agent in production builds.
+static AGENT_CHILD: Mutex<Option<Child>> = Mutex::new(None);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -881,8 +887,39 @@ async fn decide_approval(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let result = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            // In production the bundled agent must be started by the app itself.
+            // Development uses scripts/dev.ps1 instead.
+            if !tauri::is_dev() {
+                let resource_dir = app.path().resource_dir()?;
+                let candidates = [
+                    resource_dir.join("agent").join("agent.exe"),
+                    resource_dir
+                        .join("agent-dist")
+                        .join("agent")
+                        .join("agent.exe"),
+                ];
+                let executable = candidates
+                    .into_iter()
+                    .find(|path| path.exists())
+                    .ok_or("bundled agent.exe not found")?;
+                let data_dir = app.path().app_data_dir()?;
+                std::fs::create_dir_all(&data_dir)?;
+                let token = Uuid::new_v4().simple().to_string();
+                let child = Command::new(executable)
+                    .env("PERSONAL_AGENT_SESSION_TOKEN", token)
+                    .env("AGENT_DB_PATH", data_dir.join("agent.db"))
+                    .env("AGENT_HOST", "127.0.0.1")
+                    .env("AGENT_PORT", "8787")
+                    .spawn()?;
+                *AGENT_CHILD
+                    .lock()
+                    .map_err(|_| "agent process lock poisoned")? = Some(child);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_status,
             send_message,
@@ -917,6 +954,12 @@ pub fn run() {
             list_notifications,
             delete_notification
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .run(tauri::generate_context!());
+
+    if let Ok(mut guard) = AGENT_CHILD.lock() {
+        if let Some(child) = guard.as_mut() {
+            let _ = child.kill();
+        }
+    }
+    result.expect("error while running tauri application");
 }

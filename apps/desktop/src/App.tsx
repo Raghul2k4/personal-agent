@@ -46,9 +46,17 @@ export default function App() {
   const [historyError, setHistoryError] = useState<string | null>(null);
 
   useEffect(() => {
-    getShellStatus()
-      .then(setStatus)
-      .catch((cause: unknown) => setStatusError(String(cause)));
+    const refreshStatus = () => {
+      getShellStatus()
+        .then((value) => {
+          setStatus(value);
+          setStatusError(null);
+        })
+        .catch((cause: unknown) => setStatusError(String(cause)));
+    };
+    refreshStatus();
+    const timer = window.setInterval(refreshStatus, 2000);
+    return () => window.clearInterval(timer);
   }, []);
 
   const refreshConversations = useCallback(async () => {
