@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
+import time
 from contextlib import asynccontextmanager
 from typing import Annotated
 
@@ -32,11 +34,22 @@ from personal_agent.memory.store import (
     list_memories,
     update_memory,
 )
+from personal_agent.mobile.store import (
+    add_task,
+    finish_task,
+    get_device_by_token,
+    list_devices,
+    list_pending_approvals,
+    pair_device,
+)
+from personal_agent.mobile.store import (
+    list_tasks as list_mobile_tasks,
+)
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import PROVIDER_ENV, get_provider
 from personal_agent.providers.openai_compatible import DEFAULT_MODEL, MODEL_ENV
 from personal_agent.runtime import broker, cancellations, monitoring
-from personal_agent.security.audit import list_audit
+from personal_agent.security.audit import list_audit, resolve_approval
 from personal_agent.security.monitoring import METRICS
 from personal_agent.storage.conversations import (
     append_message,
@@ -72,6 +85,9 @@ from .schemas import (
     MemoryRecord,
     MemoryUpdateRequest,
     MessageRecord,
+    MobileApprovalRequest,
+    MobilePairRequest,
+    MobileTaskRequest,
     MonitoringSettingsRecord,
     NotificationRecord,
     TaskDetail,
@@ -148,6 +164,97 @@ def create_app() -> FastAPI:
                 MessageRecord(**vars(item))
                 for item in get_messages(connection, conversation_id)
             ]
+
+    def _mobile_device(token: str):
+        device = get_device_by_token(token)
+        if device is None:
+            raise HTTPException(status_code=401, detail="device is not paired")
+        return device
+
+    @app.get("/mobile/pair-code", dependencies=[Depends(verify_token)])
+    def mobile_pair_code() -> dict[str, object]:
+        return {
+            "code": runtime.pairing_code,
+            "expiresAt": runtime.pairing_expires_at,
+        }
+
+    @app.post("/mobile/pair")
+    def mobile_pair(request: MobilePairRequest) -> dict[str, str]:
+        if time.time() > runtime.pairing_expires_at:
+            raise HTTPException(status_code=400, detail="pairing code expired")
+        try:
+            device = pair_device(request.code, runtime.pairing_code, request.name)
+        except ValueError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        runtime.rotate_pairing_code()
+        return {"deviceToken": device.token, "deviceId": device.id}
+
+    @app.get("/mobile/devices", dependencies=[Depends(verify_token)])
+    def mobile_devices() -> list[dict[str, str]]:
+        return [
+            {"id": item.id, "name": item.name, "pairedAt": item.paired_at}
+            for item in list_devices()
+        ]
+
+    @app.get("/mobile/state")
+    def mobile_state(device_token: str) -> dict[str, object]:
+        device = _mobile_device(device_token)
+        with open_database() as connection:
+            tasks = [
+                {
+                    "id": item.id,
+                    "message": item.message,
+                    "status": item.status,
+                    "result": item.result,
+                }
+                for item in list_mobile_tasks(connection, device.id)
+            ]
+            approvals = list_pending_approvals(connection)
+        return {
+            "tasks": tasks,
+            "approvals": approvals,
+            "notifications": [
+                {"title": item.title, "body": item.body}
+                for item in list_notifications()[:10]
+            ],
+        }
+
+    @app.post("/mobile/tasks")
+    async def mobile_task(request: MobileTaskRequest) -> dict[str, str]:
+        device = _mobile_device(request.device_token)
+        task = add_task(device.id, request.message)
+        with open_database() as connection:
+            conversation = create_conversation(connection, request.message[:60])
+        reply = ""
+        try:
+            async for frame in chat_events(
+                ChatRequest(
+                    message=request.message, conversation_id=conversation.id
+                ),
+                conversation.id,
+            ):
+                event = json.loads(frame.removeprefix("data:"))
+                if event["type"] == "delta":
+                    reply += event["text"]
+        except Exception as exc:
+            finish_task(task.id, str(exc), "failed")
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        finish_task(task.id, reply or "No reply generated")
+        return {"taskId": task.id, "reply": reply}
+
+    @app.post("/mobile/approvals/{approval_id}")
+    def mobile_approval(
+        approval_id: str, request: MobileApprovalRequest
+    ) -> dict[str, bool]:
+        _mobile_device(request.device_token)
+        accepted = broker.decide(
+            approval_id, request.approved, request.remember
+        )
+        if not accepted:
+            resolve_approval(
+                approval_id, "approved" if request.approved else "denied"
+            )
+        return {"ok": True}
 
     @app.get("/automations", dependencies=[Depends(verify_token)])
     def automations() -> list[AutomationRecord]:

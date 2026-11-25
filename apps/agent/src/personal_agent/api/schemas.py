@@ -63,6 +63,22 @@ class ApprovalDecisionRequest(ContractModel):
     remember: bool = False
 
 
+class MobilePairRequest(ContractModel):
+    code: str
+    name: str = "Mobile"
+
+
+class MobileTaskRequest(ContractModel):
+    device_token: str
+    message: str = Field(min_length=1)
+
+
+class MobileApprovalRequest(ContractModel):
+    device_token: str
+    approved: bool
+    remember: bool = False
+
+
 class AutomationRecord(ContractModel):
     id: str
     name: str

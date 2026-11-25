@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import os
+import secrets
+import time
 from collections.abc import Callable
 
 from personal_agent.security.monitoring import MonitoringSettings, from_environment
@@ -81,6 +83,16 @@ broker = ApprovalBroker()
 cancellations = CancellationRegistry()
 monitoring: MonitoringSettings = from_environment()
 calendar_mode: str = os.environ.get("AGENT_CALENDAR_MODE", "suggest").strip().lower()
+pairing_code: str = secrets.token_hex(3).upper()
+pairing_expires_at: float = time.time() + 900
+
+
+def rotate_pairing_code() -> str:
+    """Issue a fresh single-use pairing window (15 minutes)."""
+    global pairing_code, pairing_expires_at
+    pairing_code = secrets.token_hex(3).upper()
+    pairing_expires_at = time.time() + 900
+    return pairing_code
 registry = ToolRegistry()
 registry.register(LaunchApplicationTool())
 registry.register(SearchFilesTool())

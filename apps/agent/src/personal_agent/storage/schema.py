@@ -199,6 +199,31 @@ DROP TABLE IF EXISTS automation_runs;
 DROP TABLE IF EXISTS automations;
 """
 
+MOBILE_UP = """
+CREATE TABLE IF NOT EXISTS mobile_devices (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    paired_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mobile_tasks (
+    id TEXT PRIMARY KEY,
+    device_id TEXT NOT NULL REFERENCES mobile_devices(id) ON DELETE CASCADE,
+    message TEXT NOT NULL,
+    status TEXT NOT NULL,
+    result TEXT,
+    created_at TEXT NOT NULL,
+    finished_at TEXT
+);
+"""
+
+MOBILE_DOWN = """
+DROP TABLE IF EXISTS mobile_tasks;
+DROP TABLE IF EXISTS mobile_devices;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
@@ -207,4 +232,5 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("005_mcp", MCP_UP, MCP_DOWN),
     ("006_calendar", CALENDAR_UP, CALENDAR_DOWN),
     ("007_automations", AUTOMATIONS_UP, AUTOMATIONS_DOWN),
+    ("008_mobile", MOBILE_UP, MOBILE_DOWN),
 )
