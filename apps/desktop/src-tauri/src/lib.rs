@@ -1,4 +1,6 @@
 use std::env;
+use std::net::{TcpStream, ToSocketAddrs};
+use std::time::Duration;
 
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -55,13 +57,36 @@ fn session_token() -> Result<String, String> {
         .map_err(|_| "agent session token is not configured".to_string())
 }
 
-/// Reports the native shell state to the UI.
+fn bridge_address() -> String {
+    let base = env::var("AGENT_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:8787".into());
+    let authority = base
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(base.as_str())
+        .split('/')
+        .next()
+        .unwrap_or("127.0.0.1:8787");
+    if authority.contains(':') {
+        authority.to_string()
+    } else {
+        format!("{authority}:80")
+    }
+}
+
+/// Reports the native shell state, including whether the local bridge is up.
 #[tauri::command]
 fn get_status() -> ShellStatus {
+    let address = bridge_address();
+    let reachable = address
+        .to_socket_addrs()
+        .ok()
+        .and_then(|mut addresses| addresses.next())
+        .and_then(|socket| TcpStream::connect_timeout(&socket, Duration::from_millis(300)).ok())
+        .is_some();
     ShellStatus {
         version: env!("CARGO_PKG_VERSION"),
         mode: "companion",
-        bridge: "not_connected",
+        bridge: if reachable { "connected" } else { "not_connected" },
     }
 }
 

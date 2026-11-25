@@ -27,6 +27,9 @@ const BASE = "http://127.0.0.1:8787";
 const isTauri =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** Local event bus standing in for Tauri events during browser preview. */
+const browserListeners = new Set<(event: ChatEvent) => void>();
+
 async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = import.meta.env.VITE_AGENT_SESSION_TOKEN;
   if (!token) {
@@ -133,20 +136,75 @@ export function getShellStatus(): Promise<ShellStatus> {
   return bridge<ShellStatus>("get_status");
 }
 
-export function sendMessage(request: ChatRequest): Promise<ChatResponse> {
-  return bridge<ChatResponse>("send_message", {
-    message: request.message,
-    conversationId: request.conversationId ?? null,
+export async function sendMessage(
+  request: ChatRequest,
+): Promise<ChatResponse> {
+  if (isTauri) {
+    return bridge<ChatResponse>("send_message", {
+      message: request.message,
+      conversationId: request.conversationId ?? null,
+    });
+  }
+  if (!import.meta.env.DEV) {
+    throw new Error("This app requires the Tauri desktop runtime.");
+  }
+
+  const token = import.meta.env.VITE_AGENT_SESSION_TOKEN;
+  if (!token) {
+    throw new Error(
+      "Browser preview needs a session token. Start the app with .\\scripts\\dev.ps1",
+    );
+  }
+  const response = await fetch(`${BASE}/chat/stream`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      message: request.message,
+      conversationId: request.conversationId ?? undefined,
+    }),
   });
+  if (!response.ok || !response.body) {
+    throw new Error(`agent bridge returned ${response.status}`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let reply = "";
+  let conversationId = request.conversationId ?? "";
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    for (;;) {
+      const end = buffer.indexOf("\n\n");
+      if (end < 0) break;
+      const frame = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const data = frame.split("\n").find((line) => line.startsWith("data:"));
+      if (!data) continue;
+      const event = JSON.parse(data.slice(5).trim()) as ChatEvent;
+      browserListeners.forEach((listener) => listener(event));
+      if (event.type === "delta") reply += event.text;
+      if (event.type === "done") conversationId = event.conversationId;
+    }
+  }
+  return { reply, conversationId };
 }
 
-/** Tauri streams events; browser preview uses the non-streaming endpoint. */
+/** Tauri streams events; browser preview uses a local event bus. */
 export async function subscribeChatEvents(
   onEvent: (event: ChatEvent) => void,
 ): Promise<() => void> {
   if (!isTauri) {
-    console.info("chat events are unavailable in browser preview");
-    return () => {};
+    browserListeners.add(onEvent);
+    return () => {
+      browserListeners.delete(onEvent);
+    };
   }
   return listen<string>("chat-event", (received) => {
     try {
