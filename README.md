@@ -2,12 +2,10 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 14** of the plan in [`PLAN.md`](./PLAN.md). It uses a
-LangGraph orchestrator around a permission-controlled tool registry, streams from an
-OpenAI-compatible model, persists history and memory, offers on-demand monitoring, MCP
-management, push-to-talk voice, calendar proposals with approvals, and scheduled
-automations with logs and deduplicated notifications. Mobile is not yet implemented.
-See [`ROADMAP.md`](./ROADMAP.md).
+This repository is at **Slice 15** of the plan in [`PLAN.md`](./PLAN.md). It includes
+the LangGraph agent, permission-controlled tools, memory, monitoring, MCP, voice,
+calendar, automations, and a Flutter mobile companion with device pairing and remote
+tasks. Only the final installer/release slice remains. See [`ROADMAP.md`](./ROADMAP.md).
 
 ## Prerequisites
 
@@ -52,6 +50,24 @@ browser preview. The Kilo API key is read from Windows Credential Manager by the
 Python provider adapter. The model defaults to `kilo-auto/free` (free models only).
 The router is retried on HTTP 429; if it stays rate-limited, set `AGENT_MODEL` to a
 currently free model ID from the gateway's `GET /models` endpoint.
+
+### Mobile companion
+
+A Flutter app lives in `apps/mobile`. It pairs with the desktop using the 6-character
+code shown in the **Mobile** tab, then shows remote tasks, pending approvals, and
+notifications. To run it in the Android emulator:
+
+```powershell
+cd apps/mobile
+flutter run
+```
+
+The default bridge URL in the app is `http://10.0.2.2:8787` (emulator → host loopback).
+For a physical device you need a reachable relay — Supabase relay is planned but not
+implemented yet, so this slice is local-network/emulator only. No port forwarding is
+used. Unpaired devices get HTTP 401 on every state/task endpoint.
+
+Debug APK: `apps/mobile/build/app/outputs/flutter-apk/app-debug.apk`.
 
 ### Automations
 

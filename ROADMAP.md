@@ -9,7 +9,7 @@ milestone-level view.
 | B — First operator | 4–7 | Scoped tools, activity center, approvals, terminal | **Complete — awaiting Checkpoint B review** |
 | C — Intelligence | 8–11 | Memory, monitoring, MCP, LangGraph | **Complete — awaiting Checkpoint C review** |
 | D — Companion | 12–14 | Voice, scheduling, automations | **Complete — awaiting Checkpoint D review** |
-| E — Mobile & release | 15–16 | Flutter companion, installer, security audit | Planned |
+| E — Mobile & release | 15–16 | Flutter companion, installer, security audit | **In progress (Slice 15)** |
 
 ## Current status (after Slice 2)
 
@@ -32,7 +32,9 @@ milestone-level view.
 - [x] Slice 12 — push-to-talk voice input and spoken replies
 - [x] Slice 13 — calendar provider, proposals, conflict detection, approval
 - [x] Slice 14 — automations, run logs, retries, deduplicated notifications
-- [ ] Checkpoint D — human review before mobile
+- [x] Checkpoint D — human review completed
+- [x] Slice 15 — Flutter mobile companion with pairing and remote tasks
+- [ ] Slice 16 — installer, packaging, security audit, release
 
 ## Environment note
 

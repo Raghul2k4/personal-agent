@@ -80,6 +80,9 @@ Enforcement rules:
   hardened before release.
 - Conversation history and task state are stored in a gitignored local SQLite file with
   an explicit migration/rollback path, separate from the future memory store.
+- Mobile pairing requires a rotating 6-character code (15-minute window, single use).
+  Each paired device gets a random token; every state/task/approval endpoint checks it,
+  and unpaired devices receive 401. The relay is loopback-only — no public port forwarding.
 - Automation actions are limited to safe built-ins (`notify`, `prompt` with no tools).
   Every attempt is recorded; identical notifications are deduplicated for 60 seconds to
   prevent notification floods.

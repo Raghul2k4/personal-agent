@@ -15,6 +15,12 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 15)
+
+- Flutter mobile companion with pairing, remote tasks, approvals, and notifications.
+- Loopback relay with rotating pairing codes and per-device token isolation.
+- Mobile panel on desktop showing the code and paired devices.
+
 ### Added (Slice 14)
 
 - Async automation scheduler with interval/once triggers, retries, and run logs.

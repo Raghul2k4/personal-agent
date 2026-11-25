@@ -23,6 +23,7 @@
 | Voice | Web Speech API behind a provider interface | Slice 12: push-to-talk, TTS, interruption |
 | Calendar | Provider interface + local/Google backends | Slice 13: proposals, conflicts, approval |
 | Automations | Async scheduler + SQLite runs | Slice 14: triggers, retries, notifications |
+| Mobile | Flutter client + local paired relay | Slice 15: pairing, remote tasks, approvals |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -84,6 +85,10 @@
 15. The automation engine polls due `interval`/`once` automations on an async tick,
     records each attempt in `automation_runs`, retries on failure, and writes deduplicated
     notifications. Pause/resume/cancel are stored flags; manual runs use the same path.
+16. Mobile uses a loopback-only relay on the desktop bridge. A rotating pairing code
+    issues a per-device token; all state/task/approval endpoints require that token, so
+    unpaired devices cannot read anything. Remote tasks run through the same graph as
+    desktop chat. Supabase relay for physical devices is not implemented yet.
 
 The UI↔Python boundary is defined once in `packages/contracts` as TypeScript
 interfaces and mirrored by Pydantic models in `apps/agent/src/personal_agent/api/schemas.py`.

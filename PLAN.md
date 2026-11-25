@@ -611,8 +611,8 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 14 is complete. Checkpoint D has been reached.** Stop for human review before
-starting Slice 15 (Flutter mobile companion).
+**Slice 15 is complete.** Checkpoint D was reviewed. The final slice is 16: packaging,
+installer, security audit, and release. Checkpoint E follows it.
 
 ### Environment note
 
@@ -641,5 +641,7 @@ starting Slice 15 (Flutter mobile companion).
 - [x] Slice 11 — LangGraph orchestration with verification and bounded retries
 - [x] Slice 12 — push-to-talk voice and spoken replies
 - [x] Slice 13 — calendar provider, proposals, conflicts, approval
+- [x] Checkpoint D — human review completed
 - [x] Slice 14 — automations, run logs, retries, notifications
-- [ ] Checkpoint D — human review before Slice 15
+- [x] Slice 15 — Flutter mobile companion with pairing
+- [ ] Slice 16 — installer, packaging, security audit, release
