@@ -627,4 +627,5 @@ with `vcvars64.bat` loaded (`scripts/check-rust.ps1`).
 - [x] 0b — Python venv, editable install, pytest + Ruff green
 - [x] 0c — docs, `.env.example`, `.gitignore`, scripts, git init
 - [x] Rust native build verification — `cargo check` green
-- [ ] Manual `npm run tauri dev` window check
+- [x] `npm run tauri dev` window verified — `personal-agent-desktop.exe` launched,
+  Vite ready with no dependency-scan errors

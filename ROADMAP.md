@@ -19,7 +19,7 @@ milestone-level view.
 - [x] Repository docs, `.gitignore`, `.env.example`, check script
 - [x] Rust native build verified (`cargo check` green after installing VS Build Tools)
 - [x] Git repository initialised with four atomic commits on `main`
-- [ ] Manual `npm run tauri dev` window check
+- [x] `npm run tauri dev` window verified (`personal-agent-desktop.exe` launched)
 
 ## Environment note
 
