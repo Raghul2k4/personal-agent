@@ -17,11 +17,15 @@ milestone-level view.
 - [x] Tauri 2 desktop shell with React 19, TypeScript, Tailwind 4, ESLint
 - [x] Python venv, editable install, pytest + Ruff checks
 - [x] Repository docs, `.gitignore`, `.env.example`, check script
-- [ ] Rust native build verified — **blocked**: MSVC `link.exe` not installed
-- [ ] Git repository initialised
+- [x] Rust native build verified (`cargo check` green after installing VS Build Tools)
+- [x] Git repository initialised with four atomic commits on `main`
+- [ ] Manual `npm run tauri dev` window check
+
+## Environment note
+
+Visual Studio Build Tools 2022 (C++ workload) is installed. Rust commands must run
+with the VS environment loaded; use `.\scripts\check-rust.ps1` or a Developer PowerShell.
 
 ## Known blockers
 
-- **MSVC linker missing.** `cargo check` fails with `linker 'link.exe' not found`.
-  Install *Visual Studio Build Tools 2022* → **C++ build tools** workload, then rerun
-  `cargo check` in `apps/desktop/src-tauri`.
+None currently.

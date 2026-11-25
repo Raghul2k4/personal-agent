@@ -17,8 +17,10 @@ tools, memory, MCP, and mobile companion are not implemented yet. See
 | Git | any recent | Version control |
 
 > **Windows note:** `cargo` needs `link.exe` from *Visual Studio Build Tools* with the
-> **C++ build tools** workload installed. A plain Rust install is not enough. Without it,
-> `npm run tauri dev` / `cargo check` will fail even though the TypeScript checks pass.
+> **C++ build tools** workload installed. A plain Rust install is not enough. It is
+> installed on this machine. Because it is not on the default `PATH`, run Rust commands
+> through `.\scripts\check-rust.ps1` (which loads `vcvars64.bat`) or from a *Developer
+> PowerShell for VS 2022*.
 
 ## Setup
 

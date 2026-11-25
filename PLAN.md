@@ -615,17 +615,16 @@ Decisions recorded so far:
 0c docs/config/git. Do not begin Slice 1 until the Rust blocker below is resolved and
 Checkpoint A's checks are green.
 
-### Current blocker
+### Environment note
 
-`cargo check` / `npm run tauri dev` fail because the MSVC linker (`link.exe`) is not
-installed (no Visual Studio Build Tools on this machine). The TypeScript and Python
-halves of Slice 0 are green. Required fix: install *Visual Studio Build Tools 2022*
-with the **C++ build tools** workload, then rerun `cargo check` in
-`apps/desktop/src-tauri`.
+The MSVC linker was missing at first; *Visual Studio Build Tools 2022* with the
+**C++ build tools** workload has now been installed. `cargo check` passes when run
+with `vcvars64.bat` loaded (`scripts/check-rust.ps1`).
 
 ### Slice 0 sub-slice status
 
 - [x] 0a — desktop scaffold, Tailwind, ESLint, `get_status`, checks green
 - [x] 0b — Python venv, editable install, pytest + Ruff green
 - [x] 0c — docs, `.env.example`, `.gitignore`, scripts, git init
-- [ ] Rust native build verification — blocked by MSVC linker
+- [x] Rust native build verification — `cargo check` green
+- [ ] Manual `npm run tauri dev` window check
