@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ChatEvent, ChatResponse } from "@personal-agent/contracts";
+import type {
+  ChatEvent,
+  ChatResponse,
+  MessageRecord,
+} from "@personal-agent/contracts";
 
 import { Button } from "@/components/ui/button";
 import { sendMessage, subscribeChatEvents } from "@/lib/bridge";
@@ -10,16 +14,36 @@ interface Entry {
   text: string;
 }
 
-// Streamed deltas update the active assistant entry in place.
+interface ChatPanelProps {
+  conversationId?: string;
+  initialMessages: MessageRecord[];
+  onTurnComplete: (conversationId: string) => void;
+}
+
 let nextEntryId = 0;
 
-export function ChatPanel() {
+function toEntries(messages: MessageRecord[]): Entry[] {
+  return messages.map((message) => ({
+    id: nextEntryId++,
+    role: message.role,
+    text: message.content,
+  }));
+}
+
+export function ChatPanel({
+  conversationId,
+  initialMessages,
+  onTurnComplete,
+}: ChatPanelProps) {
   const [draft, setDraft] = useState("");
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [conversationId, setConversationId] = useState<string | undefined>();
+  const [entries, setEntries] = useState<Entry[]>(() => toEntries(initialMessages));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const activeAssistantId = useRef<number | null>(null);
+
+  useEffect(() => {
+    setEntries(toEntries(initialMessages));
+  }, [initialMessages]);
 
   useEffect(() => {
     let disposed = false;
@@ -70,8 +94,10 @@ export function ChatPanel() {
     ]);
 
     try {
-      const response: ChatResponse = await sendMessage({ message, conversationId });
-      setConversationId(response.conversationId);
+      const response: ChatResponse = await sendMessage({
+        message,
+        conversationId,
+      });
       setEntries((current) =>
         current.map((entry) =>
           entry.id === assistantId && entry.text.length === 0
@@ -79,6 +105,7 @@ export function ChatPanel() {
             : entry,
         ),
       );
+      onTurnComplete(response.conversationId);
     } catch (cause) {
       setError(String(cause));
     } finally {

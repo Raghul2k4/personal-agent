@@ -4,6 +4,8 @@ import type {
   ChatEvent,
   ChatRequest,
   ChatResponse,
+  ConversationSummary,
+  MessageRecord,
   ShellStatus,
 } from "@personal-agent/contracts";
 
@@ -33,5 +35,19 @@ export async function subscribeChatEvents(
     } catch {
       console.warn("ignoring malformed chat event", received.payload);
     }
+  });
+}
+
+/** List persisted conversations, most recently updated first. */
+export function listConversations(): Promise<ConversationSummary[]> {
+  return invoke<ConversationSummary[]>("list_conversations");
+}
+
+/** Load the raw message history of one conversation. */
+export function getConversationMessages(
+  conversationId: string,
+): Promise<MessageRecord[]> {
+  return invoke<MessageRecord[]>("get_conversation_messages", {
+    conversation_id: conversationId,
   });
 }

@@ -1,18 +1,71 @@
-import { useEffect, useState } from "react";
-import type { ShellStatus } from "@personal-agent/contracts";
+import { useCallback, useEffect, useState } from "react";
+import type {
+  ConversationSummary,
+  MessageRecord,
+  ShellStatus,
+} from "@personal-agent/contracts";
 
+import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/features/chat/ChatPanel";
-import { getShellStatus } from "@/lib/bridge";
+import {
+  getConversationMessages,
+  getShellStatus,
+  listConversations,
+} from "@/lib/bridge";
 
 export default function App() {
   const [status, setStatus] = useState<ShellStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [activeId, setActiveId] = useState<string | undefined>();
+  const [messages, setMessages] = useState<MessageRecord[]>([]);
+  // Conversation history is loaded from the native bridge on startup.
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   useEffect(() => {
     getShellStatus()
       .then(setStatus)
       .catch((cause: unknown) => setStatusError(String(cause)));
   }, []);
+
+  const refreshConversations = useCallback(async () => {
+    const list = await listConversations();
+    setConversations(list);
+    return list;
+  }, []);
+
+  const selectConversation = useCallback(async (id: string) => {
+    setActiveId(id);
+    setHistoryError(null);
+    try {
+      setMessages(await getConversationMessages(id));
+    } catch (cause) {
+      setHistoryError(String(cause));
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshConversations()
+      .then((list) => {
+        if (list.length > 0) void selectConversation(list[0].id);
+      })
+      .catch((cause: unknown) => setHistoryError(String(cause)));
+  }, [refreshConversations, selectConversation]);
+
+  async function handleTurnComplete(conversationId: string) {
+    try {
+      await refreshConversations();
+      await selectConversation(conversationId);
+    } catch (cause) {
+      setHistoryError(String(cause));
+    }
+  }
+
+  function startNewChat() {
+    setActiveId(undefined);
+    setMessages([]);
+    setHistoryError(null);
+  }
 
   return (
     <main className="flex h-screen flex-col">
@@ -24,7 +77,41 @@ export default function App() {
             : (statusError ?? "starting…")}
         </p>
       </header>
-      <ChatPanel />
+
+      <div className="flex min-h-0 flex-1">
+        <aside className="flex w-52 shrink-0 flex-col gap-2 border-r border-white/10 p-3">
+          <Button variant="outline" size="sm" onClick={startNewChat}>
+            New chat
+          </Button>
+          <nav aria-label="Conversation history" className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+            {conversations.map((conversation) => (
+              <button
+                key={conversation.id}
+                type="button"
+                onClick={() => void selectConversation(conversation.id)}
+                className={`w-full truncate rounded-md px-2 py-1.5 text-left text-xs ${
+                  conversation.id === activeId
+                    ? "bg-accent/20 text-white"
+                    : "text-white/50 hover:bg-white/5 hover:text-white"
+                }`}
+              >
+                {conversation.title}
+              </button>
+            ))}
+          </nav>
+          {historyError && (
+            <p role="alert" className="text-xs text-red-300">
+              {historyError}
+            </p>
+          )}
+        </aside>
+
+        <ChatPanel
+          conversationId={activeId}
+          initialMessages={messages}
+          onTurnComplete={handleTurnComplete}
+        />
+      </div>
     </main>
   );
 }

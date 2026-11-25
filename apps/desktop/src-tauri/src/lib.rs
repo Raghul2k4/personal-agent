@@ -27,6 +27,25 @@ pub struct ChatResponseWire {
     pub conversation_id: String,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationWire {
+    pub id: String,
+    pub title: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageWire {
+    pub id: i64,
+    pub conversation_id: String,
+    pub role: String,
+    pub content: String,
+    pub created_at: String,
+}
+
 fn bridge_base_url() -> String {
     env::var("AGENT_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string())
 }
@@ -46,9 +65,16 @@ fn get_status() -> ShellStatus {
     }
 }
 
-fn handle_frame(payload: &str, reply: &mut String) -> Result<(), String> {
+fn handle_frame(
+    payload: &str,
+    reply: &mut String,
+    conversation_id: &mut Option<String>,
+) -> Result<(), String> {
     let value: Value =
         serde_json::from_str(payload).map_err(|error| format!("invalid agent event: {error}"))?;
+    if let Some(id) = value.get("conversationId").and_then(Value::as_str) {
+        *conversation_id = Some(id.to_string());
+    }
     match value.get("type").and_then(Value::as_str) {
         Some("delta") => {
             if let Some(text) = value.get("text").and_then(Value::as_str) {
@@ -98,6 +124,7 @@ where
     let mut stream = response.bytes_stream();
     let mut buffer: Vec<u8> = Vec::new();
     let mut reply = String::new();
+    let mut resolved_id = conversation_id;
 
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|error| format!("stream failed: {error}"))?;
@@ -111,13 +138,13 @@ where
             };
             let payload = line.trim_start_matches("data:").trim().to_string();
             on_event(payload.clone());
-            handle_frame(&payload, &mut reply)?;
+            handle_frame(&payload, &mut reply, &mut resolved_id)?;
         }
     }
 
     Ok(ChatResponseWire {
         reply,
-        conversation_id: conversation_id.unwrap_or_else(|| "default".to_string()),
+        conversation_id: resolved_id.unwrap_or_else(|| "default".to_string()),
     })
 }
 
@@ -133,11 +160,68 @@ async fn send_message(
     .await
 }
 
+pub async fn list_conversations_impl() -> Result<Vec<ConversationWire>, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .get(format!("{}/conversations", bridge_base_url()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<Vec<ConversationWire>>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn get_messages_impl(
+    conversation_id: String,
+) -> Result<Vec<MessageWire>, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .get(format!(
+            "{}/conversations/{}/messages",
+            bridge_base_url(),
+            conversation_id
+        ))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<Vec<MessageWire>>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn list_conversations() -> Result<Vec<ConversationWire>, String> {
+    list_conversations_impl().await
+}
+
+#[tauri::command]
+async fn get_conversation_messages(
+    conversation_id: String,
+) -> Result<Vec<MessageWire>, String> {
+    get_messages_impl(conversation_id).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![get_status, send_message])
+        .invoke_handler(tauri::generate_handler![
+            get_status,
+            send_message,
+            list_conversations,
+            get_conversation_messages
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

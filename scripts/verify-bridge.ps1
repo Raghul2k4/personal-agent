@@ -5,6 +5,10 @@ $env:PERSONAL_AGENT_SESSION_TOKEN = [guid]::NewGuid().ToString("N")
 $env:AGENT_BASE_URL = "http://127.0.0.1:8787"
 # Deterministic provider keeps this verification offline and free.
 $env:AGENT_PROVIDER = "mock"
+$env:AGENT_DB_PATH = Join-Path $env:TEMP "personal-agent-verify.db"
+if (Test-Path $env:AGENT_DB_PATH) {
+  Remove-Item $env:AGENT_DB_PATH -Force
+}
 
 $agentDir = Join-Path $PSScriptRoot "..\apps\agent"
 $python = Join-Path $agentDir ".venv\Scripts\python.exe"
@@ -36,13 +40,19 @@ try {
   Write-Host "PASS: /health is reachable on loopback"
 
   $headers = @{ Authorization = "Bearer $env:PERSONAL_AGENT_SESSION_TOKEN" }
-  $body = @{ message = "hello"; conversationId = "conv-1" } | ConvertTo-Json
+  $body = @{ message = "hello" } | ConvertTo-Json
   $reply = Invoke-RestMethod -Method Post -Uri "$env:AGENT_BASE_URL/chat" `
     -Headers $headers -Body $body -ContentType "application/json"
-  if ($reply.reply -ne "echo: hello" -or $reply.conversationId -ne "conv-1") {
+  if ($reply.reply -ne "echo: hello" -or -not $reply.conversationId) {
     throw "Unexpected /chat response: $($reply | ConvertTo-Json)"
   }
-  Write-Host "PASS: authenticated /chat returns the camelCase echo contract"
+  Write-Host "PASS: authenticated /chat returns the camelCase echo contract and a conversation id"
+
+  $history = Invoke-RestMethod -Uri "$env:AGENT_BASE_URL/conversations/$($reply.conversationId)/messages" -Headers $headers
+  if ($history.Count -ne 2 -or $history[0].content -ne "hello" -or $history[1].content -ne "echo: hello") {
+    throw "Unexpected history: $($history | ConvertTo-Json)"
+  }
+  Write-Host "PASS: both sides of the turn are persisted"
 
   $rejected = $false
   try {

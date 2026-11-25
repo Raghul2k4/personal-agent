@@ -35,3 +35,22 @@ class ChatResponse(ContractModel):
 
     reply: str
     conversation_id: str
+
+
+class ConversationSummary(ContractModel):
+    """A conversation as shown in the history list."""
+
+    id: str
+    title: str
+    created_at: str
+    updated_at: str
+
+
+class MessageRecord(ContractModel):
+    """Persisted raw chat message, never a memory."""
+
+    id: int
+    conversation_id: str
+    role: str
+    content: str
+    created_at: str

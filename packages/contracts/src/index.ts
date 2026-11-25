@@ -26,6 +26,23 @@ export interface ChatResponse {
   conversationId: string;
 }
 
+/** A conversation shown in the history sidebar. */
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A persisted raw chat message. This is history, not memory. */
+export interface MessageRecord {
+  id: number;
+  conversationId: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+}
+
 /** Typed events emitted while a chat turn streams. */
 export type ChatEvent =
   | { type: "start"; conversationId: string }

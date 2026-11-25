@@ -1,8 +1,9 @@
-"""Slice 1 tests: contract shape, authentication, and loopback enforcement."""
+"""Bridge tests: contract shape, authentication, streaming, and persistence."""
 
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,6 +21,15 @@ from personal_agent.api.schemas import ChatRequest, ChatResponse
 TOKEN = "test-session-token"
 
 
+def _auth() -> dict[str, str]:
+    return {"Authorization": f"Bearer {TOKEN}"}
+
+
+def _seed_conversation(client: TestClient) -> str:
+    response = client.post("/chat", headers=_auth(), json={"message": "seed"})
+    return response.json()["conversationId"]
+
+
 @pytest.fixture(autouse=True)
 def session_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(TOKEN_ENV, TOKEN)
@@ -28,35 +38,37 @@ def session_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AGENT_PROVIDER", "mock")
 
 
+@pytest.fixture(autouse=True)
+def isolated_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGENT_DB_PATH", str(tmp_path / "agent.db"))
+
+
 @pytest.fixture()
 def client() -> TestClient:
     return TestClient(create_app())
 
 
 def test_chat_echoes_with_camel_case_contract(client: TestClient) -> None:
+    conversation_id = _seed_conversation(client)
     response = client.post(
         "/chat",
-        headers={"Authorization": f"Bearer {TOKEN}"},
-        json={"message": "hello", "conversationId": "conv-1"},
+        headers=_auth(),
+        json={"message": "hello", "conversationId": conversation_id},
     )
 
     assert response.status_code == 200
     body = response.json()
     assert ChatResponse.model_validate(body) == ChatResponse(
-        reply="echo: hello", conversation_id="conv-1"
+        reply="echo: hello", conversation_id=conversation_id
     )
     assert set(body) == {"reply", "conversationId"}
 
 
-def test_chat_uses_default_conversation(client: TestClient) -> None:
-    response = client.post(
-        "/chat",
-        headers={"Authorization": f"Bearer {TOKEN}"},
-        json={"message": "hi"},
-    )
+def test_chat_creates_a_conversation_when_none_is_given(client: TestClient) -> None:
+    response = client.post("/chat", headers=_auth(), json={"message": "hi"})
 
     assert response.status_code == 200
-    assert response.json()["conversationId"] == "default"
+    assert response.json()["conversationId"]
 
 
 def test_chat_rejects_missing_token(client: TestClient) -> None:
@@ -90,11 +102,12 @@ def test_health_is_public(client: TestClient) -> None:
 
 
 def test_stream_emits_typed_sse_frames(client: TestClient) -> None:
+    conversation_id = _seed_conversation(client)
     with client.stream(
         "POST",
         "/chat/stream",
-        headers={"Authorization": f"Bearer {TOKEN}"},
-        json={"message": "hello", "conversationId": "conv-1"},
+        headers=_auth(),
+        json={"message": "hello", "conversationId": conversation_id},
     ) as response:
         frames = [
             json.loads(line.removeprefix("data:"))
@@ -104,7 +117,7 @@ def test_stream_emits_typed_sse_frames(client: TestClient) -> None:
 
     assert [frame["type"] for frame in frames] == ["start", "delta", "delta", "done"]
     assert frames[2]["text"] == "hello"
-    assert frames[-1]["conversationId"] == "conv-1"
+    assert frames[-1]["conversationId"] == conversation_id
 
 
 def test_request_model_mirrors_contract() -> None:
@@ -135,3 +148,50 @@ def test_bind_port_is_validated(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AGENT_PORT", "not-a-number")
     with pytest.raises(ConfigurationError):
         get_bind_port()
+
+
+def test_chat_persists_both_sides(client: TestClient) -> None:
+    sent = client.post(
+        "/chat", headers=_auth(), json={"message": "hello"}
+    )
+    assert sent.status_code == 200
+    conversation_id = sent.json()["conversationId"]
+
+    history = client.get(
+        f"/conversations/{conversation_id}/messages", headers=_auth()
+    ).json()
+
+    assert [item["role"] for item in history] == ["user", "assistant"]
+    assert [item["content"] for item in history] == ["hello", "echo: hello"]
+    assert all("conversationId" in item for item in history)
+
+
+def test_history_survives_a_new_app_instance(client: TestClient) -> None:
+    first = client.post("/chat", headers=_auth(), json={"message": "remember me"})
+    conversation_id = first.json()["conversationId"]
+
+    restarted = TestClient(create_app())
+    conversations = restarted.get("/conversations", headers=_auth()).json()
+    messages = restarted.get(
+        f"/conversations/{conversation_id}/messages", headers=_auth()
+    ).json()
+
+    assert [item["id"] for item in conversations] == [conversation_id]
+    assert messages[0]["content"] == "remember me"
+
+
+def test_stream_persists_user_turn(client: TestClient) -> None:
+    with client.stream(
+        "POST",
+        "/chat/stream",
+        headers=_auth(),
+        json={"message": "streamed"},
+    ) as response:
+        lines = [line for line in response.iter_lines() if line.startswith("data:")]
+
+    conversation_id = json.loads(lines[0].removeprefix("data:"))["conversationId"]
+    history = client.get(
+        f"/conversations/{conversation_id}/messages", headers=_auth()
+    ).json()
+    assert [item["role"] for item in history] == ["user", "assistant"]
+    assert history[1]["content"] == "echo: streamed"
