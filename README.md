@@ -28,14 +28,19 @@ tools, memory, MCP, and mobile companion are not implemented yet. See
 # One-time
 npm install
 python -m venv apps/agent/.venv
-.\apps\agent\.venv\Scripts\python.exe -m pip install -e ".[dev]" --directory apps/agent
+Push-Location apps/agent
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+Pop-Location
 ```
 
 ## Run
 
 ```powershell
-npm run tauri dev --prefix apps/desktop   # requires MSVC linker
+.\scripts\dev.ps1
 ```
+
+`dev.ps1` loads the Visual Studio environment before starting Tauri so the MSVC
+linker is available.
 
 ## Verify everything
 
