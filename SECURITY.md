@@ -80,6 +80,12 @@ Enforcement rules:
   hardened before release.
 - Conversation history and task state are stored in a gitignored local SQLite file with
   an explicit migration/rollback path, separate from the future memory store.
+- Memory is opt-in from explicit user statements; ordinary chat is never stored there.
+  Memories live in a separate table from `messages`, are inspectable in the UI, and
+  deleting one removes its embedding in the same operation. Embeddings never leave
+  the local runtime through the API.
+- The default embedder is offline and deterministic (`HashEmbedder`), so memory search
+  requires no external service. It is replaceable behind the `Embedder` protocol.
 - The user can cancel a running task from the Activity Center. Cancellation is checked
   between stream chunks and while waiting for approval; the final status is `cancelled`.
 - Companion/Operator mode switching is local UI state and never grants additional

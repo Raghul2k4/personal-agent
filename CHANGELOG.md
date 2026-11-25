@@ -15,6 +15,13 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 8)
+
+- Structured memory with an offline, replaceable embedder and similarity retrieval.
+- Explicit-signal extraction so only stated preferences become memories.
+- Memory endpoints, native commands, and a Memory panel with edit/delete controls.
+- Optional `AGENT_PERSONALITY` system instruction.
+
 ### Added (Slice 7)
 
 - PowerShell terminal tool with fail-closed command risk classification and approval gating.

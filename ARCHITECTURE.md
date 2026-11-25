@@ -16,6 +16,7 @@
 | Tool registry | Python, one enforcement point | Slices 4–5: permissions, approval, audit, scoped file tools |
 | Task state | SQLite + typed SSE events | Slice 6: tasks, steps, cancellation, Activity Center |
 | Terminal tool | PowerShell + risk classifier | Slice 7: confined, cancellable, streamed |
+| Memory | SQLite + replaceable embedder | Slice 8: explicit save, retrieval, editing |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -50,6 +51,11 @@
    sensitive ones need approval (rememberable per session), destructive ones always need
    approval. PowerShell is invoked with explicit argv (no `Invoke-Expression`), a confined
    cwd, a timeout, cancellation checks, and line-by-line output events.
+9. Only explicit user statements ("I prefer…", "remember that…", "my name is…") create
+   structured memories. At the next turn, the top matching memories plus an optional
+   `AGENT_PERSONALITY` instruction are prepended as a system message. Memory lives in
+   its own table and is editable/deletable through the Memory panel; deleting a row
+   removes its embedding with it.
 
 The UI↔Python boundary is defined once in `packages/contracts` as TypeScript
 interfaces and mirrored by Pydantic models in `apps/agent/src/personal_agent/api/schemas.py`.

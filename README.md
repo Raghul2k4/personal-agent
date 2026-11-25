@@ -2,12 +2,13 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 7** of the plan in [`PLAN.md`](./PLAN.md). The app
+This repository is at **Slice 8** of the plan in [`PLAN.md`](./PLAN.md). The app
 streams from an OpenAI-compatible model, persists history in SQLite, calls
 permission-controlled tools with approvals and an audit trail, exposes task state
-in an Activity Center, and can run PowerShell commands with risk classification,
-a confined working directory, timeouts, cancellation, and streamed output.
-Memory, MCP, and mobile are not implemented yet. See [`ROADMAP.md`](./ROADMAP.md).
+in an Activity Center, runs risk-classified PowerShell commands, and keeps
+structured memories separate from chat history with a Memory panel for
+inspection, editing, and deletion. MCP and mobile are not implemented yet.
+See [`ROADMAP.md`](./ROADMAP.md).
 
 ## Prerequisites
 
