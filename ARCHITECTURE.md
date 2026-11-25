@@ -18,6 +18,7 @@
 | Terminal tool | PowerShell + risk classifier | Slice 7: confined, cancellable, streamed |
 | Memory | SQLite + replaceable embedder | Slice 8: explicit save, retrieval, editing |
 | System monitoring | psutil + toggles | Slice 9: on-demand, opt-in metrics |
+| MCP manager | MCP Python SDK (stdio) | Slice 10: dynamic discovery, routing, per-tool gating |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -60,6 +61,10 @@
 10. System metrics are collected only when `system_status` is called or the System panel
     reads settings. The user toggles each metric through `GET/PATCH /monitoring`; a
     disabled metric is refused by the tool's scope check before any psutil call.
+11. MCP servers are configured by command/args and connected on demand over stdio.
+    Discovered tools are stored with status and enable flags, registered into the same
+    tool registry with an `mcp_` prefix, and treated as sensitive. The router sends only
+    a small set of relevant tool definitions to the model instead of the whole catalogue.
 
 The UI↔Python boundary is defined once in `packages/contracts` as TypeScript
 interfaces and mirrored by Pydantic models in `apps/agent/src/personal_agent/api/schemas.py`.

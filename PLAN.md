@@ -611,8 +611,8 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 9 is complete.** The next slice is Slice 10 (dynamic MCP manager). Do not
-begin Slice 11 until Checkpoint C has been reviewed.
+**Slice 10 is complete.** The next slice is Slice 11 (LangGraph orchestration).
+Do not begin Slice 12 until Checkpoint C has been reviewed.
 
 ### Environment note
 
@@ -636,4 +636,5 @@ begin Slice 11 until Checkpoint C has been reviewed.
 - [x] Slice 7 — permission-controlled PowerShell terminal
 - [x] Slice 8 — structured memory, retrieval, Memory panel
 - [x] Slice 9 — on-demand system monitoring with metric toggles
-- [ ] Slice 10 — dynamic MCP manager
+- [x] Slice 10 — dynamic MCP manager, discovery, routing, per-tool gating
+- [ ] Slice 11 — LangGraph orchestration

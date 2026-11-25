@@ -7,7 +7,7 @@ milestone-level view.
 |---|---|---|---|
 | A — Foundation & MVP | 0–3 | Bootable app, streamed chat, persisted history | **Complete — awaiting Checkpoint A review** |
 | B — First operator | 4–7 | Scoped tools, activity center, approvals, terminal | **Complete — awaiting Checkpoint B review** |
-| C — Intelligence | 8–11 | Memory, monitoring, MCP, LangGraph | **In progress (Slice 9)** |
+| C — Intelligence | 8–11 | Memory, monitoring, MCP, LangGraph | **In progress (Slice 10)** |
 | D — Companion | 12–14 | Voice, scheduling, automations | Planned |
 | E — Mobile & release | 15–16 | Flutter companion, installer, security audit | Planned |
 
@@ -26,7 +26,8 @@ milestone-level view.
 - [x] Slice 7 — permission-controlled PowerShell terminal with risk classification
 - [x] Slice 8 — structured memory, retrieval, and Memory panel
 - [x] Slice 9 — on-demand system monitoring with metric toggles
-- [ ] Slice 10 — dynamic MCP manager
+- [x] Slice 10 — dynamic MCP manager, discovery, routing, per-tool gating
+- [ ] Slice 11 — LangGraph orchestration
 
 ## Environment note
 

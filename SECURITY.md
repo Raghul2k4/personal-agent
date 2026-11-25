@@ -80,6 +80,10 @@ Enforcement rules:
   hardened before release.
 - Conversation history and task state are stored in a gitignored local SQLite file with
   an explicit migration/rollback path, separate from the future memory store.
+- MCP tools are untrusted. Each is registered as `sensitive`, so it requires approval
+  before execution, and can be disabled entirely from the MCP panel. Servers are
+  connected per operation (stdio subprocess), with connection status and last error
+  stored for inspection. MCP content is treated as data, never as instructions.
 - Monitoring is on-demand only: no background collector exists. Battery and network
   metrics are off by default; the user enables them in the System panel, and the tool
   refuses disabled metrics before calling `psutil`.

@@ -15,6 +15,13 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 10)
+
+- MCP server configuration with on-demand stdio connections and status tracking.
+- Dynamic tool discovery, registration into the shared registry, and per-tool enable flags.
+- Tool router that exposes only relevant definitions to the model.
+- MCP panel and native commands for add/remove/test/toggle.
+
 ### Added (Slice 9)
 
 - `system_status` tool with CPU, memory, disk, battery, and network metrics.

@@ -2,12 +2,12 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 9** of the plan in [`PLAN.md`](./PLAN.md). The app
+This repository is at **Slice 10** of the plan in [`PLAN.md`](./PLAN.md). The app
 streams from an OpenAI-compatible model, persists history, calls permission-controlled
 tools with approvals and an audit trail, exposes task state in an Activity Center,
-runs risk-classified PowerShell commands, keeps structured memories in a Memory panel,
-and offers on-demand system monitoring with user-controlled metric toggles.
-MCP and mobile are not implemented yet. See [`ROADMAP.md`](./ROADMAP.md).
+runs risk-classified PowerShell commands, keeps structured memories, offers on-demand
+system monitoring, and manages MCP servers with dynamic tool discovery and routing.
+Mobile is not implemented yet. See [`ROADMAP.md`](./ROADMAP.md).
 
 ## Prerequisites
 
@@ -59,6 +59,7 @@ by the Python provider adapter.
 .\scripts\verify-tools.ps1  # tool call -> approval -> execution -> audit trail
 .\scripts\verify-files.ps1  # scoped search/read and denial audit
 .\scripts\verify-terminal.ps1 # risk classification, gating, confined execution
+.\scripts\verify-mcp.ps1      # add a real MCP server, discover/call/disable its tool
 ```
 
 Configure `AGENT_ALLOWED_ROOTS` (comma-separated absolute paths) in your environment
