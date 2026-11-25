@@ -10,6 +10,11 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from personal_agent.health import probe
+from personal_agent.memory.store import (
+    delete_memory,
+    list_memories,
+    update_memory,
+)
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import get_provider
 from personal_agent.runtime import broker, cancellations
@@ -35,6 +40,8 @@ from .schemas import (
     ChatRequest,
     ChatResponse,
     ConversationSummary,
+    MemoryRecord,
+    MemoryUpdateRequest,
     MessageRecord,
     TaskDetail,
     TaskRecord,
@@ -87,6 +94,42 @@ def create_app() -> FastAPI:
                 MessageRecord(**vars(item))
                 for item in get_messages(connection, conversation_id)
             ]
+
+    @app.get("/memories", dependencies=[Depends(verify_token)])
+    def memories() -> list[MemoryRecord]:
+        return [
+            MemoryRecord(
+                id=item.id,
+                category=item.category,
+                content=item.content,
+                source=item.source,
+                created_at=item.created_at,
+                updated_at=item.updated_at,
+                expires_at=item.expires_at,
+            )
+            for item in list_memories()
+        ]
+
+    @app.patch("/memories/{memory_id}", dependencies=[Depends(verify_token)])
+    def edit_memory(memory_id: str, change: MemoryUpdateRequest) -> MemoryRecord:
+        updated = update_memory(
+            memory_id, content=change.content, category=change.category
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail="unknown memory")
+        return MemoryRecord(
+            id=updated.id,
+            category=updated.category,
+            content=updated.content,
+            source=updated.source,
+            created_at=updated.created_at,
+            updated_at=updated.updated_at,
+            expires_at=updated.expires_at,
+        )
+
+    @app.delete("/memories/{memory_id}", dependencies=[Depends(verify_token)])
+    def remove_memory(memory_id: str) -> dict[str, bool]:
+        return {"ok": delete_memory(memory_id)}
 
     @app.get("/tasks", dependencies=[Depends(verify_token)])
     def tasks() -> list[TaskRecord]:

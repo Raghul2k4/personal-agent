@@ -30,8 +30,10 @@ def test_initial_migration_creates_history_tables(db: Path) -> None:
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert {"conversations", "messages", "schema_migrations"} <= tables
-    assert "memories" not in tables  # raw history must not live in memory storage
+    assert {"conversations", "messages", "memories", "schema_migrations"} <= tables
+    # Memory is a separate table: raw history is never written into it.
+    with open_database(db) as connection:
+        assert connection.execute("SELECT count(*) FROM memories").fetchone()[0] == 0
 
 
 def test_conversation_round_trip(db: Path) -> None:
@@ -65,6 +67,16 @@ def test_rollback_is_reversible(db: Path) -> None:
             )
         }
     assert {"audit_log", "approvals"} <= tables
+
+    assert rollback_last(db) == "004_memories"
+    with open_database(db) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+    assert "memories" not in tables
 
     assert rollback_last(db) == "003_tasks"
     with open_database(db) as connection:

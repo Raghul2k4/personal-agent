@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import AsyncIterator
 
+from personal_agent.memory.extract import extract_memories
+from personal_agent.memory.store import save_memory, search_memories
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import get_provider
 from personal_agent.runtime import broker, cancellations, registry
@@ -85,13 +88,36 @@ async def chat_events(
         yield frame(prepare_event)
         yield frame(_end_step(task.id, prepare_id, "Prepare request", "succeeded"))
 
+        for extracted in extract_memories(request.message):
+            memory = save_memory(extracted.category, extracted.content)
+            yield frame(
+                {
+                    "type": "memory-saved",
+                    "memoryId": memory.id,
+                    "category": memory.category,
+                    "content": memory.content,
+                }
+            )
+
+        system_parts: list[str] = []
+        personality = os.environ.get("AGENT_PERSONALITY", "").strip()
+        if personality:
+            system_parts.append(f"Personality: {personality}")
+        recalled = search_memories(request.message, limit=3)
+        if recalled:
+            system_parts.append(
+                "Relevant memories:\n"
+                + "\n".join(f"- {item[0].content}" for item in recalled)
+            )
+        messages: list[Message] = []
+        if system_parts:
+            messages.append(Message(role="system", content="\n".join(system_parts)))
+        messages.append(Message(role="user", content=request.message))
+
         model_id, model_event = _begin_step(task.id, "Call model")
         yield frame(model_event)
         tool_calls = []
-        async for chunk in get_provider().stream(
-            [Message(role="user", content=request.message)],
-            registry.definitions(),
-        ):
+        async for chunk in get_provider().stream(messages, registry.definitions()):
             if cancellations.is_cancelled(task.id):
                 break
             if chunk.text:

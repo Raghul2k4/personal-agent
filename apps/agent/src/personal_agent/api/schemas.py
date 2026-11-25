@@ -63,6 +63,25 @@ class ApprovalDecisionRequest(ContractModel):
     remember: bool = False
 
 
+class MemoryRecord(ContractModel):
+    """Structured memory metadata. Embeddings never leave the runtime."""
+
+    id: str
+    category: str
+    content: str
+    source: str
+    created_at: str
+    updated_at: str
+    expires_at: str | None = None
+
+
+class MemoryUpdateRequest(ContractModel):
+    """Editable fields of a memory."""
+
+    content: str | None = None
+    category: str | None = None
+
+
 class TaskRecord(ContractModel):
     """Persisted task state."""
 

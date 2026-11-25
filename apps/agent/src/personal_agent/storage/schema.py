@@ -89,8 +89,29 @@ DROP TABLE IF EXISTS task_steps;
 DROP TABLE IF EXISTS tasks;
 """
 
+MEMORIES_UP = """
+CREATE TABLE IF NOT EXISTS memories (
+    id TEXT PRIMARY KEY,
+    category TEXT NOT NULL,
+    content TEXT NOT NULL,
+    embedding TEXT NOT NULL,
+    source TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    expires_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_memories_category ON memories(category);
+"""
+
+MEMORIES_DOWN = """
+DROP INDEX IF EXISTS idx_memories_category;
+DROP TABLE IF EXISTS memories;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
     ("003_tasks", TASKS_UP, TASKS_DOWN),
+    ("004_memories", MEMORIES_UP, MEMORIES_DOWN),
 )
