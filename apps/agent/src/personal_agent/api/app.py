@@ -11,6 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+import personal_agent.runtime as runtime
+from personal_agent.calendar.providers import CalendarError, calendar_provider
 from personal_agent.health import probe
 from personal_agent.mcp.manager import manager as mcp_manager
 from personal_agent.memory.store import (
@@ -42,6 +44,8 @@ from personal_agent.storage.tasks import (
 from .config import token_matches
 from .schemas import (
     ApprovalDecisionRequest,
+    CalendarEventRecord,
+    CalendarModeRequest,
     ChatRequest,
     ChatResponse,
     ConversationSummary,
@@ -116,6 +120,38 @@ def create_app() -> FastAPI:
                 MessageRecord(**vars(item))
                 for item in get_messages(connection, conversation_id)
             ]
+
+    @app.get("/calendar/events", dependencies=[Depends(verify_token)])
+    def calendar_events() -> list[CalendarEventRecord]:
+        try:
+            events = calendar_provider().list_events()
+        except CalendarError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return [
+            CalendarEventRecord(
+                id=event.id,
+                title=event.title,
+                start_at=event.start_at,
+                end_at=event.end_at,
+                source=event.source,
+                created_at=event.created_at,
+            )
+            for event in events
+        ]
+
+    @app.get("/calendar/mode", dependencies=[Depends(verify_token)])
+    def calendar_mode() -> dict[str, str]:
+        return {"mode": runtime.calendar_mode}
+
+    @app.patch("/calendar/mode", dependencies=[Depends(verify_token)])
+    def set_calendar_mode(change: CalendarModeRequest) -> dict[str, str]:
+        if change.mode not in {"read-only", "suggest"}:
+            raise HTTPException(
+                status_code=400,
+                detail="mode must be 'read-only' or 'suggest'",
+            )
+        runtime.calendar_mode = change.mode
+        return {"mode": runtime.calendar_mode}
 
     @app.get("/mcp/servers", dependencies=[Depends(verify_token)])
     def mcp_servers() -> list[MCPServerRecord]:

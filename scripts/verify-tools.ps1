@@ -104,6 +104,28 @@ async def main():
         if "tool-result" not in system_types:
             raise SystemExit("system status tool call did not produce a result")
 
+        calendar_types = []
+        async with client.stream("POST", BASE + "/chat/stream", headers=AUTH,
+                                 json={"message": "schedule team sync tomorrow at 3pm"}) as response:
+            async for line in response.aiter_lines():
+                if line.startswith("data:"):
+                    event = json.loads(line.removeprefix("data:"))
+                    calendar_types.append(event["type"])
+                    if event["type"] == "approval-request":
+                        await client.post(
+                            BASE + "/approvals/" + event["approvalId"] + "/decide",
+                            headers=AUTH,
+                            json={"approved": True, "remember": False},
+                        )
+        print("CALENDAR_EVENTS:", calendar_types)
+        if "approval-request" not in calendar_types or "tool-result" not in calendar_types:
+            raise SystemExit("calendar creation did not pause at approval")
+
+        events = (await client.get(BASE + "/calendar/events", headers=AUTH)).json()
+        print("CALENDAR:", [event["title"] for event in events])
+        if not any(event["title"] == "Team sync" for event in events):
+            raise SystemExit("approved calendar event was not created")
+
         settings = (await client.get(BASE + "/monitoring", headers=AUTH)).json()
         updated = (await client.patch(BASE + "/monitoring", headers=AUTH,
                                       json={"battery": True})).json()

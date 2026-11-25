@@ -10,6 +10,7 @@ import keyring
 
 SERVICE = "personal-agent"
 KILO_KEY_USERNAME = "kilo-api-key"
+GOOGLE_TOKEN_USERNAME = "google-calendar-token"
 
 
 def store_kilo_key(key: str) -> None:
@@ -22,3 +23,14 @@ def store_kilo_key(key: str) -> None:
 def get_kilo_key() -> str | None:
     """Read the Kilo gateway key from the OS credential store."""
     return keyring.get_password(SERVICE, KILO_KEY_USERNAME)
+
+
+def store_google_token(token: str) -> None:
+    """Store a Google OAuth access token in the OS credential store."""
+    if not token.strip():
+        raise ValueError("empty Google token")
+    keyring.set_password(SERVICE, GOOGLE_TOKEN_USERNAME, token.strip())
+
+
+def get_google_token() -> str | None:
+    return keyring.get_password(SERVICE, GOOGLE_TOKEN_USERNAME)

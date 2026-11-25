@@ -63,6 +63,19 @@ class ApprovalDecisionRequest(ContractModel):
     remember: bool = False
 
 
+class CalendarEventRecord(ContractModel):
+    id: str
+    title: str
+    start_at: str
+    end_at: str
+    source: str
+    created_at: str
+
+
+class CalendarModeRequest(ContractModel):
+    mode: str
+
+
 class MCPServerRecord(ContractModel):
     id: str
     name: str

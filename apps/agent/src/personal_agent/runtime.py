@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Callable
 
 from personal_agent.security.monitoring import MonitoringSettings, from_environment
+from personal_agent.tools.calendar import CalendarCreateTool, CalendarListTool
 from personal_agent.tools.launch_app import LaunchApplicationTool
 from personal_agent.tools.read_file import ReadFileTool
 from personal_agent.tools.registry import ToolRegistry
@@ -78,9 +80,12 @@ class CancellationRegistry:
 broker = ApprovalBroker()
 cancellations = CancellationRegistry()
 monitoring: MonitoringSettings = from_environment()
+calendar_mode: str = os.environ.get("AGENT_CALENDAR_MODE", "suggest").strip().lower()
 registry = ToolRegistry()
 registry.register(LaunchApplicationTool())
 registry.register(SearchFilesTool())
 registry.register(ReadFileTool())
 registry.register(TerminalTool())
 registry.register(SystemStatusTool())
+registry.register(CalendarListTool())
+registry.register(CalendarCreateTool())

@@ -138,10 +138,26 @@ DROP TABLE IF EXISTS mcp_tools;
 DROP TABLE IF EXISTS mcp_servers;
 """
 
+CALENDAR_UP = """
+CREATE TABLE IF NOT EXISTS calendar_events (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    start_at TEXT NOT NULL,
+    end_at TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'local',
+    created_at TEXT NOT NULL
+);
+"""
+
+CALENDAR_DOWN = """
+DROP TABLE IF EXISTS calendar_events;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
     ("003_tasks", TASKS_UP, TASKS_DOWN),
     ("004_memories", MEMORIES_UP, MEMORIES_DOWN),
     ("005_mcp", MCP_UP, MCP_DOWN),
+    ("006_calendar", CALENDAR_UP, CALENDAR_DOWN),
 )
