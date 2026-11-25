@@ -2,11 +2,12 @@
 
 A Windows-first desktop AI companion and personal operator.
 
-This repository is at **Slice 5** of the plan in [`PLAN.md`](./PLAN.md). The app
-streams from an OpenAI-compatible model, persists history in SQLite, and calls
-permission-controlled tools through an approval gate with a full audit trail.
-File search and read tools are confined to configured roots; terminal, memory,
-MCP, and mobile are not implemented yet. See [`ROADMAP.md`](./ROADMAP.md).
+This repository is at **Slice 6** of the plan in [`PLAN.md`](./PLAN.md). The app
+streams from an OpenAI-compatible model, persists history in SQLite, calls
+permission-controlled tools with approvals and an audit trail, and exposes task
+state and execution steps in an Activity Center with cancellation and a
+Companion/Operator mode switch. Terminal, memory, MCP, and mobile are not
+implemented yet. See [`ROADMAP.md`](./ROADMAP.md).
 
 ## Prerequisites
 

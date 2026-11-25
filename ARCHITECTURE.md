@@ -14,6 +14,7 @@
 | Provider adapter | OpenAI-compatible (Kilo Gateway) | Slice 2: streamed, free-models-only, tool calls |
 | Local storage | SQLite + reversible migrations | Slices 3–4: history, approvals, audit |
 | Tool registry | Python, one enforcement point | Slices 4–5: permissions, approval, audit, scoped file tools |
+| Task state | SQLite + typed SSE events | Slice 6: tasks, steps, cancellation, Activity Center |
 | MCP manager | Python MCP SDK (planned) | Not implemented |
 | Cloud | Supabase (planned) | Not implemented |
 | Mobile | Flutter (planned) | Not implemented |
@@ -39,6 +40,11 @@
 6. File tools (`search_files`, `read_file`) resolve every path before use and check it
    against `AGENT_ALLOWED_ROOTS` and `AGENT_EXCLUDED_PATHS`. `read_file` re-checks the
    scope at execution time as defence in depth.
+7. Each streamed turn creates a persisted task with ordered steps. Typed events report
+   task start, step status, completion, failure, and cancellation. The Activity Center
+   polls `GET /tasks` and `GET /tasks/{id}` and can call `POST /tasks/{id}/cancel`.
+   Companion/Operator mode is a UI preference stored in localStorage; switching modes
+   does not reset conversations or task state.
 4. The registry will check each tool's permission class; sensitive/destructive/send/share/admin
    actions will pause at an approval gate and write an audit row before execution.
 5. Results will be rendered in the Activity Center (Slice 6).

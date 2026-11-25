@@ -71,7 +71,11 @@ Enforcement rules:
 - The short-lived session token is passed via process environment rather than the OS
   credential store. It is random per run and never leaves the machine, but should be
   hardened before release.
-- Conversation history is stored in a gitignored local SQLite file with an explicit
-  migration/rollback path, separate from the future memory store.
+- Conversation history and task state are stored in a gitignored local SQLite file with
+  an explicit migration/rollback path, separate from the future memory store.
+- The user can cancel a running task from the Activity Center. Cancellation is checked
+  between stream chunks and while waiting for approval; the final status is `cancelled`.
+- Companion/Operator mode switching is local UI state and never grants additional
+  permissions — all capabilities still flow through the tool registry.
 - Tool arguments are checked by each tool's scope method, not yet by a shared schema
   validator. The terminal tool arrives in Slice 7.

@@ -611,8 +611,8 @@ Decisions recorded so far:
 
 ## 15. Immediate next action
 
-**Slice 5 is complete.** The next slice is Slice 6 (task state and Activity Center).
-Do not begin Slice 7 until Checkpoint B has been reviewed.
+**Slice 6 is complete.** The next slice is Slice 7 (permission-controlled PowerShell
+terminal). Do not begin Slice 8 until Checkpoint B has been reviewed.
 
 ### Environment note
 
@@ -631,4 +631,5 @@ Do not begin Slice 7 until Checkpoint B has been reviewed.
 - [x] Slice 3 — SQLite migrations, repository, history endpoints, sidebar
 - [x] Slice 4 — tool registry, permissions, approval gate, audit, app launcher
 - [x] Slice 5 — scoped file search and read tools
-- [ ] Slice 6 — task state and Activity Center UI
+- [x] Slice 6 — task state, Activity Center, cancellation, mode switch
+- [ ] Slice 7 — permission-controlled PowerShell terminal

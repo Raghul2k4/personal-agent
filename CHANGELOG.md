@@ -15,6 +15,13 @@ All notable changes are recorded here. Format follows
 - Project docs: `README.md`, `ARCHITECTURE.md`, `PLAN.md`, `ROADMAP.md`,
   `SECURITY.md`, `.env.example`, `.gitignore`, and `scripts/check.ps1`.
 
+### Added (Slice 6)
+
+- Persisted tasks and execution steps with a reversible migration.
+- Typed task events in the stream, native task commands, and a cancel endpoint.
+- Activity Center panel showing task history, steps, and cancellation controls.
+- Companion/Operator mode toggle that preserves conversation and task context.
+
 ### Added (Slice 5)
 
 - `search_files` and `read_file` tools confined to configurable allowed roots and exclusions.
