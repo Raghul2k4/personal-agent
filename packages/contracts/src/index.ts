@@ -1,7 +1,8 @@
 /**
  * Shared contracts between the desktop UI and the local Python agent.
  *
- * Python mirrors these shapes with Pydantic models in `apps/agent/src/api/schemas.py`.
+ * Python mirrors these shapes with Pydantic models in
+ * `apps/agent/src/personal_agent/api/schemas.py`.
  * Keep this file small and dependency-free: it is consumed by both Vite and tsc.
  */
 
@@ -12,4 +13,15 @@ export interface ShellStatus {
   bridge: "not_connected" | "connecting" | "connected" | "error";
 }
 
-// Slice 1 adds: ChatRequest, ChatResponse, ChatEvent.
+/** Input to a chat turn. Mirrored by `ChatRequest` in Python. */
+export interface ChatRequest {
+  message: string;
+  /** Omit for a new conversation; reuse to continue one. */
+  conversationId?: string;
+}
+
+/** Output of a chat turn. Mirrored by `ChatResponse` in Python. */
+export interface ChatResponse {
+  reply: string;
+  conversationId: string;
+}
