@@ -13,6 +13,7 @@ from personal_agent.security.audit import list_audit
 from personal_agent.security.permissions import ApprovalMemory, decide
 from personal_agent.storage.database import initialize, open_database
 from personal_agent.tools.base import Tool, ToolDefinition, ToolResult
+from personal_agent.tools.launch_app import resolve_app
 from personal_agent.tools.registry import ToolRegistry, UnknownToolError
 
 
@@ -121,3 +122,16 @@ def test_model_has_no_direct_tool_access() -> None:
     registry = ToolRegistry()
     registry.register(FakeTool())
     assert all(set(item) == {"type", "function"} for item in registry.definitions())
+
+
+def test_app_launcher_resolves_names_but_not_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "personal_agent.tools.launch_app._from_registry", lambda name: None
+    )
+    assert resolve_app("notepad").lower().endswith("notepad.exe")
+    assert resolve_app("chrome") is not None
+    # Paths, arguments and dangerous host utilities are never accepted.
+    assert resolve_app(r"C:\Windows\System32\cmd.exe") is None
+    assert resolve_app("notepad.exe --evil") is None
+    assert resolve_app("powershell") is None
+    assert resolve_app("cmd") is None
