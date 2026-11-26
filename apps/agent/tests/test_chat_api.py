@@ -17,6 +17,7 @@ from personal_agent.api.config import (
     token_matches,
 )
 from personal_agent.api.schemas import ChatRequest, ChatResponse
+from personal_agent.providers.base import StreamChunk
 
 TOKEN = "test-session-token"
 
@@ -202,3 +203,35 @@ def test_stream_persists_user_turn(client: TestClient) -> None:
     ).json()
     assert [item["role"] for item in history] == ["user", "assistant"]
     assert history[1]["content"] == "echo: streamed"
+
+
+def test_stream_sends_previous_turns_to_the_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured: list[object] = []
+
+    class RecordingProvider:
+        async def stream(self, messages: object, tools: object = None) -> object:
+            captured.extend(list(messages))  # type: ignore[arg-type]
+            yield StreamChunk(text="ok")
+
+    monkeypatch.setattr(
+        "personal_agent.api.streaming.get_provider", lambda: RecordingProvider()
+    )
+
+    def turn(message: str, conversation_id: str | None = None) -> str:
+        with client.stream(
+            "POST",
+            "/chat/stream",
+            headers=_auth(),
+            json={"message": message, "conversationId": conversation_id},
+        ) as response:
+            lines = [line for line in response.iter_lines() if line.startswith("data:")]
+        return json.loads(lines[0].removeprefix("data:"))["conversationId"]
+
+    conversation_id = turn("my name is Aria")
+    captured.clear()
+    turn("what is my name?", conversation_id)
+    contents = [getattr(item, "content", "") for item in captured]
+    assert any("my name is Aria" in content for content in contents)
+    assert contents[-1] == "what is my name?"

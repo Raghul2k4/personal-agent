@@ -1,0 +1,135 @@
+# Elevation Plan — from working prototype to an impressive product
+
+This is an honest plan, written after auditing the shipped app. It assumes the
+current baseline: the desktop shell, Python agent, tool registry, SQLite history,
+memory, MCP, LangGraph, automations, voice, Flutter mobile, Google connector, and
+the NSIS installer all run, with 101 Python tests passing.
+
+The goal is not "more features". It is to make the companion feel **present,
+continuously aware, transparent, and genuinely useful** — and to make the product
+look and behave like something you can confidently show a client.
+
+---
+
+## 1. What is good today
+
+- Streaming chat with Markdown, tool traces and approval cards.
+- One-click Google connector (Calendar/Gmail/Drive) with PKCE OAuth and tokens in
+  Windows Credential Manager; the agent really calls those APIs.
+- Pure-black monochrome UI with a design system, Inter Variable, motion and a
+  proper shell (icon rail, history, context panel).
+- Permission-bound tools, audit log, cancellation, task activity timeline.
+- Installable Windows app that starts its own bundled Python agent.
+
+## 2. What still feels weak
+
+| # | Problem | Impact |
+|---|---|---|
+| 1 | Conversation history was not sent to the model (fixed in this slice) | The agent forgot the previous message |
+| 2 | Memory is silent: no timeline, no edit/delete UI, no "why do I know this" | Feels like magic or creepy, not controllable |
+| 3 | No personality or model-selection UI | "Configurable personality" is env-var only |
+| 4 | Tool selection is keyword-based; no visible plan before execution | Operator mode feels unpredictable |
+| 5 | Activity Center has no live tool timeline with timings/retries | Hard to trust autonomous actions |
+| 6 | Calendar is read-mostly with a simple parser | Scheduling promise is not delivered |
+| 7 | Automations: interval/once only, in-app notifications only | Not a real automation engine |
+| 8 | No screen understanding, window control, or browser automation | Cannot operate the PC beyond launch/files/terminal |
+| 9 | Mobile uses a loopback relay; no Supabase/FCM | Cannot be used on a real phone away from home |
+| 10 | Installer unsigned, no onboarding, no diagnostics export | Client-facing polish and trust gap |
+
+---
+
+## 3. Target experience
+
+> You talk to it naturally. It remembers what matters, shows what it is doing,
+> asks before risky actions, works with your Google account, and can be reached
+> from your phone — without ever feeling like a generic dashboard.
+
+---
+
+## 4. Phased roadmap
+
+### P0 — Continuity and trust (1–2 weeks) — **start here**
+1. Conversation context window (done): last 24 turns, 4k-char cap, no duplicate
+   current message.
+2. Conversation summaries: after 12 turns, generate a compact summary and keep
+   older turns out of the prompt; show "summary" indicator in UI.
+3. Memory panel upgrade: timeline, category filters, edit/delete, search, and a
+   "source" field so the user knows where a memory came from.
+4. Token budget indicator in the UI: context usage and approximate cost.
+5. Error/cancellation polish: every failure gets a reason, retry and cancel.
+6. Acceptance: a 40-turn conversation still recalls facts from turn 3; all
+   memory operations are testable; no stale error text remains after recovery.
+
+### P1 — Presence and personality (2–3 weeks)
+1. Personality editor: tone, verbosity, name, boundaries, custom instructions —
+   stored in SQLite, applied to the system prompt.
+2. Model routing panel: separate conversation / planning / coding / vision model
+   selections, all constrained to free models unless the user opts in.
+3. Rich tool timeline in chat: collapsible calls with args, duration, result,
+   retries; inline approval with "why is this needed?".
+4. Quick actions and proactive suggestions based on calendar/memory.
+5. Acceptance: a client can change personality and model without touching env
+   vars; every tool call is explainable after the fact.
+
+### P2 — Real operator capability (3–4 weeks)
+1. Window control: enumerate, focus, minimize/maximize, close (with approval).
+2. Screen capture + vision model → describe UI, read errors, guide clicks.
+3. Playwright browser automation: navigate, extract, fill forms; payments and
+   submissions always require approval.
+4. File intelligence: PDF/DOCX/XLSX/CSV readers, summarisation, report generation.
+5. Terminal UX: command preview, risk badge, streamed output, one-click cancel.
+6. Acceptance: "check my screen and tell me why this dialog failed" works;
+   "find the invoice PDFs from last month and summarise them" works.
+
+### P3 — Productivity that actually delivers (2–3 weeks)
+1. Scheduling engine: constraints (protected focus blocks, max daily load,
+   no-move meetings), conflict detection, suggest/controlled/read-only modes.
+2. Google write actions with approval: create/modify events, drafts, docs.
+3. Automations: file-change, app-event and cron triggers; run history, retries,
+   pause/resume, failure notifications.
+4. OS-level notifications via Tauri notification plugin.
+5. Acceptance: "plan my tomorrow around two focus blocks" produces real events
+   the user can inspect and approve.
+
+### P4 — Mobile and cloud (3–4 weeks)
+1. Supabase Auth + Postgres + Realtime for device sync and remote task state.
+2. Secure relay (authenticated, end-to-end encrypted payloads) — no port forwarding.
+3. FCM push for approvals and task completion.
+4. Flutter UX: pairing QR, task detail, approvals, file preview, PC status.
+5. Acceptance: pair a phone over the internet, send a task, approve a tool from
+   the phone, see the result without the PC being on the same Wi-Fi.
+
+### P5 — Release quality (2 weeks)
+1. Code signing + verified installer; auto-updater.
+2. Onboarding flow: key setup, Google connector, permissions tour.
+3. Diagnostics export (redacted) and structured local logs.
+4. Accessibility pass, keyboard shortcuts, responsive layout.
+5. Demo script and short product video; update all docs.
+
+---
+
+## 5. Differentiators worth showcasing
+
+- **One-click Connectors** with real OAuth and scoped tools (already working).
+- **Living Activity timeline** — the agent's reasoning steps, tool calls, results
+  and approvals are visible, not hidden.
+- **Memory you can inspect and edit** — privacy as a feature.
+- **Screen-aware operator** — it can see what you see, with approval.
+- **Model routing** — the right model for conversation vs planning vs vision.
+
+## 6. How success will be measured
+
+- Continuity: recall a fact after 40 turns and 2 restarts.
+- Trust: every destructive action has an approval record in the audit log.
+- Reliability: 95%+ of tool calls finish with an explicit status.
+- Product feel: a new user completes setup and first real task in under 5 minutes.
+- Quality: all checks green, installer signed, zero secrets in tracked files.
+
+---
+
+## 7. Recommended next step
+
+Do **P0.2–P0.3** next: conversation summaries and a controllable Memory panel.
+They directly address "memory lag" and make the existing memory system visible
+and trustworthy before adding more capability. Then P1 personality/model routing,
+which changes how the companion *feels* more than any new tool would.

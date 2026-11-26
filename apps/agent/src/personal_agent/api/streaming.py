@@ -14,7 +14,7 @@ from personal_agent.memory.store import save_memory, search_memories
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import get_provider
 from personal_agent.runtime import broker, cancellations, registry
-from personal_agent.storage.conversations import append_message
+from personal_agent.storage.conversations import append_message, get_messages
 from personal_agent.storage.database import open_database
 from personal_agent.storage.tasks import (
     TaskStep,
@@ -27,6 +27,11 @@ from personal_agent.storage.tasks import (
 from .schemas import ChatRequest
 
 EventSink = Callable[[dict[str, object]], None]
+
+# Recent turns kept in the model's working context. Older turns remain in the
+# database and are reachable through structured memory search.
+CONTEXT_MESSAGES = 24
+MAX_CONTEXT_CHARS = 4000
 
 
 def frame(payload: dict[str, object]) -> str:
@@ -101,10 +106,20 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             "Relevant memories:\n"
             + "\n".join(f"- {item[0].content}" for item in recalled)
         )
+    # The model needs the actual conversation, not just the latest message.
+    # /chat/stream persists the user turn before streaming, while mobile tasks
+    # do not, so only append the current message when it is not already last.
+    with open_database() as connection:
+        history = get_messages(connection, conversation_id)[-CONTEXT_MESSAGES:]
     messages: list[Message] = []
     if system_parts:
         messages.append(Message(role="system", content="\n".join(system_parts)))
-    messages.append(Message(role="user", content=message))
+    messages.extend(
+        Message(role=item.role, content=item.content[:MAX_CONTEXT_CHARS])
+        for item in history
+    )
+    if not messages or messages[-1].role != "user" or messages[-1].content != message:
+        messages.append(Message(role="user", content=message[:MAX_CONTEXT_CHARS]))
     emit(_end_step(task_id, prepare_id, "Prepare request", "succeeded"))
 
     model_id, model_event = _begin_step(task_id, "Call model")

@@ -180,7 +180,9 @@ scripts/         Developer helpers
 ```
 
 A complete record of everything built, verified, and known-limited is in
-[`docs/PROJECT_SUMMARY.md`](./docs/PROJECT_SUMMARY.md).
+[`docs/PROJECT_SUMMARY.md`](./docs/PROJECT_SUMMARY.md). The prioritised plan for
+making the project substantially better is in
+[`docs/ELEVATION_PLAN.md`](./docs/ELEVATION_PLAN.md).
 
 ## Documentation
 

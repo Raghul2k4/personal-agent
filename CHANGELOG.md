@@ -5,6 +5,17 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Fixed (conversation continuity)
+
+- The model now receives recent conversation turns instead of only the latest
+  message, so it remembers what was said earlier in the session. Context is
+  capped at 24 turns / 4000 characters per message.
+
+### Added (planning)
+
+- `docs/ELEVATION_PLAN.md`: prioritised roadmap from continuity and trust through
+  personality, operator depth, productivity, mobile/cloud and release quality.
+
 ### Added (Google connector)
 
 - Claude-style **Connectors** tab with a Google connector card, scoped tool list,
