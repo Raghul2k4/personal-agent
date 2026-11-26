@@ -22,7 +22,10 @@ export function ActivityCenter() {
     const refresh = async () => {
       try {
         const list = await listTasks();
-        if (!disposed) setTasks(list);
+        if (!disposed) {
+          setTasks(list);
+          setError(null);
+        }
       } catch (cause) {
         if (!disposed) setError(String(cause));
       }

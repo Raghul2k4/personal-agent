@@ -65,6 +65,20 @@ fn spawn_bundled_agent(app: &tauri::App) -> Result<String, String> {
     *AGENT_CHILD
         .lock()
         .map_err(|_| "agent process lock poisoned".to_string())? = Some(child);
+
+    // Wait for the child to bind its loopback port. Without this the webview
+    // fires chat/history/task commands before the bridge exists and shows a
+    // permanent "agent bridge unavailable" error.
+    let address = "127.0.0.1:8787".to_socket_addrs().ok().and_then(|mut a| a.next());
+    if let Some(socket) = address {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while std::time::Instant::now() < deadline {
+            if TcpStream::connect_timeout(&socket, Duration::from_millis(250)).is_ok() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
     Ok(format!("spawned {:?}", executable))
 }
 

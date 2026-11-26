@@ -80,6 +80,7 @@ export default function App() {
   async function refreshConversations(): Promise<ConversationSummary[]> {
     const list = await listConversations();
     setConversations(list);
+    setHistoryError(null);
     return list;
   }
 
