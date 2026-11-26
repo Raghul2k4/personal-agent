@@ -27,6 +27,25 @@ DEFAULT_MODEL = "kilo-auto/free"
 RATE_LIMIT_RETRIES = 4
 
 
+def auth_headers(api_key: str) -> dict[str, str]:
+    """Return the auth header the Kilo gateway accepts for this key shape.
+
+    Kilo issues two credential types:
+
+    * classic API keys (``sk-...``) authenticate with ``Authorization: Bearer``;
+    * signed-in web/session JWTs (``eyJ...``) authenticate with ``x-api-key``.
+
+    Sending a JWT as a Bearer token is rejected with ``401 INVALID_TOKEN`` even
+    though the same token works as ``x-api-key``, so the header must match the
+    key shape. Sending both headers also fails: the gateway prefers the Bearer
+    value and rejects the request.
+    """
+    key = api_key.strip()
+    if key.startswith("eyJ"):
+        return {"x-api-key": key}
+    return {"Authorization": f"Bearer {key}"}
+
+
 class CompletionChunk(BaseModel):
     """Minimal validation of an untrusted upstream SSE payload."""
 
@@ -37,11 +56,29 @@ class ChunkChoice(BaseModel):
     delta: ChunkDelta = Field(default_factory=lambda: ChunkDelta())
 
 
-class ToolCallDelta(BaseModel):
-    index: int
-    id: str | None = None
+class ToolCallFunction(BaseModel):
+    """OpenAI nests tool-call details under ``function``."""
+
     name: str | None = None
     arguments: str | None = None
+
+
+class ToolCallDelta(BaseModel):
+    index: int = 0
+    id: str | None = None
+    type: str | None = None
+    function: ToolCallFunction = Field(default_factory=ToolCallFunction)
+    # Some compatible gateways emit flat name/arguments instead of `function`.
+    name: str | None = None
+    arguments: str | None = None
+
+    @property
+    def resolved_name(self) -> str | None:
+        return self.function.name or self.name
+
+    @property
+    def resolved_arguments(self) -> str | None:
+        return self.function.arguments or self.arguments
 
 
 class ChunkDelta(BaseModel):
@@ -56,15 +93,23 @@ ChunkChoice.model_rebuild()
 class FreeModelGuard:
     """Caches gateway model metadata and rejects non-free models."""
 
-    def __init__(self, base_url: str, client: httpx.AsyncClient) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        client: httpx.AsyncClient,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self._base_url = base_url
         self._client = client
+        self._headers = headers or {}
         self._models: dict[str, dict[str, object]] | None = None
 
     async def _load(self) -> dict[str, dict[str, object]]:
         if self._models is None:
             try:
-                response = await self._client.get(f"{self._base_url}/models")
+                response = await self._client.get(
+                    f"{self._base_url}/models", headers=self._headers
+                )
                 response.raise_for_status()
                 payload = response.json()
             except (httpx.HTTPError, ValueError) as exc:
@@ -122,7 +167,9 @@ class OpenAICompatibleProvider:
         tools: list[dict[str, object]] | None = None,
     ) -> AsyncIterator[StreamChunk]:
         async with self._client() as client:
-            await FreeModelGuard(self._base_url, client).ensure_free(self._model)
+            await FreeModelGuard(
+                self._base_url, client, auth_headers(self._api_key)
+            ).ensure_free(self._model)
             # `kilo-auto/free` is a router over whatever free models are currently
             # available. Individual model ids are temporary, so we always retry the
             # router itself rather than switching to a hardcoded model id.
@@ -164,7 +211,7 @@ class OpenAICompatibleProvider:
                 "POST",
                 f"{self._base_url}/chat/completions",
                 headers={
-                    "Authorization": f"Bearer {self._api_key}",
+                    **auth_headers(self._api_key),
                     "Content-Type": "application/json",
                 },
                 json=payload,
@@ -173,9 +220,17 @@ class OpenAICompatibleProvider:
                     raise ProviderError("provider rate-limited", status_code=429)
                 if response.status_code != 200:
                     body = await response.aread()
+                    detail = body[:200].decode("utf-8", errors="replace")
+                    if response.status_code in {401, 403}:
+                        raise ProviderError(
+                            "The Kilo gateway rejected the stored credential "
+                            f"({response.status_code}). Save a valid key with "
+                            "scripts/set-kilo-key.ps1, then restart the agent. "
+                            f"Gateway said: {detail}",
+                            status_code=response.status_code,
+                        )
                     raise ProviderError(
-                        f"gateway returned {response.status_code}: "
-                        f"{body[:200].decode('utf-8', errors='replace')}",
+                        f"gateway returned {response.status_code}: {detail}",
                         status_code=response.status_code,
                     )
                 accumulated: dict[int, dict[str, str]] = {}
@@ -200,10 +255,12 @@ class OpenAICompatibleProvider:
                         )
                         if call.id:
                             current["id"] = call.id
-                        if call.name:
-                            current["name"] = call.name
-                        if call.arguments:
-                            current["arguments"] += call.arguments
+                        name = call.resolved_name
+                        if name:
+                            current["name"] = name
+                        arguments = call.resolved_arguments
+                        if arguments:
+                            current["arguments"] += arguments
 
                 if accumulated:
                     yield StreamChunk(

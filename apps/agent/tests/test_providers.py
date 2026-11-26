@@ -15,6 +15,7 @@ from personal_agent.providers.openai_compatible import (
     CompletionChunk,
     FreeModelGuard,
     OpenAICompatibleProvider,
+    auth_headers,
 )
 
 
@@ -143,3 +144,84 @@ def test_rate_limited_router_is_retried() -> None:
 def test_chunk_validation_rejects_malformed_payload() -> None:
     with pytest.raises(ValueError):
         CompletionChunk.model_validate({"choices": [{"delta": {"content": 42}}]})
+
+
+def test_auth_headers_match_key_shape() -> None:
+    # Kilo's gateway rejects a JWT sent as a Bearer token, so the header must
+    # follow the credential type.
+    assert auth_headers("eyJhbGciOi.payload.sig") == {"x-api-key": "eyJhbGciOi.payload.sig"}
+    assert auth_headers("sk-classic-key") == {"Authorization": "Bearer sk-classic-key"}
+    assert auth_headers("  sk-padded  ") == {"Authorization": "Bearer sk-padded"}
+
+
+def test_provider_parses_nested_tool_calls() -> None:
+    """The gateway nests name/arguments under `function`; flat-only parsing
+    silently dropped every tool call."""
+    chunks = [
+        {
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": "call-1",
+                                "type": "function",
+                                "function": {"name": "launch_application", "arguments": ""},
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {"index": 0, "function": {"arguments": "{\"app\":"}}
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [{"index": 0, "function": {"arguments": "\"calc\"}"}}]
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        },
+    ]
+    body = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "kilo-auto/free",
+                            "pricing": {"prompt": "0", "completion": "0"},
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
+
+    async def run() -> list[object]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAICompatibleProvider(
+                "https://example.test/v1", "kilo-auto/free", "test-key", client=client
+            )
+            return [chunk async for chunk in provider.stream([Message("user", "open calc")])]
+
+    chunks_out = asyncio.run(run())
+    calls = [call for chunk in chunks_out for call in chunk.tool_calls]
+    assert len(calls) == 1
+    assert calls[0].name == "launch_application"
+    assert calls[0].arguments == '{"app":"calc"}'
