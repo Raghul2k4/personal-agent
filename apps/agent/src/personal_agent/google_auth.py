@@ -62,7 +62,20 @@ def _challenge(verifier: str) -> str:
 
 def get_client_id() -> str:
     import os
+    from pathlib import Path
 
+    # Administrator-provided config: drop connectors.json into the app-data
+    # directory and end users never see any setup screen.
+    config_dir = os.environ.get("AGENT_CONFIG_DIR", "").strip()
+    if config_dir:
+        path = Path(config_dir) / "connectors.json"
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            configured = str(payload.get("googleClientId", "")).strip()
+            if configured:
+                return configured
+        except (OSError, ValueError, TypeError):
+            pass
     configured = os.environ.get(CLIENT_ID_ENV, "").strip()
     if configured:
         return configured

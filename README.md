@@ -106,15 +106,25 @@ production builds.
 ## Google connector (Connectors tab)
 
 The Connectors tab connects a Google account through OAuth so the agent can use
-Calendar, Gmail and Drive tools. Setup:
+Calendar, Gmail and Drive tools. From the end user's point of view it is one click:
+**Connect** → sign in to Google → approve → done.
+
+One-time administrator setup (the same thing ChatGPT does internally):
 
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials),
-   create an OAuth client of type **Desktop app**.
-2. Paste its **Client ID** into the connector card. A client secret is not needed.
-3. Click **Connect Google**. Your browser opens Google's consent screen; after you
-   approve, the callback is captured on `http://127.0.0.1:8790/callback`.
-4. The card shows the connected account and the tools the agent can now call:
-   `google_calendar_events`, `google_gmail_search`, `google_drive_search`.
+   create an OAuth client of type **Desktop app** and enable the Calendar, Gmail
+   and Drive APIs. No client secret is required.
+2. Put the client ID in `%APPDATA%\com.personalagent.desktop\connectors.json`:
+   ```json
+   { "googleClientId": "xxxxxxxx.apps.googleusercontent.com" }
+   ```
+   Alternatively set `GOOGLE_CLIENT_ID` in the environment, or paste it once into
+   **Connectors → Administrator setup**.
+
+After that, users only click **Connect**. The browser opens Google's consent screen
+and the callback is captured on `http://127.0.0.1:8790/callback`. The card then shows
+the account and the tools the agent can call: `google_calendar_events`,
+`google_gmail_search`, `google_drive_search`.
 
 Enable the corresponding Google APIs in your Cloud project. Tokens are stored in
 Windows Credential Manager and refreshed automatically; **Disconnect** deletes them.

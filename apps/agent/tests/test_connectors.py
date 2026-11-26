@@ -27,6 +27,18 @@ def test_client_id_config_roundtrip(
     assert google_auth.get_client_id() == "client-123.apps.googleusercontent.com"
 
 
+def test_admin_config_file_takes_precedence(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: object
+) -> None:
+    config = tmp_path / "connectors.json"  # type: ignore[operator]
+    config.write_text(
+        '{"googleClientId": "admin.apps.googleusercontent.com"}', encoding="utf-8"
+    )
+    monkeypatch.setenv("AGENT_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "env.apps.googleusercontent.com")
+    assert google_auth.get_client_id() == "admin.apps.googleusercontent.com"
+
+
 def test_status_never_exposes_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(google_auth, "get_google_connector", lambda: None)
     monkeypatch.setattr(google_auth, "get_client_id", lambda: "client-123")

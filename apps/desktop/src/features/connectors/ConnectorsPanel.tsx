@@ -25,6 +25,7 @@ export function ConnectorsPanel() {
   const [clientId, setClientId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
     getGoogleStatus()
@@ -40,6 +41,7 @@ export function ConnectorsPanel() {
     try {
       setStatus(await setGoogleClientId(clientId.trim()));
       setClientId("");
+      setShowAdvanced(false);
     } catch (cause) {
       setError(String(cause));
     } finally {
@@ -48,6 +50,13 @@ export function ConnectorsPanel() {
   }
 
   async function connect() {
+    if (!status?.clientIdConfigured) {
+      setShowAdvanced(true);
+      setError(
+        "One-time administrator setup is required before users can connect. Add the Google Desktop OAuth client ID below.",
+      );
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -87,7 +96,7 @@ export function ConnectorsPanel() {
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
         <div className="rounded-xl border border-line/60 bg-white/[0.02] p-3">
           <p className="text-[11px] leading-relaxed text-white/55">
-            Connect external accounts so your agent can use their tools. Tokens stay
+            Connect an account once, then your agent can use its tools. Tokens stay
             in Windows Credential Manager; the agent only gets scoped access.
           </p>
         </div>
@@ -119,13 +128,45 @@ export function ConnectorsPanel() {
             <div className="mt-3 space-y-1.5 rounded-lg border border-line/60 bg-white/[0.02] p-2.5 text-[10px]">
               <div className="flex justify-between gap-2">
                 <span className="text-white/40">Account</span>
-                <span className="truncate text-white/80">{status.email || "Google account"}</span>
+                <span className="truncate text-white/80">
+                  {status.email || "Google account"}
+                </span>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-white/40">Access</span>
                 <span className="text-white/80">{GOOGLE_SCOPES.length} scopes</span>
               </div>
             </div>
+          )}
+
+          <div className="mt-3 flex gap-2">
+            {status?.connected ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="flex-1"
+                onClick={() => void disconnect()}
+                disabled={busy}
+              >
+                Disconnect Google
+              </Button>
+            ) : (
+              <Button size="sm" className="flex-1" onClick={() => void connect()} disabled={busy}>
+                {busy ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <PlugZap size={13} />
+                )}
+                {busy ? "Waiting for Google…" : "Connect"}
+              </Button>
+            )}
+          </div>
+
+          {busy && !status?.connected && (
+            <p className="mt-2 text-[10px] text-white/45">
+              Approve access in the Google window that opened. This panel finishes
+              automatically.
+            </p>
           )}
 
           <div className="mt-3 space-y-1">
@@ -140,10 +181,22 @@ export function ConnectorsPanel() {
             ))}
           </div>
 
-          {!status?.clientIdConfigured && (
-            <form onSubmit={saveClientId} className="mt-3 space-y-2">
+          <details
+            className="mt-3 border-t border-line/60 pt-2"
+            open={showAdvanced}
+            onToggle={(event) => setShowAdvanced(event.currentTarget.open)}
+          >
+            <summary className="cursor-pointer text-[10px] text-white/35 hover:text-white/60">
+              Administrator setup
+            </summary>
+            <form onSubmit={saveClientId} className="mt-2 space-y-2">
+              <p className="text-[10px] leading-relaxed text-white/40">
+                Register one Google Desktop app OAuth client for your organization,
+                then paste its client ID here once. Your users only ever see the
+                Connect button.
+              </p>
               <label htmlFor="google-client-id" className="block text-[10px] text-white/50">
-                OAuth Client ID (Desktop app)
+                OAuth Client ID
               </label>
               <input
                 id="google-client-id"
@@ -155,32 +208,26 @@ export function ConnectorsPanel() {
                 placeholder="xxxxxxxx.apps.googleusercontent.com"
                 className="h-8 w-full rounded-md border border-line bg-black px-2.5 text-[11px] outline-none placeholder:text-white/25 focus:border-white/40"
               />
-              <Button type="submit" size="xs" variant="outline" disabled={busy || !clientId.trim()}>
-                Save client ID
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="submit"
+                  size="xs"
+                  variant="outline"
+                  disabled={busy || !clientId.trim()}
+                >
+                  Save
+                </Button>
+                <a
+                  href="https://console.cloud.google.com/apis/credentials"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[10px] text-white/35 hover:text-white"
+                >
+                  Google Cloud Console <ExternalLink size={10} />
+                </a>
+              </div>
             </form>
-          )}
-
-          <div className="mt-3 flex gap-2">
-            {status?.connected ? (
-              <Button size="xs" variant="danger" onClick={() => void disconnect()} disabled={busy}>
-                Disconnect
-              </Button>
-            ) : (
-              <Button size="xs" onClick={() => void connect()} disabled={busy || !status?.clientIdConfigured}>
-                {busy ? <Loader2 size={12} className="animate-spin" /> : <PlugZap size={12} />}
-                {busy ? "Waiting for Google…" : "Connect Google"}
-              </Button>
-            )}
-            <a
-              href="https://console.cloud.google.com/apis/credentials"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-md px-2 text-[10px] text-white/40 hover:text-white"
-            >
-              Get a client ID <ExternalLink size={10} />
-            </a>
-          </div>
+          </details>
 
           {error && (
             <p role="alert" className="mt-3 break-words text-[10px] text-white">

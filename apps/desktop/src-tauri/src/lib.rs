@@ -51,6 +51,7 @@ fn spawn_bundled_agent(app: &tauri::App) -> Result<String, String> {
     let child = Command::new(&executable)
         .env("PERSONAL_AGENT_SESSION_TOKEN", token)
         .env("AGENT_DB_PATH", data_dir.join("agent.db"))
+        .env("AGENT_CONFIG_DIR", &data_dir)
         .env("AGENT_HOST", "127.0.0.1")
         .env("AGENT_PORT", "8787")
         .spawn()
