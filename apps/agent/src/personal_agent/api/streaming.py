@@ -111,13 +111,19 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
     emit(model_event)
     tool_calls = []
     selected_tools = select_tools(message, registry.definitions())
-    async for chunk in get_provider().stream(messages, selected_tools):
-        if cancellations.is_cancelled(task_id):
-            break
-        if chunk.text:
-            reply += chunk.text
-            emit({"type": "delta", "conversationId": conversation_id, "text": chunk.text})
-        tool_calls.extend(chunk.tool_calls)
+    try:
+        async for chunk in get_provider().stream(messages, selected_tools):
+            if cancellations.is_cancelled(task_id):
+                break
+            if chunk.text:
+                reply += chunk.text
+                emit({"type": "delta", "conversationId": conversation_id, "text": chunk.text})
+            tool_calls.extend(chunk.tool_calls)
+    except Exception as exc:
+        # Without this the step would stay "running" forever and the Activity
+        # Center would show a spinner for a task that already failed.
+        emit(_end_step(task_id, model_id, "Call model", "failed", str(exc)))
+        raise
 
     if cancellations.is_cancelled(task_id):
         emit(_end_step(task_id, model_id, "Call model", "cancelled"))

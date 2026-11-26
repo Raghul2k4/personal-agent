@@ -208,7 +208,7 @@ export function ChatPanel({
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col" aria-label="Chat">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Chat">
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
         {entries.length === 0 && (
           <p className="mt-16 text-center text-sm text-white/40">

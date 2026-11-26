@@ -816,6 +816,63 @@ async fn set_monitoring(metric: String, enabled: bool) -> Result<MonitoringWire,
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SettingsWire {
+    pub model: String,
+    pub provider: String,
+    pub base_url: String,
+    pub has_api_key: bool,
+}
+
+pub async fn get_settings_impl() -> Result<SettingsWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .get(format!("{}/settings", bridge_base_url()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<SettingsWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn set_kilo_key_impl(key: String) -> Result<SettingsWire, String> {
+    if key.trim().is_empty() {
+        return Err("API key cannot be empty".to_string());
+    }
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!("{}/settings/kilo-key", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "key": key }))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<SettingsWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn get_settings() -> Result<SettingsWire, String> {
+    get_settings_impl().await
+}
+
+#[tauri::command]
+async fn set_kilo_key(key: String) -> Result<SettingsWire, String> {
+    set_kilo_key_impl(key).await
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MemoryWire {
     pub id: String,
     pub category: String,
@@ -964,6 +1021,8 @@ pub fn run() {
             delete_memory,
             get_monitoring,
             set_monitoring,
+            get_settings,
+            set_kilo_key,
             list_mcp_servers,
             add_mcp_server,
             remove_mcp_server,

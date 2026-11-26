@@ -9,6 +9,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  AgentSettings,
   AutomationRecord,
   AutomationRunRecord,
   CalendarEventRecord,
@@ -104,6 +105,13 @@ async function bridge<T>(
       });
     case "delete_memory":
       return http<T>(`/memories/${args.memoryId}`, { method: "DELETE" });
+    case "get_settings":
+      return http<T>("/settings");
+    case "set_kilo_key":
+      return http<T>("/settings/kilo-key", {
+        method: "POST",
+        body: JSON.stringify({ key: args.key }),
+      });
     case "get_monitoring":
       return http<T>("/monitoring");
     case "set_monitoring":
@@ -272,6 +280,15 @@ export function decideApproval(
   remember: boolean,
 ): Promise<void> {
   return bridge<void>("decide_approval", { approvalId, approved, remember });
+}
+
+export function getSettings(): Promise<AgentSettings> {
+  return bridge<AgentSettings>("get_settings");
+}
+
+/** Stores the gateway key in the OS credential store; never persisted by the UI. */
+export function setKiloKey(key: string): Promise<AgentSettings> {
+  return bridge<AgentSettings>("set_kilo_key", { key });
 }
 
 export function getPairCode(): Promise<{ code: string; expiresAt: number }> {

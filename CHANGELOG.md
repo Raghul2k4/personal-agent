@@ -5,6 +5,22 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Fixed (post-release audit)
+
+- Gateway auth now follows the credential shape: JWT/session tokens use
+  `x-api-key`, classic keys use `Authorization: Bearer`. Previously JWT keys
+  were rejected with `401 INVALID_TOKEN` on every model call, so the installed
+  app could not answer anything or run any tool.
+- Tool-call parsing accepts the standard nested `function: {name, arguments}`
+  shape. Previously every tool call was silently dropped, so Operator mode
+  never executed a tool. Verified end-to-end: approval → launch app → result.
+- A failed model call no longer leaves its Activity step stuck at `running`.
+- Settings panel added to the side rail so the gateway key can be replaced in
+  the app instead of only via a PowerShell script. The key goes straight to
+  Windows Credential Manager and is never returned to the UI.
+- Side rail no longer overflows horizontally; tabs wrap into a grid and the
+  conversation list uses the first message as its title.
+
 ### Added
 
 - Initial repository structure with npm workspaces for `apps/desktop` and

@@ -27,6 +27,7 @@ from personal_agent.automation.store import (
     set_automation,
 )
 from personal_agent.calendar.providers import CalendarError, calendar_provider
+from personal_agent.credentials import get_kilo_key, store_kilo_key
 from personal_agent.health import probe
 from personal_agent.mcp.manager import manager as mcp_manager
 from personal_agent.memory.store import (
@@ -47,7 +48,12 @@ from personal_agent.mobile.store import (
 )
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import PROVIDER_ENV, get_provider
-from personal_agent.providers.openai_compatible import DEFAULT_MODEL, MODEL_ENV
+from personal_agent.providers.openai_compatible import (
+    BASE_URL_ENV,
+    DEFAULT_BASE_URL,
+    DEFAULT_MODEL,
+    MODEL_ENV,
+)
 from personal_agent.runtime import broker, cancellations, monitoring
 from personal_agent.security.audit import list_audit, resolve_approval
 from personal_agent.security.monitoring import METRICS
@@ -78,6 +84,7 @@ from .schemas import (
     ChatRequest,
     ChatResponse,
     ConversationSummary,
+    KiloKeyRequest,
     MCPServerCreateRequest,
     MCPServerRecord,
     MCPToolRecordSchema,
@@ -90,6 +97,7 @@ from .schemas import (
     MobileTaskRequest,
     MonitoringSettingsRecord,
     NotificationRecord,
+    SettingsRecord,
     TaskDetail,
     TaskRecord,
     TaskStepRecord,
@@ -110,11 +118,14 @@ def verify_token(credentials: Credentials = None) -> None:
         )
 
 
-def _resolve_conversation(connection: sqlite3.Connection, requested: str | None) -> str:
-    """Reuse an existing conversation or create a new one."""
+def _resolve_conversation(
+    connection: sqlite3.Connection, requested: str | None, first_message: str = ""
+) -> str:
+    """Reuse an existing conversation or create one titled from its first message."""
     if requested and get_conversation(connection, requested) is not None:
         return requested
-    return create_conversation(connection).id
+    title = " ".join(first_message.split())[:60] or "New conversation"
+    return create_conversation(connection, title=title).id
 
 
 def create_app() -> FastAPI:
@@ -148,6 +159,31 @@ def create_app() -> FastAPI:
             "model": os.environ.get(MODEL_ENV, DEFAULT_MODEL),
             "provider": os.environ.get(PROVIDER_ENV, "openai"),
         }
+
+    def _settings() -> SettingsRecord:
+        return SettingsRecord(
+            model=os.environ.get(MODEL_ENV, DEFAULT_MODEL),
+            provider=os.environ.get(PROVIDER_ENV, "openai"),
+            base_url=os.environ.get(BASE_URL_ENV, DEFAULT_BASE_URL),
+            has_api_key=bool(get_kilo_key()),
+        )
+
+    @app.get("/settings", dependencies=[Depends(verify_token)])
+    def get_settings() -> SettingsRecord:
+        """Report non-secret configuration. The key itself is never returned."""
+        return _settings()
+
+    @app.post("/settings/kilo-key", dependencies=[Depends(verify_token)])
+    def set_kilo_key(payload: KiloKeyRequest) -> SettingsRecord:
+        """Store the gateway key in the OS credential store.
+
+        The value is never logged, echoed, or written to the database.
+        """
+        try:
+            store_kilo_key(payload.key)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return _settings()
 
     @app.get("/conversations", dependencies=[Depends(verify_token)])
     def conversations() -> list[ConversationSummary]:
@@ -524,7 +560,9 @@ def create_app() -> FastAPI:
     async def chat(request: ChatRequest) -> ChatResponse:
         """Non-streaming turn: persist both sides and return the full reply."""
         with open_database() as connection:
-            conversation_id = _resolve_conversation(connection, request.conversation_id)
+            conversation_id = _resolve_conversation(
+                connection, request.conversation_id, request.message
+            )
             append_message(connection, conversation_id, "user", request.message)
 
         try:
@@ -545,7 +583,9 @@ def create_app() -> FastAPI:
     async def chat_stream(request: ChatRequest) -> StreamingResponse:
         """Streaming turn: persist the user turn, then stream typed SSE frames."""
         with open_database() as connection:
-            conversation_id = _resolve_conversation(connection, request.conversation_id)
+            conversation_id = _resolve_conversation(
+                connection, request.conversation_id, request.message
+            )
             append_message(connection, conversation_id, "user", request.message)
         return StreamingResponse(
             chat_events(request, conversation_id), media_type="text/event-stream"

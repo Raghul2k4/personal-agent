@@ -182,6 +182,21 @@ class MonitoringSettingsRecord(ContractModel):
     network: bool
 
 
+class SettingsRecord(ContractModel):
+    """Non-secret runtime configuration shown in the UI."""
+
+    model: str
+    provider: str
+    base_url: str
+    has_api_key: bool
+
+
+class KiloKeyRequest(ContractModel):
+    """The only place a secret crosses the bridge; it is written to the OS store."""
+
+    key: str = Field(min_length=1)
+
+
 class MemoryRecord(ContractModel):
     """Structured memory metadata. Embeddings never leave the runtime."""
 

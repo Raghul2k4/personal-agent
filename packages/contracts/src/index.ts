@@ -132,6 +132,14 @@ export interface MonitoringSettings {
   network: boolean;
 }
 
+/** Non-secret runtime configuration. The API key is never included. */
+export interface AgentSettings {
+  model: string;
+  provider: string;
+  baseUrl: string;
+  hasApiKey: boolean;
+}
+
 /** Structured memory metadata. Embeddings never leave the runtime. */
 export interface MemoryRecord {
   id: string;

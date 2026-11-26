@@ -28,8 +28,8 @@ testable path through the stack, with verification before moving on.
 | Item | Status |
 |---|---|
 | Slices | **16 / 16 complete** (Checkpoint E reached) |
-| Git | Clean working tree on `main`, latest commit `afcb3e7` |
-| Python tests | **90 passed** (`pytest`) |
+| Git | Working tree on `main`; see `git log` for the latest post-release fix commit |
+| Python tests | **92 passed** (`pytest`) |
 | Rust tests | **5 integration tests passed** (`cargo test --test bridge`) |
 | TypeScript | `typecheck`, `lint`, production `build` all pass |
 | Flutter | `flutter analyze` clean, `flutter test` passes, debug APK builds |
@@ -141,9 +141,16 @@ Pair with the 6-character code shown in the desktop **Mobile** tab.
 
 ## 6. Verification evidence
 
+After Checkpoint E, a hands-on review found two blocking defects in the shipped
+build: the gateway rejected JWT credentials sent as `Authorization: Bearer`, and
+the SSE parser ignored the standard nested `function` shape of tool calls. Both
+were fixed and re-verified with live gateway traffic: chat replies stream, an
+approval prompt appears, the tool runs, and the task finishes as `succeeded`.
+The installer was rebuilt with the fixes.
+
 | Check | Result |
 |---|---|
-| `pytest` | 90 passed |
+| `pytest` | 92 passed |
 | `cargo test --test bridge` | 5 passed (chat, history, tasks, memory, monitoring) |
 | `ruff check .` | clean |
 | `npm run typecheck / lint / build` | pass |

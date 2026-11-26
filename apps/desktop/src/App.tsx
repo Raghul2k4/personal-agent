@@ -13,6 +13,7 @@ import { ChatPanel } from "@/features/chat/ChatPanel";
 import { McpPanel } from "@/features/mcp/McpPanel";
 import { MemoryPanel } from "@/features/memory/MemoryPanel";
 import { MobilePanel } from "@/features/mobile/MobilePanel";
+import { SettingsPanel } from "@/features/settings/SettingsPanel";
 import { SystemPanel } from "@/features/system/SystemPanel";
 import {
   getConversationMessages,
@@ -35,7 +36,14 @@ function initialMode(): Mode {
 export default function App() {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [sideTab, setSideTab] = useState<
-    "activity" | "memory" | "system" | "mcp" | "calendar" | "automations" | "mobile"
+    | "activity"
+    | "memory"
+    | "system"
+    | "mcp"
+    | "calendar"
+    | "automations"
+    | "mobile"
+    | "settings"
   >("activity");
   const [status, setStatus] = useState<ShellStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -108,7 +116,7 @@ export default function App() {
   }
 
   return (
-    <main className="flex h-screen flex-col">
+    <main className="flex h-screen min-w-0 flex-col overflow-hidden">
       <header className="flex items-center justify-between border-b border-white/10 px-6 py-3">
         <div className="flex items-center gap-3">
           <h1 className="text-sm font-semibold tracking-wide">Companion</h1>
@@ -171,8 +179,12 @@ export default function App() {
           initialMessages={messages}
           onTurnComplete={handleTurnComplete}
         />
-        <aside className="flex w-64 shrink-0 flex-col border-l border-white/10">
-          <div className="flex gap-1 border-b border-white/10 p-2" role="tablist" aria-label="Side panel">
+        <aside className="flex w-80 shrink-0 flex-col overflow-hidden border-l border-white/10">
+          <div
+            className="grid shrink-0 grid-cols-4 gap-1 border-b border-white/10 p-2"
+            role="tablist"
+            aria-label="Side panel"
+          >
             {(
               [
                 "activity",
@@ -182,6 +194,7 @@ export default function App() {
                 "calendar",
                 "automations",
                 "mobile",
+                "settings",
               ] as const
             ).map((tab) => (
               <button
@@ -190,13 +203,14 @@ export default function App() {
                 role="tab"
                 aria-selected={sideTab === tab}
                 onClick={() => setSideTab(tab)}
-                className={`flex-1 rounded-md px-2 py-1 text-xs capitalize ${
+                className={`truncate rounded-md px-1.5 py-1 text-[11px] capitalize ${
                   sideTab === tab
                     ? "bg-accent/20 text-white"
                     : "text-white/40 hover:text-white"
                 }`}
+                title={tab}
               >
-                {tab}
+                {tab === "mcp" ? "MCP" : tab}
               </button>
             ))}
           </div>
@@ -212,8 +226,10 @@ export default function App() {
             <CalendarPanel />
           ) : sideTab === "automations" ? (
             <AutomationPanel />
-          ) : (
+          ) : sideTab === "mobile" ? (
             <MobilePanel />
+          ) : (
+            <SettingsPanel />
           )}
         </aside>
       </div>
