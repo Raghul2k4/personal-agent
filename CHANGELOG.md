@@ -5,6 +5,16 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Changed (UI rebuild)
+
+- Rebuilt the desktop shell as a pure-black monochrome interface with a global
+  icon rail, collapsible conversation rail, animated presence orb, and a
+  slide-out context panel. No hues or gray pigments; hierarchy is white opacity.
+- Self-hosted Inter Variable font so typography is consistent offline.
+- Chat now renders Markdown, tool traces, streaming cursors, approval cards,
+  suggestion chips, and a textarea composer (Enter to send, Shift+Enter newline).
+- Added Framer Motion transitions and a Zustand UI store.
+
 ### Fixed (post-release audit)
 
 - Gateway auth now follows the credential shape: JWT/session tokens use

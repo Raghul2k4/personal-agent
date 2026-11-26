@@ -27,7 +27,7 @@ export function MobilePanel() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="mobile-panel">
-      <h3 className="mb-2 text-[11px] uppercase tracking-wide text-white/40">
+      <h3 className="mb-2 text-[11px] uppercase tracking-wide text-muted">
         Pairing code
       </h3>
       <div className="rounded-md border border-accent/30 bg-accent/10 p-3 text-center">
@@ -38,29 +38,29 @@ export function MobilePanel() {
           Refresh
         </Button>
       </div>
-      <p className="mt-2 text-[10px] leading-relaxed text-white/40">
+      <p className="mt-2 text-[10px] leading-relaxed text-muted">
         Enter this code in the Flutter mobile app. Codes rotate after each successful
         pairing and expire after 15 minutes. The relay is local-only — no port forwarding.
       </p>
 
-      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-white/40">
+      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-muted">
         Paired devices
       </h3>
       {devices.length === 0 && (
-        <p className="text-xs text-white/40">No devices paired yet.</p>
+        <p className="text-xs text-muted">No devices paired yet.</p>
       )}
       <ul className="space-y-1">
         {devices.map((device) => (
-          <li key={device.id} className="rounded-md border border-white/10 p-2 text-xs">
-            <span className="text-white/80">{device.name}</span>
-            <span className="block text-[10px] text-white/40">
+          <li key={device.id} className="rounded-md border border-line/60 p-2 text-xs">
+            <span className="text-soft">{device.name}</span>
+            <span className="block text-[10px] text-muted">
               paired {device.pairedAt.slice(0, 16).replace("T", " ")}
             </span>
           </li>
         ))}
       </ul>
       {error && (
-        <p role="alert" className="mt-3 text-[10px] text-red-300">
+        <p role="alert" className="mt-3 text-[10px] text-danger">
           {error}
         </p>
       )}

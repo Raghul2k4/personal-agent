@@ -83,21 +83,21 @@ export function McpPanel() {
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="Server name"
-          className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-xs outline-none"
+          className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
         />
         <input
           aria-label="Command"
           value={command}
           onChange={(event) => setCommand(event.target.value)}
           placeholder="python"
-          className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-xs outline-none"
+          className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
         />
         <input
           aria-label="Arguments"
           value={args}
           onChange={(event) => setArgs(event.target.value)}
           placeholder="-m my_mcp_server"
-          className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-xs outline-none"
+          className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
         />
         <Button
           size="sm"
@@ -109,20 +109,20 @@ export function McpPanel() {
         </Button>
       </div>
 
-      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-white/40">
+      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-muted">
         Servers
       </h3>
       {servers.length === 0 && (
-        <p className="text-xs text-white/40">No MCP servers configured.</p>
+        <p className="text-xs text-muted">No MCP servers configured.</p>
       )}
       <ul className="space-y-2">
         {servers.map((server) => (
-          <li key={server.id} className="rounded-md border border-white/10 p-2 text-xs">
+          <li key={server.id} className="rounded-md border border-line/60 p-2 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-white/80">{server.name}</span>
-              <span className="text-[10px] text-white/40">{server.status}</span>
+              <span className="text-soft">{server.name}</span>
+              <span className="text-[10px] text-muted">{server.status}</span>
             </div>
-            <p className="truncate text-[10px] text-white/40">
+            <p className="truncate text-[10px] text-muted">
               {server.command} {server.args.join(" ")}
             </p>
             <div className="mt-1 flex gap-2">
@@ -136,13 +136,13 @@ export function McpPanel() {
               <button
                 type="button"
                 onClick={() => void remove(server.id)}
-                className="text-[10px] text-red-300/70 hover:text-red-300"
+                className="text-[10px] text-danger/70 hover:text-danger"
               >
                 Remove
               </button>
             </div>
             {server.lastError && (
-              <p className="mt-1 truncate text-[10px] text-red-300" title={server.lastError}>
+              <p className="mt-1 truncate text-[10px] text-danger" title={server.lastError}>
                 {server.lastError}
               </p>
             )}
@@ -150,14 +150,14 @@ export function McpPanel() {
         ))}
       </ul>
 
-      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-white/40">Tools</h3>
+      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-muted">Tools</h3>
       {tools.length === 0 && (
-        <p className="text-xs text-white/40">Test a server to discover its tools.</p>
+        <p className="text-xs text-muted">Test a server to discover its tools.</p>
       )}
       <ul className="space-y-1">
         {tools.map((tool) => (
           <li key={tool.id} className="flex items-center justify-between text-xs">
-            <span className="truncate text-white/70" title={tool.description}>
+            <span className="truncate text-soft" title={tool.description}>
               {tool.name}
             </span>
             <input
@@ -171,7 +171,7 @@ export function McpPanel() {
         ))}
       </ul>
       {error && (
-        <p role="alert" className="mt-3 text-[10px] text-red-300">
+        <p role="alert" className="mt-3 text-[10px] text-danger">
           {error}
         </p>
       )}

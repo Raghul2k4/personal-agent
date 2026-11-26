@@ -35,7 +35,7 @@ export function CalendarPanel() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="calendar-panel">
-      <p className="mb-2 text-[11px] text-white/40">Scheduling mode</p>
+      <p className="mb-2 text-[11px] text-muted">Scheduling mode</p>
       <div className="mb-4 flex gap-1">
         {(["read-only", "suggest"] as const).map((option) => (
           <button
@@ -46,7 +46,7 @@ export function CalendarPanel() {
             className={`flex-1 rounded-md px-2 py-1 text-[11px] ${
               mode === option
                 ? "bg-accent/20 text-white"
-                : "text-white/40 hover:text-white"
+                : "text-muted hover:text-white"
             }`}
           >
             {option}
@@ -54,30 +54,30 @@ export function CalendarPanel() {
         ))}
       </div>
       {mode === "suggest" && (
-        <p className="mb-3 text-[10px] text-white/40">
+        <p className="mb-3 text-[10px] text-muted">
           Creating an event always asks for approval. Ask the assistant to
           &ldquo;schedule X tomorrow at 3pm&rdquo;.
         </p>
       )}
 
-      <h3 className="mb-1 text-[11px] uppercase tracking-wide text-white/40">
+      <h3 className="mb-1 text-[11px] uppercase tracking-wide text-muted">
         Upcoming
       </h3>
       {events.length === 0 && (
-        <p className="text-xs text-white/40">No calendar events.</p>
+        <p className="text-xs text-muted">No calendar events.</p>
       )}
       <ul className="space-y-2">
         {events.map((event) => (
-          <li key={event.id} className="rounded-md border border-white/10 p-2 text-xs">
-            <p className="text-white/80">{event.title}</p>
-            <p className="text-[10px] text-white/40">
+          <li key={event.id} className="rounded-md border border-line/60 p-2 text-xs">
+            <p className="text-soft">{event.title}</p>
+            <p className="text-[10px] text-muted">
               {event.startAt.replace("T", " ").slice(0, 16)} · {event.source}
             </p>
           </li>
         ))}
       </ul>
       {error && (
-        <p role="alert" className="mt-3 text-[10px] text-red-300">
+        <p role="alert" className="mt-3 text-[10px] text-danger">
           {error}
         </p>
       )}

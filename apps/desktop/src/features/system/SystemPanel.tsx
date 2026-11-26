@@ -35,7 +35,7 @@ export function SystemPanel() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="system-panel">
-      <p className="mb-3 text-[11px] leading-relaxed text-white/40">
+      <p className="mb-3 text-[11px] leading-relaxed text-muted">
         Nothing is collected in the background. Metrics are read only when you ask
         the assistant about your system.
       </p>
@@ -43,11 +43,11 @@ export function SystemPanel() {
         {METRICS.map((metric) => (
           <li
             key={metric.key}
-            className="flex items-center justify-between rounded-md border border-white/10 p-2"
+            className="flex items-center justify-between rounded-md border border-line/60 p-2"
           >
             <label htmlFor={`monitor-${metric.key}`} className="cursor-pointer">
-              <span className="block text-xs text-white/80">{metric.label}</span>
-              <span className="block text-[10px] text-white/40">{metric.note}</span>
+              <span className="block text-xs text-soft">{metric.label}</span>
+              <span className="block text-[10px] text-muted">{metric.note}</span>
             </label>
             <input
               id={`monitor-${metric.key}`}
@@ -60,7 +60,7 @@ export function SystemPanel() {
         ))}
       </ul>
       {error && (
-        <p role="alert" className="mt-3 text-[10px] text-red-300">
+        <p role="alert" className="mt-3 text-[10px] text-danger">
           {error}
         </p>
       )}

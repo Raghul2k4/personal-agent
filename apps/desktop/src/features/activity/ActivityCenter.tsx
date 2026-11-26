@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button";
 import { cancelTask, getTask, listTasks } from "@/lib/bridge";
 
 const statusColor: Record<TaskStatus, string> = {
-  pending: "text-white/40",
-  running: "text-amber-300",
-  succeeded: "text-emerald-300",
-  failed: "text-red-300",
-  cancelled: "text-white/40",
+  pending: "text-muted",
+  running: "text-warning",
+  succeeded: "text-success",
+  failed: "text-danger",
+  cancelled: "text-muted",
 };
 
 export function ActivityCenter() {
@@ -75,12 +75,9 @@ export function ActivityCenter() {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label="Activity Center">
-      <header className="border-b border-white/10 px-3 py-3">
-        <h2 className="text-xs font-semibold tracking-wide">Activity</h2>
-      </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {tasks.length === 0 && (
-          <p className="mt-8 text-center text-xs text-white/40">No tasks yet.</p>
+          <p className="mt-8 text-center text-xs text-muted">No tasks yet.</p>
         )}
         <ul className="space-y-1">
           {tasks.map((task) => (
@@ -89,10 +86,10 @@ export function ActivityCenter() {
                 type="button"
                 onClick={() => void openTask(task.id)}
                 className={`w-full rounded-md px-2 py-2 text-left text-xs ${
-                  task.id === selectedId ? "bg-white/10" : "hover:bg-white/5"
+                  task.id === selectedId ? "bg-white/10" : "hover:bg-white/[0.06]"
                 }`}
               >
-                <span className="block truncate text-white/80">{task.description}</span>
+                <span className="block truncate text-soft">{task.description}</span>
                 <span className={`block text-[10px] ${statusColor[task.status]}`}>
                   {task.status}
                 </span>
@@ -102,18 +99,18 @@ export function ActivityCenter() {
         </ul>
 
         {selected && (
-          <section className="mt-4 border-t border-white/10 pt-3" data-testid="task-steps">
-            <h3 className="mb-2 text-xs font-medium text-white/70">Steps</h3>
+          <section className="mt-4 border-t border-line/60 pt-3" data-testid="task-steps">
+            <h3 className="mb-2 text-xs font-medium text-soft">Steps</h3>
             <ol className="space-y-2">
               {selected.steps.map((step) => (
                 <li key={step.id} className="text-xs">
                   <span className={statusColor[step.status]}>●</span>{" "}
-                  <span className="text-white/70">{step.title}</span>
+                  <span className="text-soft">{step.title}</span>
                   <span className={`ml-1 text-[10px] ${statusColor[step.status]}`}>
                     {step.status}
                   </span>
                   {step.detail && (
-                    <p className="ml-4 truncate text-[10px] text-white/40">
+                    <p className="ml-4 truncate text-[10px] text-muted">
                       {step.detail}
                     </p>
                   )}
@@ -133,7 +130,7 @@ export function ActivityCenter() {
           </section>
         )}
         {error && (
-          <p role="alert" className="mt-3 text-[10px] text-red-300">
+          <p role="alert" className="mt-3 text-[10px] text-danger">
             {error}
           </p>
         )}

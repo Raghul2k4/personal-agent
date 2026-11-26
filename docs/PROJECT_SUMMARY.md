@@ -42,7 +42,7 @@ testable path through the stack, with verification before moving on.
 
 | Layer | Technology |
 |---|---|
-| Desktop UI | Tauri 2, React 19, TypeScript, Tailwind 4, shadcn-style primitives |
+| Desktop UI | Tauri 2, React 19, TypeScript, Tailwind 4, Framer Motion, Zustand, shadcn-style primitives, self-hosted Inter Variable |
 | Native shell | Rust (Tauri commands, process lifecycle, native status) |
 | AI runtime | Python 3.10, FastAPI, uvicorn, LangGraph 1.x |
 | Model provider | OpenAI-compatible adapter → Kilo Gateway (`kilo-auto/free`) |

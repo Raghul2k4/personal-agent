@@ -66,7 +66,7 @@ export function MemoryPanel() {
     <div className="flex min-h-0 flex-1 flex-col" data-testid="memory-panel">
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {memories.length === 0 && (
-          <p className="mt-8 text-center text-xs text-white/40">
+          <p className="mt-8 text-center text-xs text-muted">
             No memories yet. Tell the assistant what you prefer.
           </p>
         )}
@@ -74,7 +74,7 @@ export function MemoryPanel() {
           {memories.map((memory) => (
             <li
               key={memory.id}
-              className="rounded-md border border-white/10 p-2 text-xs"
+              className="rounded-md border border-line/60 p-2 text-xs"
             >
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-[10px] uppercase tracking-wide text-accent/80">
@@ -87,14 +87,14 @@ export function MemoryPanel() {
                       setEditingId(memory.id);
                       setDraft(memory.content);
                     }}
-                    className="text-[10px] text-white/40 hover:text-white"
+                    className="text-[10px] text-muted hover:text-white"
                   >
                     Edit
                   </button>
                   <button
                     type="button"
                     onClick={() => void remove(memory.id)}
-                    className="text-[10px] text-red-300/70 hover:text-red-300"
+                    className="text-[10px] text-danger/70 hover:text-danger"
                   >
                     Delete
                   </button>
@@ -106,20 +106,20 @@ export function MemoryPanel() {
                     aria-label="Memory content"
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
-                    className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-xs outline-none"
+                    className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
                   />
                   <Button size="sm" onClick={() => void save(memory.id)}>
                     Save
                   </Button>
                 </div>
               ) : (
-                <p className="break-words text-white/80">{memory.content}</p>
+                <p className="break-words text-soft">{memory.content}</p>
               )}
             </li>
           ))}
         </ul>
         {error && (
-          <p role="alert" className="mt-3 text-[10px] text-red-300">
+          <p role="alert" className="mt-3 text-[10px] text-danger">
             {error}
           </p>
         )}

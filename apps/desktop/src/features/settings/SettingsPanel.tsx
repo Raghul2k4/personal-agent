@@ -37,25 +37,21 @@ export function SettingsPanel() {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label="Settings">
-      <header className="border-b border-white/10 px-3 py-3">
-        <h2 className="text-xs font-semibold tracking-wide">Settings</h2>
-      </header>
-
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         <dl className="space-y-2 text-xs">
           <div className="flex items-center justify-between gap-2">
-            <dt className="text-white/40">Provider</dt>
-            <dd className="truncate text-white/80">{settings?.provider ?? "…"}</dd>
+            <dt className="text-muted">Provider</dt>
+            <dd className="truncate text-soft">{settings?.provider ?? "…"}</dd>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <dt className="text-white/40">Model</dt>
-            <dd className="truncate text-white/80">{settings?.model ?? "…"}</dd>
+            <dt className="text-muted">Model</dt>
+            <dd className="truncate text-soft">{settings?.model ?? "…"}</dd>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <dt className="text-white/40">API key</dt>
+            <dt className="text-muted">API key</dt>
             <dd
               className={
-                settings?.hasApiKey ? "text-emerald-300" : "text-amber-300"
+                settings?.hasApiKey ? "text-success" : "text-warning"
               }
             >
               {settings ? (settings.hasApiKey ? "configured" : "missing") : "…"}
@@ -66,7 +62,7 @@ export function SettingsPanel() {
         <form onSubmit={save} className="mt-5 space-y-2">
           <label
             htmlFor="kilo-key"
-            className="block text-xs font-medium text-white/70"
+            className="block text-xs font-medium text-soft"
           >
             Gateway API key
           </label>
@@ -79,7 +75,7 @@ export function SettingsPanel() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="sk-… or signed-in token"
-            className="h-9 w-full rounded-md border border-white/15 bg-white/5 px-3 text-sm outline-none placeholder:text-white/30 focus:border-accent"
+            className="h-9 w-full rounded-md border border-white/15 bg-white/[0.04] px-3 text-sm outline-none placeholder:text-white/30 focus:border-accent"
           />
           <Button
             type="submit"
@@ -96,12 +92,12 @@ export function SettingsPanel() {
         </form>
 
         {saved && (
-          <p role="status" className="mt-2 text-xs text-emerald-300">
+          <p role="status" className="mt-2 text-xs text-success">
             Key saved.
           </p>
         )}
         {error && (
-          <p role="alert" className="mt-2 break-words text-xs text-red-300">
+          <p role="alert" className="mt-2 break-words text-xs text-danger">
             {error}
           </p>
         )}

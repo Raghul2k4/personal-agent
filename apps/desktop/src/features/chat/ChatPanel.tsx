@@ -1,18 +1,32 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowUp, Check, CircleAlert, Mic, Square, Volume2, Wrench } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type {
   ChatEvent,
   ChatResponse,
   MessageRecord,
 } from "@personal-agent/contracts";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CompanionMark } from "@/components/CompanionMark";
 import { decideApproval, sendMessage, subscribeChatEvents } from "@/lib/bridge";
 import { browserSpeech } from "@/voice/browser";
+
+interface ToolTrace {
+  tool: string;
+  ok: boolean;
+  message: string;
+}
 
 interface Entry {
   id: number;
   role: "user" | "assistant";
   text: string;
+  tools?: ToolTrace[];
+  streaming?: boolean;
 }
 
 interface ApprovalRequest {
@@ -27,7 +41,6 @@ interface ChatPanelProps {
   onTurnComplete: (conversationId: string) => void;
 }
 
-// Approval requests pause the stream until the user decides.
 let nextEntryId = 0;
 
 function toEntries(messages: MessageRecord[]): Entry[] {
@@ -38,6 +51,13 @@ function toEntries(messages: MessageRecord[]): Entry[] {
   }));
 }
 
+const SUGGESTIONS = [
+  "What can you do?",
+  "Open Notepad for me",
+  "What's my system status?",
+  "Remember that I prefer short answers",
+];
+
 export function ChatPanel({
   conversationId,
   initialMessages,
@@ -47,6 +67,7 @@ export function ChatPanel({
   const [entries, setEntries] = useState<Entry[]>(() => toEntries(initialMessages));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [thinking, setThinking] = useState(false);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
   const [remember, setRemember] = useState(false);
   const [listening, setListening] = useState(false);
@@ -56,10 +77,15 @@ export function ChatPanel({
   );
   const activeAssistantId = useRef<number | null>(null);
   const replyRef = useRef("");
+  const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setEntries(toEntries(initialMessages));
   }, [initialMessages]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [entries, approval]);
 
   useEffect(() => {
     let disposed = false;
@@ -67,35 +93,65 @@ export function ChatPanel({
 
     subscribeChatEvents((event: ChatEvent) => {
       if (disposed) return;
-      if (event.type === "delta" && activeAssistantId.current !== null) {
-        const id = activeAssistantId.current;
+      const id = activeAssistantId.current;
+      if (event.type === "delta" && id !== null) {
         replyRef.current += event.text;
+        setThinking(false);
         setEntries((current) =>
           current.map((entry) =>
-            entry.id === id ? { ...entry, text: entry.text + event.text } : entry,
+            entry.id === id
+              ? { ...entry, text: entry.text + event.text, streaming: true }
+              : entry,
+          ),
+        );
+      }
+      if (event.type === "tool-result" && id !== null) {
+        setEntries((current) =>
+          current.map((entry) =>
+            entry.id === id
+              ? {
+                  ...entry,
+                  tools: [
+                    ...(entry.tools ?? []),
+                    {
+                      tool: event.tool,
+                      ok: event.ok,
+                      message: event.message,
+                    },
+                  ],
+                }
+              : entry,
           ),
         );
       }
       if (event.type === "error") {
         setError(event.message);
-        if (activeAssistantId.current !== null) {
-          const id = activeAssistantId.current;
+        setThinking(false);
+        if (id !== null) {
           setEntries((current) =>
             current.map((entry) =>
-              entry.id === id ? { ...entry, text: event.message } : entry,
+              entry.id === id
+                ? { ...entry, text: entry.text || event.message, streaming: false }
+                : entry,
             ),
           );
         }
       }
       if (event.type === "approval-request") {
+        setThinking(false);
         setApproval({
           id: event.approvalId,
           tool: event.tool,
           args: event.args,
         });
       }
-      if (event.type === "approval-resolved") {
-        setApproval(null);
+      if (event.type === "approval-resolved") setApproval(null);
+      if (event.type === "done" && id !== null) {
+        setEntries((current) =>
+          current.map((entry) =>
+            entry.id === id ? { ...entry, streaming: false } : entry,
+          ),
+        );
       }
     })
       .then((stop) => {
@@ -103,7 +159,7 @@ export function ChatPanel({
         else unsubscribe = stop;
       })
       .catch(() => {
-        // Event listening is unavailable outside Tauri (e.g. plain browser preview).
+        // Event streaming is unavailable outside the Tauri runtime.
       });
 
     return () => {
@@ -134,10 +190,11 @@ export function ChatPanel({
     setDraft("");
     setError(null);
     setBusy(true);
+    setThinking(true);
     setEntries((current) => [
       ...current,
       { id: nextEntryId++, role: "user", text },
-      { id: assistantId, role: "assistant", text: "" },
+      { id: assistantId, role: "assistant", text: "", streaming: true },
     ]);
 
     try {
@@ -148,8 +205,8 @@ export function ChatPanel({
       setEntries((current) =>
         current.map((entry) =>
           entry.id === assistantId && entry.text.length === 0
-            ? { ...entry, text: response.reply }
-            : entry,
+            ? { ...entry, text: response.reply, streaming: false }
+            : { ...entry, streaming: false },
         ),
       );
       const spoken = replyRef.current || response.reply;
@@ -163,11 +220,14 @@ export function ChatPanel({
       setError(failure);
       setEntries((current) =>
         current.map((entry) =>
-          entry.id === assistantId ? { ...entry, text: failure } : entry,
+          entry.id === assistantId
+            ? { ...entry, text: entry.text || failure, streaming: false }
+            : entry,
         ),
       );
     } finally {
       activeAssistantId.current = null;
+      setThinking(false);
       setBusy(false);
     }
   }
@@ -177,9 +237,16 @@ export function ChatPanel({
     void sendText(draft);
   }
 
+  function onComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void sendText(draft);
+    }
+  }
+
   function startListening() {
     if (!browserSpeech.available || busy) return;
-    browserSpeech.cancel(); // interrupt any speech currently playing
+    browserSpeech.cancel();
     setSpeaking(false);
     browserSpeech.start((transcript) => {
       setDraft(transcript.text);
@@ -209,67 +276,164 @@ export function ChatPanel({
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Chat">
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
-        {entries.length === 0 && (
-          <p className="mt-16 text-center text-sm text-white/40">
-            Send a message to start a conversation.
-          </p>
-        )}
-        {entries.map((entry) => (
-          <article
-            key={entry.id}
-            data-testid={`chat-${entry.role}`}
-            className={`max-w-[80%] rounded-lg px-4 py-2 text-sm ${
-              entry.role === "user"
-                ? "ml-auto bg-accent/20 text-white"
-                : "bg-white/5 text-white/90"
-            }`}
-          >
-            {entry.text || (entry.role === "assistant" ? "…" : "")}
-          </article>
-        ))}
-        {error && (
-          <p role="alert" className="rounded-lg bg-red-500/10 px-4 py-2 text-sm text-red-300">
-            {error}
-          </p>
-        )}
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line/60 px-4">
+        <CompanionMark size={20} active={!busy} />
+        <span className="text-xs font-medium text-white">Conversation</span>
+        <Badge tone={busy ? "accent" : "neutral"}>
+          {busy ? (thinking ? "thinking…" : "working…") : "ready"}
+        </Badge>
+        <span className="ml-auto text-[10px] text-muted/60">local session</span>
       </div>
 
-      {approval && (
-        <div
-          role="alertdialog"
-          aria-label="Tool approval"
-          className="mx-4 mb-2 rounded-lg border border-amber-400/30 bg-amber-400/10 p-3"
-        >
-          <p className="text-sm font-medium text-amber-200">Approval required</p>
-          <p className="mt-1 text-xs text-white/70">
-            Tool: <code>{approval.tool}</code> · args:{" "}
-            <code>{JSON.stringify(approval.args)}</code>
-          </p>
-          <label className="mt-2 flex items-center gap-2 text-xs text-white/60">
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(event) => setRemember(event.target.checked)}
-            />
-            Remember for this session
-          </label>
-          <div className="mt-3 flex gap-2">
-            <Button size="sm" onClick={() => void resolveApproval(true)}>
-              Approve
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void resolveApproval(false)}
-            >
-              Deny
-            </Button>
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+        {entries.length === 0 && (
+          <div className="flex h-full flex-col items-center justify-center gap-5 text-center">
+            <CompanionMark size={64} />
+            <div className="space-y-1.5">
+              <h3 className="brand-text text-lg font-medium">I'm here.</h3>
+              <p className="max-w-sm text-xs leading-relaxed text-muted">
+                Ask me to work on something, search your files, run a command, or
+                just talk through an idea.
+              </p>
+            </div>
+            <div className="flex max-w-lg flex-wrap justify-center gap-2">
+              {SUGGESTIONS.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => void sendText(suggestion)}
+                  className="rounded-full border border-line bg-white/[0.02] px-3 py-1.5 text-[11px] text-muted transition-colors hover:border-accent/40 hover:text-white"
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <div className="flex items-center gap-2 border-t border-white/10 px-4 pt-2">
+        <div className="mx-auto flex max-w-3xl flex-col gap-4">
+          {entries.map((entry) => (
+            <motion.article
+              key={entry.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22 }}
+              className={`message-enter flex gap-3 ${
+                entry.role === "user" ? "flex-row-reverse" : ""
+              }`}
+            >
+              {entry.role === "assistant" ? (
+                <CompanionMark size={26} className="mt-0.5" />
+              ) : (
+                <div className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line bg-elevated text-[10px] text-soft">
+                  You
+                </div>
+              )}
+              <div className={`min-w-0 max-w-[85%] ${entry.role === "user" ? "text-right" : ""}`}>
+                <div
+                  data-testid={`chat-${entry.role}`}
+                  className={`inline-block rounded-2xl px-4 py-2.5 text-left text-[13px] leading-relaxed ${
+                    entry.role === "user"
+                      ? "rounded-tr-sm bg-accent/15 text-white ring-1 ring-accent/20"
+                      : "rounded-tl-sm border border-line bg-elevated/70 text-soft"
+                  }`}
+                >
+                  {entry.role === "assistant" && entry.text ? (
+                    <div className="markdown">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {entry.text}
+                      </ReactMarkdown>
+                      {entry.streaming && <span className="stream-cursor" />}
+                    </div>
+                  ) : (
+                    <span>
+                      {entry.text || (entry.role === "assistant" ? "…" : "")}
+                      {entry.streaming && <span className="stream-cursor" />}
+                    </span>
+                  )}
+                </div>
+                {entry.tools && entry.tools.length > 0 && (
+                  <div className="mt-2 flex flex-wrap justify-start gap-1.5">
+                    {entry.tools.map((tool, index) => (
+                      <span
+                        key={index}
+                        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] ${
+                          tool.ok
+                            ? "border-success/25 bg-success/5 text-success"
+                            : "border-danger/25 bg-danger/5 text-danger"
+                        }`}
+                        title={tool.message}
+                      >
+                        <Wrench size={10} />
+                        {tool.tool}
+                        {tool.ok ? <Check size={10} /> : <CircleAlert size={10} />}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.article>
+          ))}
+          <div ref={bottomRef} />
+        </div>
+
+        <AnimatePresence>
+          {error && (
+            <motion.p
+              role="alert"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="mx-auto mt-4 max-w-3xl rounded-lg border border-danger/30 bg-danger/10 px-4 py-2 text-xs text-danger"
+            >
+              {error}
+            </motion.p>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <AnimatePresence>
+        {approval && (
+          <motion.div
+            role="alertdialog"
+            aria-label="Tool approval"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            className="mx-4 mb-2 rounded-xl border border-warning/30 bg-warning/[0.07] p-3.5"
+          >
+            <div className="flex items-center gap-2">
+              <Wrench size={14} className="text-warning" />
+              <p className="text-xs font-medium text-warning">Approval required</p>
+              <Badge tone="warning" className="ml-auto">
+                {approval.tool}
+              </Badge>
+            </div>
+            <p className="mt-2 break-all font-mono text-[10px] text-muted">
+              {JSON.stringify(approval.args)}
+            </p>
+            <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-[11px] text-muted">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(event) => setRemember(event.target.checked)}
+                className="accent-accent"
+              />
+              Remember this decision for the session
+            </label>
+            <div className="mt-3 flex gap-2">
+              <Button size="sm" onClick={() => void resolveApproval(true)}>
+                <Check size={13} /> Approve
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void resolveApproval(false)}>
+                Deny
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="flex shrink-0 items-center gap-1 border-t border-line/60 px-4 py-1.5">
         <button
           type="button"
           aria-label={listening ? "Stop listening" : "Push to talk"}
@@ -277,55 +441,54 @@ export function ChatPanel({
           onPointerDown={startListening}
           onPointerUp={stopListening}
           onPointerLeave={stopListening}
-          className={`rounded-md px-2 py-1 text-xs ${
-            listening ? "bg-red-500/30 text-red-200" : "text-white/50 hover:text-white"
+          className={`rounded-md p-1.5 transition-colors ${
+            listening ? "bg-danger/20 text-danger" : "text-muted hover:bg-white/5 hover:text-white"
           } disabled:opacity-30`}
         >
-          {listening ? "Listening…" : "🎤 Talk"}
+          {listening ? <Square size={13} /> : <Mic size={14} />}
         </button>
         <button
           type="button"
           aria-label="Auto speak replies"
           aria-pressed={autoSpeak}
           onClick={toggleAutoSpeak}
-          className={`rounded-md px-2 py-1 text-xs ${
-            autoSpeak ? "bg-accent/20 text-white" : "text-white/40 hover:text-white"
+          className={`rounded-md p-1.5 transition-colors ${
+            autoSpeak ? "bg-accent/15 text-accent" : "text-muted hover:text-white"
           }`}
         >
-          🔊 Auto
+          <Volume2 size={14} />
         </button>
         {speaking && (
           <button
             type="button"
-            aria-label="Stop speaking"
             onClick={() => {
               browserSpeech.cancel();
               setSpeaking(false);
             }}
-            className="rounded-md px-2 py-1 text-xs text-amber-300 hover:text-white"
+            className="text-[10px] text-warning hover:text-white"
           >
             Stop speaking
           </button>
         )}
         {!browserSpeech.available && (
-          <span className="text-[10px] text-white/30">
-            Voice input unavailable in this runtime
-          </span>
+          <span className="text-[10px] text-muted/50">voice input unavailable</span>
         )}
       </div>
 
-      <form onSubmit={submit} className="flex gap-2 p-4 pt-2">
-        <input
+      <form onSubmit={submit} className="flex shrink-0 items-end gap-2 p-3 pt-1">
+        <textarea
           id="message"
           name="message"
           aria-label="Message"
+          rows={1}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="Type a message…"
-          className="h-9 flex-1 rounded-md border border-white/15 bg-white/5 px-3 text-sm outline-none placeholder:text-white/30 focus:border-accent"
+          onKeyDown={onComposerKeyDown}
+          placeholder="Message your companion…"
+          className="max-h-32 min-h-[38px] flex-1 resize-none rounded-xl border border-line bg-black/20 px-3.5 py-2.5 text-[13px] outline-none transition-colors placeholder:text-muted/50 focus:border-accent/50 focus:bg-black/30"
         />
-        <Button type="submit" disabled={busy || draft.trim().length === 0}>
-          {busy ? "Sending…" : "Send"}
+        <Button type="submit" size="icon" disabled={busy || draft.trim().length === 0} aria-label="Send">
+          <ArrowUp size={16} />
         </Button>
       </form>
     </section>

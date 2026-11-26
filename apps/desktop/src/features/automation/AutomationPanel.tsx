@@ -86,39 +86,39 @@ export function AutomationPanel() {
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="Name"
-          className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-xs outline-none"
+          className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
         />
         <input
           aria-label="Interval seconds"
           value={triggerValue}
           onChange={(event) => setTriggerValue(event.target.value)}
           placeholder="Seconds"
-          className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-xs outline-none"
+          className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
         />
         <input
           aria-label="Notification text"
           value={actionValue}
           onChange={(event) => setActionValue(event.target.value)}
           placeholder="Notification text"
-          className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-xs outline-none"
+          className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
         />
         <Button size="sm" className="w-full" onClick={() => void add()}>
           Add interval automation
         </Button>
       </div>
 
-      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-white/40">
+      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-muted">
         Automations
       </h3>
       {automations.length === 0 && (
-        <p className="text-xs text-white/40">No automations configured.</p>
+        <p className="text-xs text-muted">No automations configured.</p>
       )}
       <ul className="space-y-2">
         {automations.map((item) => (
-          <li key={item.id} className="rounded-md border border-white/10 p-2 text-xs">
+          <li key={item.id} className="rounded-md border border-line/60 p-2 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-white/80">{item.name}</span>
-              <span className="text-[10px] text-white/40">
+              <span className="text-soft">{item.name}</span>
+              <span className="text-[10px] text-muted">
                 {item.enabled ? item.status : "paused"}
               </span>
             </div>
@@ -133,14 +133,14 @@ export function AutomationPanel() {
               <button
                 type="button"
                 onClick={() => void runNow(item)}
-                className="text-[10px] text-white/60 hover:underline"
+                className="text-[10px] text-muted hover:underline"
               >
                 Run now
               </button>
               <button
                 type="button"
                 onClick={() => void remove(item)}
-                className="text-[10px] text-red-300/70 hover:text-red-300"
+                className="text-[10px] text-danger/70 hover:text-danger"
               >
                 Delete
               </button>
@@ -149,24 +149,24 @@ export function AutomationPanel() {
         ))}
       </ul>
 
-      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-white/40">
+      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-muted">
         Notifications
       </h3>
       {notifications.length === 0 && (
-        <p className="text-xs text-white/40">No notifications yet.</p>
+        <p className="text-xs text-muted">No notifications yet.</p>
       )}
       <ul className="space-y-1">
         {notifications.map((notification) => (
           <li
             key={notification.id}
-            className="flex items-start justify-between rounded-md border border-white/10 p-2 text-xs"
+            className="flex items-start justify-between rounded-md border border-line/60 p-2 text-xs"
           >
             <div className="min-w-0">
               <span className="block text-[10px] text-accent/80">
                 {notification.kind}
               </span>
-              <span className="block truncate text-white/70">{notification.title}</span>
-              <span className="block truncate text-[10px] text-white/40">
+              <span className="block truncate text-soft">{notification.title}</span>
+              <span className="block truncate text-[10px] text-muted">
                 {notification.body}
               </span>
             </div>
@@ -174,7 +174,7 @@ export function AutomationPanel() {
               type="button"
               aria-label="Dismiss notification"
               onClick={() => void deleteNotification(notification.id).then(refresh)}
-              className="ml-2 text-[10px] text-white/40 hover:text-white"
+              className="ml-2 text-[10px] text-muted hover:text-white"
             >
               ✕
             </button>
@@ -182,7 +182,7 @@ export function AutomationPanel() {
         ))}
       </ul>
       {error && (
-        <p role="alert" className="mt-3 text-[10px] text-red-300">
+        <p role="alert" className="mt-3 text-[10px] text-danger">
           {error}
         </p>
       )}
