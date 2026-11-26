@@ -113,13 +113,19 @@ One-time administrator setup (the same thing ChatGPT does internally):
 
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials),
    create an OAuth client of type **Desktop app** and enable the Calendar, Gmail
-   and Drive APIs. No client secret is required.
+   and Drive APIs.
 2. Put the client ID in `%APPDATA%\com.personalagent.desktop\connectors.json`:
    ```json
    { "googleClientId": "xxxxxxxx.apps.googleusercontent.com" }
    ```
    Alternatively set `GOOGLE_CLIENT_ID` in the environment, or paste it once into
-   **Connectors → Administrator setup**.
+   **Connectors → Administrator setup**. Google also requires the **client secret**
+   for token exchange; paste that once into the same hidden setup panel. It goes
+   straight into Windows Credential Manager, never into a file.
+
+Until the OAuth app is verified by Google, the consent screen shows an
+"unverified app" warning. Add your account as a test user in the consent screen
+for development.
 
 After that, users only click **Connect**. The browser opens Google's consent screen
 and the callback is captured on `http://127.0.0.1:8790/callback`. The card then shows

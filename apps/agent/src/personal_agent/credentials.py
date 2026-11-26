@@ -13,6 +13,7 @@ SERVICE = "personal-agent"
 KILO_KEY_USERNAME = "kilo-api-key"
 GOOGLE_TOKEN_USERNAME = "google-calendar-token"
 GOOGLE_CONNECTOR_USERNAME = "google-connector-token"
+GOOGLE_CLIENT_SECRET_USERNAME = "google-client-secret"
 
 
 def store_kilo_key(key: str) -> None:
@@ -47,6 +48,17 @@ def store_google_connector(payload: str) -> None:
 
 def get_google_connector() -> str | None:
     return keyring.get_password(SERVICE, GOOGLE_CONNECTOR_USERNAME)
+
+
+def store_google_client_secret(secret: str) -> None:
+    """Store the OAuth client secret; it is a credential, never a config file."""
+    if not secret.strip():
+        raise ValueError("empty Google client secret")
+    keyring.set_password(SERVICE, GOOGLE_CLIENT_SECRET_USERNAME, secret.strip())
+
+
+def get_google_client_secret() -> str | None:
+    return keyring.get_password(SERVICE, GOOGLE_CLIENT_SECRET_USERNAME)
 
 
 def delete_google_connector() -> None:

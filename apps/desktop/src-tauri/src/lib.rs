@@ -877,6 +877,7 @@ async fn set_kilo_key(key: String) -> Result<SettingsWire, String> {
 pub struct GoogleConnectorWire {
     pub connected: bool,
     pub client_id_configured: bool,
+    pub client_secret_configured: bool,
     pub email: String,
     pub scopes: Vec<String>,
     pub expires_at: Option<f64>,
@@ -907,6 +908,27 @@ pub async fn google_set_client_id_impl(client_id: String) -> Result<GoogleConnec
         ))
         .bearer_auth(token)
         .json(&serde_json::json!({ "clientId": client_id }))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<GoogleConnectorWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn google_set_client_secret_impl(secret: String) -> Result<GoogleConnectorWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!(
+            "{}/connectors/google/client-secret",
+            bridge_base_url()
+        ))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "clientSecret": secret }))
         .send()
         .await
         .map_err(|error| format!("agent bridge unavailable: {error}"))?;
@@ -979,6 +1001,11 @@ async fn google_connector_status() -> Result<GoogleConnectorWire, String> {
 #[tauri::command]
 async fn google_set_client_id(client_id: String) -> Result<GoogleConnectorWire, String> {
     google_set_client_id_impl(client_id).await
+}
+
+#[tauri::command]
+async fn google_set_client_secret(secret: String) -> Result<GoogleConnectorWire, String> {
+    google_set_client_secret_impl(secret).await
 }
 
 #[tauri::command]
@@ -1150,6 +1177,7 @@ pub fn run() {
             set_kilo_key,
             google_connector_status,
             google_set_client_id,
+            google_set_client_secret,
             google_connect,
             google_finish,
             google_disconnect,

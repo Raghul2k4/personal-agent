@@ -26,6 +26,7 @@ import httpx
 
 from personal_agent.credentials import (
     delete_google_connector,
+    get_google_client_secret,
     get_google_connector,
     store_google_connector,
 )
@@ -36,6 +37,10 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
 REDIRECT_URI = "http://127.0.0.1:8790/callback"
 CLIENT_ID_ENV = "GOOGLE_CLIENT_ID"
+# Advanced/testing overrides for white-label or self-hosted OAuth endpoints.
+AUTH_URL_ENV = "GOOGLE_AUTH_URL"
+TOKEN_URL_ENV = "GOOGLE_TOKEN_URL"
+USERINFO_URL_ENV = "GOOGLE_USERINFO_URL"
 
 SCOPES = (
     "https://www.googleapis.com/auth/calendar.readonly",
@@ -53,6 +58,12 @@ class ConnectorError(RuntimeError):
 _pending: dict[str, tuple[str, threading.Event]] = {}
 _result: dict[str, tuple[bool, str]] = {}
 _server: ThreadingHTTPServer | None = None
+
+
+def _endpoint(env_name: str, default: str) -> str:
+    import os
+
+    return os.environ.get(env_name, default).strip() or default
 
 
 def _challenge(verifier: str) -> str:
@@ -149,26 +160,32 @@ def _exchange(code: str, verifier: str) -> None:
     client_id = get_client_id()
     if not client_id:
         raise ConnectorError("No Google client ID configured")
+    secret = get_google_client_secret() or ""
     with httpx.Client(timeout=30) as client:
         response = client.post(
-            TOKEN_URL,
+            _endpoint(TOKEN_URL_ENV, TOKEN_URL),
             data={
                 "code": code,
                 "client_id": client_id,
+                "client_secret": secret,
                 "redirect_uri": REDIRECT_URI,
                 "grant_type": "authorization_code",
                 "code_verifier": verifier,
             },
         )
         if response.status_code != 200:
-            raise ConnectorError(f"Google token exchange failed ({response.status_code})")
+            detail = response.text[:300]
+            raise ConnectorError(
+                f"Google token exchange failed ({response.status_code}): {detail}"
+            )
         token = response.json()
         access = str(token.get("access_token", ""))
         if not access:
             raise ConnectorError("Google did not return an access token")
         email = ""
         profile = client.get(
-            USERINFO_URL, headers={"Authorization": f"Bearer {access}"}
+            _endpoint(USERINFO_URL_ENV, USERINFO_URL),
+            headers={"Authorization": f"Bearer {access}"},
         )
         if profile.status_code == 200:
             email = str(profile.json().get("email", ""))
@@ -222,7 +239,8 @@ def begin_connect() -> tuple[str, str]:
         "access_type": "offline",
         "prompt": "consent",
     }
-    return state, f"{AUTH_URL}?{urlencode(params)}"
+    auth_url = _endpoint(AUTH_URL_ENV, AUTH_URL)
+    return state, f"{auth_url}?{urlencode(params)}"
 
 
 def finish_connect(state: str, timeout: float = 180.0) -> None:
@@ -264,9 +282,10 @@ def access_token() -> str:
         raise ConnectorError("Google connection expired; reconnect it in Connectors")
     with httpx.Client(timeout=30) as client:
         response = client.post(
-            TOKEN_URL,
+            _endpoint(TOKEN_URL_ENV, TOKEN_URL),
             data={
                 "client_id": get_client_id(),
+                "client_secret": get_google_client_secret() or "",
                 "refresh_token": refresh,
                 "grant_type": "refresh_token",
             },
@@ -284,10 +303,12 @@ def status() -> dict[str, object]:
     """Non-secret connection state for the UI."""
     token = _read_token()
     configured = bool(get_client_id())
+    secret_configured = bool(get_google_client_secret())
     if token is None:
         return {
             "connected": False,
             "clientIdConfigured": configured,
+            "clientSecretConfigured": secret_configured,
             "email": "",
             "scopes": list(SCOPES),
             "expiresAt": None,
@@ -295,6 +316,7 @@ def status() -> dict[str, object]:
     return {
         "connected": bool(token.get("access_token")),
         "clientIdConfigured": configured,
+        "clientSecretConfigured": secret_configured,
         "email": str(token.get("email", "")),
         "scopes": str(token.get("scope", "")).split(),
         "expiresAt": token.get("expires_at"),
@@ -303,3 +325,9 @@ def status() -> dict[str, object]:
 
 def disconnect() -> None:
     delete_google_connector()
+
+
+def set_client_secret(secret: str) -> None:
+    from personal_agent.credentials import store_google_client_secret
+
+    store_google_client_secret(secret)

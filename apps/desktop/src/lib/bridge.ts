@@ -114,6 +114,11 @@ async function bridge<T>(
         method: "POST",
         body: JSON.stringify({ clientId: args.clientId }),
       });
+    case "google_set_client_secret":
+      return http<T>("/connectors/google/client-secret", {
+        method: "POST",
+        body: JSON.stringify({ clientSecret: args.clientSecret }),
+      });
     case "google_connect":
       return http<T>("/connectors/google/connect", { method: "POST" });
     case "google_finish":
@@ -306,6 +311,12 @@ export function getGoogleStatus(): Promise<GoogleConnectorStatus> {
 
 export function setGoogleClientId(clientId: string): Promise<GoogleConnectorStatus> {
   return bridge<GoogleConnectorStatus>("google_set_client_id", { clientId });
+}
+
+export function setGoogleClientSecret(secret: string): Promise<GoogleConnectorStatus> {
+  return bridge<GoogleConnectorStatus>("google_set_client_secret", {
+    clientSecret: secret,
+  });
 }
 
 export function beginGoogleConnect(): Promise<GoogleConnectResponse> {

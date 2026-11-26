@@ -196,7 +196,7 @@ The installer was rebuilt with the fixes.
 | In-app notifications | Not OS-level toast notifications |
 | Simple scheduling parser | Handles basic "schedule X tomorrow at 3pm" patterns |
 | Automation triggers | Interval/once only; no file/event triggers |
-| Google OAuth | Flow and tools implemented; live consent needs the user's own Desktop OAuth client ID and account and has not been run here |
+| Google OAuth | Live consent verified with a Desktop OAuth client; unverified apps show a Google warning until the OAuth app is published |
 | Voice recognition | Depends on runtime Web Speech support; WebView2 may only support TTS |
 
 These are documented honestly rather than presented as working features.

@@ -10,8 +10,11 @@ All notable changes are recorded here. Format follows
 - Claude-style **Connectors** tab with a Google connector card, scoped tool list,
   connection status, and connect/disconnect controls.
 - Desktop OAuth 2.0 authorization-code flow with PKCE and a loopback callback on
-  `127.0.0.1:8790`; public client ID stored locally, token set stored only in
-  Windows Credential Manager, with automatic refresh.
+  `127.0.0.1:8790`; client ID stored locally, client secret and token set stored
+  only in Windows Credential Manager, with automatic refresh.
+- Verified live against Google: consent → callback → token exchange → connected
+  account, then real `google_calendar_events`, `google_gmail_search` and
+  `google_drive_search` tool calls.
 - Agent tools: `google_calendar_events`, `google_gmail_search`,
   `google_drive_search`. Migration `009_connectors` stores non-secret config.
 

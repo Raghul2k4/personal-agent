@@ -203,6 +203,12 @@ class GoogleClientIdRequest(ContractModel):
     client_id: str = Field(min_length=1)
 
 
+class GoogleClientSecretRequest(ContractModel):
+    """OAuth client secret — written only to the OS credential store."""
+
+    client_secret: str = Field(min_length=1)
+
+
 class GoogleConnectRequest(ContractModel):
     state: str = Field(min_length=1)
 
@@ -217,6 +223,7 @@ class GoogleConnectorStatus(ContractModel):
 
     connected: bool
     client_id_configured: bool
+    client_secret_configured: bool
     email: str
     scopes: list[str]
     expires_at: float | None

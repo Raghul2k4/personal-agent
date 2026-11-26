@@ -11,6 +11,7 @@ import {
   finishGoogleConnect,
   getGoogleStatus,
   setGoogleClientId,
+  setGoogleClientSecret,
 } from "@/lib/bridge";
 
 const GOOGLE_SCOPES = [
@@ -23,6 +24,7 @@ const GOOGLE_SCOPES = [
 export function ConnectorsPanel() {
   const [status, setStatus] = useState<GoogleConnectorStatus | null>(null);
   const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -49,11 +51,26 @@ export function ConnectorsPanel() {
     }
   }
 
+  async function saveClientSecret(event: FormEvent) {
+    event.preventDefault();
+    if (!clientSecret.trim() || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setStatus(await setGoogleClientSecret(clientSecret.trim()));
+      setClientSecret("");
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function connect() {
-    if (!status?.clientIdConfigured) {
+    if (!status?.clientIdConfigured || !status?.clientSecretConfigured) {
       setShowAdvanced(true);
       setError(
-        "One-time administrator setup is required before users can connect. Add the Google Desktop OAuth client ID below.",
+        "One-time administrator setup is required before users can connect. Add the Google Desktop OAuth client ID and secret below.",
       );
       return;
     }
@@ -227,6 +244,34 @@ export function ConnectorsPanel() {
                 </a>
               </div>
             </form>
+            {status?.clientIdConfigured && !status?.clientSecretConfigured && (
+              <form onSubmit={saveClientSecret} className="mt-3 space-y-2 border-t border-line/60 pt-3">
+                <label htmlFor="google-client-secret" className="block text-[10px] text-white/50">
+                  OAuth Client Secret
+                </label>
+                <input
+                  id="google-client-secret"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={clientSecret}
+                  onChange={(event) => setClientSecret(event.target.value)}
+                  placeholder="GOCSPX-…"
+                  className="h-8 w-full rounded-md border border-line bg-black px-2.5 text-[11px] outline-none placeholder:text-white/25 focus:border-white/40"
+                />
+                <Button
+                  type="submit"
+                  size="xs"
+                  variant="outline"
+                  disabled={busy || !clientSecret.trim()}
+                >
+                  Save secret
+                </Button>
+                <p className="text-[10px] text-white/30">
+                  Stored in Windows Credential Manager. Google requires it for token exchange.
+                </p>
+              </form>
+            )}
           </details>
 
           {error && (

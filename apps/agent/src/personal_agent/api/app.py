@@ -40,6 +40,9 @@ from personal_agent.google_auth import (
     set_client_id as set_google_client_id,
 )
 from personal_agent.google_auth import (
+    set_client_secret as set_google_client_secret,
+)
+from personal_agent.google_auth import (
     status as google_status,
 )
 from personal_agent.health import probe
@@ -99,6 +102,7 @@ from .schemas import (
     ChatResponse,
     ConversationSummary,
     GoogleClientIdRequest,
+    GoogleClientSecretRequest,
     GoogleConnectorStatus,
     GoogleConnectRequest,
     GoogleConnectResponse,
@@ -214,6 +218,16 @@ def create_app() -> FastAPI:
         try:
             set_google_client_id(payload.client_id)
         except ConnectorError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return GoogleConnectorStatus(**google_status())
+
+    @app.post("/connectors/google/client-secret", dependencies=[Depends(verify_token)])
+    def connector_google_client_secret(
+        payload: GoogleClientSecretRequest,
+    ) -> GoogleConnectorStatus:
+        try:
+            set_google_client_secret(payload.client_secret)
+        except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return GoogleConnectorStatus(**google_status())
 

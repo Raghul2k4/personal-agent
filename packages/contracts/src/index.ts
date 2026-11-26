@@ -144,6 +144,7 @@ export interface AgentSettings {
 export interface GoogleConnectorStatus {
   connected: boolean;
   clientIdConfigured: boolean;
+  clientSecretConfigured: boolean;
   email: string;
   scopes: string[];
   expiresAt: number | null;
