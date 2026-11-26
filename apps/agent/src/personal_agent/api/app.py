@@ -28,6 +28,20 @@ from personal_agent.automation.store import (
 )
 from personal_agent.calendar.providers import CalendarError, calendar_provider
 from personal_agent.credentials import get_kilo_key, store_kilo_key
+from personal_agent.google_auth import (
+    ConnectorError,
+    begin_connect,
+    finish_connect,
+)
+from personal_agent.google_auth import (
+    disconnect as google_disconnect,
+)
+from personal_agent.google_auth import (
+    set_client_id as set_google_client_id,
+)
+from personal_agent.google_auth import (
+    status as google_status,
+)
 from personal_agent.health import probe
 from personal_agent.mcp.manager import manager as mcp_manager
 from personal_agent.memory.store import (
@@ -84,6 +98,10 @@ from .schemas import (
     ChatRequest,
     ChatResponse,
     ConversationSummary,
+    GoogleClientIdRequest,
+    GoogleConnectorStatus,
+    GoogleConnectRequest,
+    GoogleConnectResponse,
     KiloKeyRequest,
     MCPServerCreateRequest,
     MCPServerRecord,
@@ -184,6 +202,41 @@ def create_app() -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return _settings()
+
+    @app.get("/connectors/google/status", dependencies=[Depends(verify_token)])
+    def connector_google_status() -> GoogleConnectorStatus:
+        return GoogleConnectorStatus(**google_status())
+
+    @app.post("/connectors/google/client-id", dependencies=[Depends(verify_token)])
+    def connector_google_client_id(
+        payload: GoogleClientIdRequest,
+    ) -> GoogleConnectorStatus:
+        try:
+            set_google_client_id(payload.client_id)
+        except ConnectorError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return GoogleConnectorStatus(**google_status())
+
+    @app.post("/connectors/google/connect", dependencies=[Depends(verify_token)])
+    def connector_google_connect() -> GoogleConnectResponse:
+        try:
+            state, auth_url = begin_connect()
+        except ConnectorError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return GoogleConnectResponse(state=state, auth_url=auth_url)
+
+    @app.post("/connectors/google/finish", dependencies=[Depends(verify_token)])
+    def connector_google_finish(payload: GoogleConnectRequest) -> GoogleConnectorStatus:
+        try:
+            finish_connect(payload.state)
+        except ConnectorError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return GoogleConnectorStatus(**google_status())
+
+    @app.post("/connectors/google/disconnect", dependencies=[Depends(verify_token)])
+    def connector_google_disconnect() -> GoogleConnectorStatus:
+        google_disconnect()
+        return GoogleConnectorStatus(**google_status())
 
     @app.get("/conversations", dependencies=[Depends(verify_token)])
     def conversations() -> list[ConversationSummary]:

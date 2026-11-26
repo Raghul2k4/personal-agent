@@ -873,6 +873,130 @@ async fn set_kilo_key(key: String) -> Result<SettingsWire, String> {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GoogleConnectorWire {
+    pub connected: bool,
+    pub client_id_configured: bool,
+    pub email: String,
+    pub scopes: Vec<String>,
+    pub expires_at: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoogleConnectWire {
+    pub state: String,
+    pub auth_url: String,
+}
+
+pub async fn google_connector_status_impl() -> Result<GoogleConnectorWire, String> {
+    api_request::<GoogleConnectorWire>(
+        reqwest::Method::GET,
+        "/connectors/google/status",
+        None,
+    )
+    .await
+}
+
+pub async fn google_set_client_id_impl(client_id: String) -> Result<GoogleConnectorWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!(
+            "{}/connectors/google/client-id",
+            bridge_base_url()
+        ))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "clientId": client_id }))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<GoogleConnectorWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn google_connect_impl() -> Result<GoogleConnectWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!("{}/connectors/google/connect", bridge_base_url()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<GoogleConnectWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn google_finish_impl(state: String) -> Result<GoogleConnectorWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!("{}/connectors/google/finish", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "state": state }))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<GoogleConnectorWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn google_disconnect_impl() -> Result<GoogleConnectorWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!("{}/connectors/google/disconnect", bridge_base_url()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<GoogleConnectorWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn google_connector_status() -> Result<GoogleConnectorWire, String> {
+    google_connector_status_impl().await
+}
+
+#[tauri::command]
+async fn google_set_client_id(client_id: String) -> Result<GoogleConnectorWire, String> {
+    google_set_client_id_impl(client_id).await
+}
+
+#[tauri::command]
+async fn google_connect() -> Result<GoogleConnectWire, String> {
+    google_connect_impl().await
+}
+
+#[tauri::command]
+async fn google_finish(state: String) -> Result<GoogleConnectorWire, String> {
+    google_finish_impl(state).await
+}
+
+#[tauri::command]
+async fn google_disconnect() -> Result<GoogleConnectorWire, String> {
+    google_disconnect_impl().await
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MemoryWire {
     pub id: String,
     pub category: String,
@@ -1023,6 +1147,11 @@ pub fn run() {
             set_monitoring,
             get_settings,
             set_kilo_key,
+            google_connector_status,
+            google_set_client_id,
+            google_connect,
+            google_finish,
+            google_disconnect,
             list_mcp_servers,
             add_mcp_server,
             remove_mcp_server,

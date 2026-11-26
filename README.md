@@ -103,6 +103,24 @@ endpoint, so tokens appear at once and approval cards are not available there â€
 use the Tauri window for the full experience. This fallback is disabled in
 production builds.
 
+## Google connector (Connectors tab)
+
+The Connectors tab connects a Google account through OAuth so the agent can use
+Calendar, Gmail and Drive tools. Setup:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials),
+   create an OAuth client of type **Desktop app**.
+2. Paste its **Client ID** into the connector card. A client secret is not needed.
+3. Click **Connect Google**. Your browser opens Google's consent screen; after you
+   approve, the callback is captured on `http://127.0.0.1:8790/callback`.
+4. The card shows the connected account and the tools the agent can now call:
+   `google_calendar_events`, `google_gmail_search`, `google_drive_search`.
+
+Enable the corresponding Google APIs in your Cloud project. Tokens are stored in
+Windows Credential Manager and refreshed automatically; **Disconnect** deletes them.
+OAuth was implemented and its URL/state/PKCE flow verified locally, but a live
+consent flow needs your own Google client ID and account and has not been run here.
+
 ## Build the Windows installer
 
 ```powershell

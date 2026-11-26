@@ -224,6 +224,18 @@ DROP TABLE IF EXISTS mobile_tasks;
 DROP TABLE IF EXISTS mobile_devices;
 """
 
+CONNECTORS_UP = """
+CREATE TABLE IF NOT EXISTS connector_settings (
+    name TEXT PRIMARY KEY,
+    config_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+"""
+
+CONNECTORS_DOWN = """
+DROP TABLE IF EXISTS connector_settings;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
@@ -233,4 +245,5 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("006_calendar", CALENDAR_UP, CALENDAR_DOWN),
     ("007_automations", AUTOMATIONS_UP, AUTOMATIONS_DOWN),
     ("008_mobile", MOBILE_UP, MOBILE_DOWN),
+    ("009_connectors", CONNECTORS_UP, CONNECTORS_DOWN),
 )

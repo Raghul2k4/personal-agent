@@ -140,6 +140,21 @@ export interface AgentSettings {
   hasApiKey: boolean;
 }
 
+/** Non-secret state of the Google connector. */
+export interface GoogleConnectorStatus {
+  connected: boolean;
+  clientIdConfigured: boolean;
+  email: string;
+  scopes: string[];
+  expiresAt: number | null;
+}
+
+/** Loopback OAuth flow hand-off. */
+export interface GoogleConnectResponse {
+  state: string;
+  authUrl: string;
+}
+
 /** Structured memory metadata. Embeddings never leave the runtime. */
 export interface MemoryRecord {
   id: string;

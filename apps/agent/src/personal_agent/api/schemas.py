@@ -197,6 +197,31 @@ class KiloKeyRequest(ContractModel):
     key: str = Field(min_length=1)
 
 
+class GoogleClientIdRequest(ContractModel):
+    """A public OAuth client id — safe to store in local settings."""
+
+    client_id: str = Field(min_length=1)
+
+
+class GoogleConnectRequest(ContractModel):
+    state: str = Field(min_length=1)
+
+
+class GoogleConnectResponse(ContractModel):
+    state: str
+    auth_url: str
+
+
+class GoogleConnectorStatus(ContractModel):
+    """Non-secret state of the Google connector."""
+
+    connected: bool
+    client_id_configured: bool
+    email: str
+    scopes: list[str]
+    expires_at: float | None
+
+
 class MemoryRecord(ContractModel):
     """Structured memory metadata. Embeddings never leave the runtime."""
 

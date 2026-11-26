@@ -18,6 +18,8 @@ import type {
   ChatRequest,
   ChatResponse,
   ConversationSummary,
+  GoogleConnectResponse,
+  GoogleConnectorStatus,
   MCPServerSummary,
   MCPToolSummary,
   MemoryRecord,
@@ -105,6 +107,22 @@ async function bridge<T>(
       });
     case "delete_memory":
       return http<T>(`/memories/${args.memoryId}`, { method: "DELETE" });
+    case "google_connector_status":
+      return http<T>("/connectors/google/status");
+    case "google_set_client_id":
+      return http<T>("/connectors/google/client-id", {
+        method: "POST",
+        body: JSON.stringify({ clientId: args.clientId }),
+      });
+    case "google_connect":
+      return http<T>("/connectors/google/connect", { method: "POST" });
+    case "google_finish":
+      return http<T>("/connectors/google/finish", {
+        method: "POST",
+        body: JSON.stringify({ state: args.state }),
+      });
+    case "google_disconnect":
+      return http<T>("/connectors/google/disconnect", { method: "POST" });
     case "get_settings":
       return http<T>("/settings");
     case "set_kilo_key":
@@ -280,6 +298,26 @@ export function decideApproval(
   remember: boolean,
 ): Promise<void> {
   return bridge<void>("decide_approval", { approvalId, approved, remember });
+}
+
+export function getGoogleStatus(): Promise<GoogleConnectorStatus> {
+  return bridge<GoogleConnectorStatus>("google_connector_status");
+}
+
+export function setGoogleClientId(clientId: string): Promise<GoogleConnectorStatus> {
+  return bridge<GoogleConnectorStatus>("google_set_client_id", { clientId });
+}
+
+export function beginGoogleConnect(): Promise<GoogleConnectResponse> {
+  return bridge<GoogleConnectResponse>("google_connect");
+}
+
+export function finishGoogleConnect(state: string): Promise<GoogleConnectorStatus> {
+  return bridge<GoogleConnectorStatus>("google_finish", { state });
+}
+
+export function disconnectGoogle(): Promise<GoogleConnectorStatus> {
+  return bridge<GoogleConnectorStatus>("google_disconnect");
 }
 
 export function getSettings(): Promise<AgentSettings> {

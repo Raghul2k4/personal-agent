@@ -10,6 +10,11 @@ from collections.abc import Callable
 
 from personal_agent.security.monitoring import MonitoringSettings, from_environment
 from personal_agent.tools.calendar import CalendarCreateTool, CalendarListTool
+from personal_agent.tools.google import (
+    GoogleCalendarEventsTool,
+    GoogleDriveSearchTool,
+    GoogleGmailSearchTool,
+)
 from personal_agent.tools.launch_app import LaunchApplicationTool
 from personal_agent.tools.read_file import ReadFileTool
 from personal_agent.tools.registry import ToolRegistry
@@ -101,3 +106,6 @@ registry.register(TerminalTool())
 registry.register(SystemStatusTool())
 registry.register(CalendarListTool())
 registry.register(CalendarCreateTool())
+registry.register(GoogleCalendarEventsTool())
+registry.register(GoogleGmailSearchTool())
+registry.register(GoogleDriveSearchTool())

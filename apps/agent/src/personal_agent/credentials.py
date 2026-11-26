@@ -7,10 +7,12 @@ local database. This module is the only place that reads them.
 from __future__ import annotations
 
 import keyring
+from keyring.errors import PasswordDeleteError
 
 SERVICE = "personal-agent"
 KILO_KEY_USERNAME = "kilo-api-key"
 GOOGLE_TOKEN_USERNAME = "google-calendar-token"
+GOOGLE_CONNECTOR_USERNAME = "google-connector-token"
 
 
 def store_kilo_key(key: str) -> None:
@@ -34,3 +36,21 @@ def store_google_token(token: str) -> None:
 
 def get_google_token() -> str | None:
     return keyring.get_password(SERVICE, GOOGLE_TOKEN_USERNAME)
+
+
+def store_google_connector(payload: str) -> None:
+    """Store the full OAuth token set; never returns it to callers."""
+    if not payload.strip():
+        raise ValueError("empty Google token")
+    keyring.set_password(SERVICE, GOOGLE_CONNECTOR_USERNAME, payload.strip())
+
+
+def get_google_connector() -> str | None:
+    return keyring.get_password(SERVICE, GOOGLE_CONNECTOR_USERNAME)
+
+
+def delete_google_connector() -> None:
+    try:
+        keyring.delete_password(SERVICE, GOOGLE_CONNECTOR_USERNAME)
+    except PasswordDeleteError:
+        pass

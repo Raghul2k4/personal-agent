@@ -4,6 +4,7 @@ import {
   Activity,
   BrainCircuit,
   CalendarDays,
+  Link2,
   MonitorCog,
   PanelLeftClose,
   PanelLeftOpen,
@@ -25,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CompanionMark } from "@/components/CompanionMark";
 import { ActivityCenter } from "@/features/activity/ActivityCenter";
+import { ConnectorsPanel } from "@/features/connectors/ConnectorsPanel";
 import { AutomationPanel } from "@/features/automation/AutomationPanel";
 import { CalendarPanel } from "@/features/calendar/CalendarPanel";
 import { ChatPanel } from "@/features/chat/ChatPanel";
@@ -42,6 +44,7 @@ import { useUI, type Mode, type Panel } from "@/store/ui";
 
 const PANELS: { id: Panel; label: string; icon: LucideIcon; hint: string }[] = [
   { id: "activity", label: "Activity", icon: Activity, hint: "Live execution" },
+  { id: "connectors", label: "Connectors", icon: Link2, hint: "Google & accounts" },
   { id: "memory", label: "Memory", icon: BrainCircuit, hint: "What it remembers" },
   { id: "system", label: "System", icon: MonitorCog, hint: "This machine" },
   { id: "mcp", label: "MCP", icon: PlugZap, hint: "Connected tools" },
@@ -308,6 +311,8 @@ export default function App() {
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 {activePanel.id === "activity" ? (
                   <ActivityCenter />
+                ) : activePanel.id === "connectors" ? (
+                  <ConnectorsPanel />
                 ) : activePanel.id === "memory" ? (
                   <MemoryPanel />
                 ) : activePanel.id === "system" ? (
