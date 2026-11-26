@@ -2,7 +2,7 @@ use std::env;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -14,6 +14,9 @@ use uuid::Uuid;
 
 /// Lifecycle handle for the bundled agent in production builds.
 static AGENT_CHILD: Mutex<Option<Child>> = Mutex::new(None);
+/// Session token for the agent spawned by the production shell. Dev builds use
+/// the token exported by `scripts/dev.ps1` instead.
+static SPAWNED_TOKEN: OnceLock<String> = OnceLock::new();
 
 fn find_agent_exe(root: &Path, depth: usize) -> Option<PathBuf> {
     if depth == 0 {
@@ -48,6 +51,9 @@ fn spawn_bundled_agent(app: &tauri::App) -> Result<String, String> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
     let token = Uuid::new_v4().simple().to_string();
+    // The shell's own Tauri commands must authenticate with the same token it
+    // gives the child agent, otherwise every command fails in the installed app.
+    let _ = SPAWNED_TOKEN.set(token.clone());
     let child = Command::new(&executable)
         .env("PERSONAL_AGENT_SESSION_TOKEN", token)
         .env("AGENT_DB_PATH", data_dir.join("agent.db"))
@@ -108,6 +114,9 @@ fn bridge_base_url() -> String {
 }
 
 fn session_token() -> Result<String, String> {
+    if let Some(token) = SPAWNED_TOKEN.get() {
+        return Ok(token.clone());
+    }
     env::var("PERSONAL_AGENT_SESSION_TOKEN")
         .map_err(|_| "agent session token is not configured".to_string())
 }
