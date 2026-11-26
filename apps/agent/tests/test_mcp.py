@@ -97,6 +97,47 @@ def test_router_only_exposes_relevant_tools() -> None:
     assert fallback[0] is definitions[0]
 
 
+def test_capability_question_exposes_every_tool() -> None:
+    defs = [
+        {
+            "type": "function",
+            "function": {"name": "system_status", "description": "Device status"},
+        },
+        {
+            "type": "function",
+            "function": {"name": "google_calendar_events", "description": "Google Calendar"},
+        },
+        {
+            "type": "function",
+            "function": {"name": "google_gmail_search", "description": "Gmail"},
+        },
+    ]
+    chosen = select_tools("what tools do you have access to?", defs)
+    assert [d["function"]["name"] for d in chosen] == [
+        "system_status",
+        "google_calendar_events",
+        "google_gmail_search",
+    ]
+
+
+def test_schedule_wording_selects_calendar_tools() -> None:
+    defs = [
+        {
+            "type": "function",
+            "function": {"name": "system_status", "description": "Device status"},
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "google_calendar_events",
+                "description": "List Google Calendar events",
+            },
+        },
+    ]
+    chosen = select_tools("check my schedule tomorrow", defs)
+    assert [d["function"]["name"] for d in chosen] == ["google_calendar_events"]
+
+
 def test_mcp_endpoints(db: MCPManager) -> None:
     client = TestClient(create_app())
     headers = {"Authorization": "Bearer mcp-token"}
