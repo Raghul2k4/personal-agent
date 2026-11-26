@@ -31,8 +31,10 @@ def test_admin_config_file_takes_precedence(
     monkeypatch: pytest.MonkeyPatch, tmp_path: object
 ) -> None:
     config = tmp_path / "connectors.json"  # type: ignore[operator]
+    # PowerShell 5 writes a BOM; the loader must tolerate it.
     config.write_text(
-        '{"googleClientId": "admin.apps.googleusercontent.com"}', encoding="utf-8"
+        '\ufeff{"googleClientId": "admin.apps.googleusercontent.com"}',
+        encoding="utf-8",
     )
     monkeypatch.setenv("AGENT_CONFIG_DIR", str(tmp_path))
     monkeypatch.setenv("GOOGLE_CLIENT_ID", "env.apps.googleusercontent.com")

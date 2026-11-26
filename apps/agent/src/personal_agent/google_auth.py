@@ -81,7 +81,8 @@ def get_client_id() -> str:
     if config_dir:
         path = Path(config_dir) / "connectors.json"
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
+            # utf-8-sig also accepts a BOM written by PowerShell's UTF8 encoder.
+            payload = json.loads(path.read_text(encoding="utf-8-sig"))
             configured = str(payload.get("googleClientId", "")).strip()
             if configured:
                 return configured
