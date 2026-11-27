@@ -29,6 +29,12 @@ SYNONYMS: dict[str, tuple[str, ...]] = {
     "read_file": "open read show file document contents".split(),
     "launch_application": "open launch start app application program".split(),
     "run_terminal": "command terminal powershell execute run script".split(),
+    "desktop_input": (
+        "mouse keyboard click double right scroll cursor move type key hotkey "
+        "press shortcut screen"
+    ).split(),
+    "screen_capture": "screen screenshot see look visual error dialog".split(),
+    "window_control": "window focus minimize maximize close switch".split(),
 }
 
 
