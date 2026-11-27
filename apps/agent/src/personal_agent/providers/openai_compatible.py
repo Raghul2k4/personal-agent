@@ -147,11 +147,13 @@ class OpenAICompatibleProvider:
         model: str,
         api_key: str,
         client: httpx.AsyncClient | None = None,
+        allow_paid: bool = False,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._model = model
         self._api_key = api_key
         self._provided_client = client
+        self._allow_paid = allow_paid
 
     @asynccontextmanager
     async def _client(self) -> AsyncIterator[httpx.AsyncClient]:
@@ -167,9 +169,10 @@ class OpenAICompatibleProvider:
         tools: list[dict[str, object]] | None = None,
     ) -> AsyncIterator[StreamChunk]:
         async with self._client() as client:
-            await FreeModelGuard(
-                self._base_url, client, auth_headers(self._api_key)
-            ).ensure_free(self._model)
+            if not self._allow_paid:
+                await FreeModelGuard(
+                    self._base_url, client, auth_headers(self._api_key)
+                ).ensure_free(self._model)
             # `kilo-auto/free` is a router over whatever free models are currently
             # available. Individual model ids are temporary, so we always retry the
             # router itself rather than switching to a hardcoded model id.
@@ -274,16 +277,19 @@ class OpenAICompatibleProvider:
             raise ProviderError(f"gateway request failed: {exc}") from exc
 
 
-def create_provider() -> OpenAICompatibleProvider:
+def create_provider(
+    model: str | None = None, allow_paid: bool = False
+) -> OpenAICompatibleProvider:
     """Build the gateway provider from non-secret config and the OS credential store."""
     api_key = get_kilo_key()
     if not api_key:
         raise ProviderError(
-            "Kilo API key not found. Run scripts/set-kilo-key.ps1 to store it "
-            "in Windows Credential Manager."
+            "Kilo API key not found. Add it in Settings in the desktop app, "
+            "or run scripts/set-kilo-key.ps1."
         )
     return OpenAICompatibleProvider(
         base_url=os.environ.get(BASE_URL_ENV, DEFAULT_BASE_URL),
-        model=os.environ.get(MODEL_ENV, DEFAULT_MODEL),
+        model=model or os.environ.get(MODEL_ENV, DEFAULT_MODEL),
         api_key=api_key,
+        allow_paid=allow_paid,
     )

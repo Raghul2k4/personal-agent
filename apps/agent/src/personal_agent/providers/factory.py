@@ -12,11 +12,13 @@ PROVIDER_ENV = "AGENT_PROVIDER"
 DEFAULT_PROVIDER = "openai"
 
 
-def get_provider() -> ModelProvider:
+def get_provider(
+    model: str | None = None, allow_paid: bool = False
+) -> ModelProvider:
     """Return the configured provider. Unknown values fail closed."""
     name = os.environ.get(PROVIDER_ENV, DEFAULT_PROVIDER).strip().lower()
     if name == "mock":
         return MockProvider()
     if name == "openai":
-        return create_provider()
+        return create_provider(model=model, allow_paid=allow_paid)
     raise ProviderError(f"unknown provider: {name!r}")

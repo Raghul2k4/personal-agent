@@ -250,6 +250,18 @@ SUMMARIES_DOWN = """
 DROP TABLE IF EXISTS conversation_summaries;
 """
 
+PREFERENCES_UP = """
+CREATE TABLE IF NOT EXISTS agent_preferences (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+"""
+
+PREFERENCES_DOWN = """
+DROP TABLE IF EXISTS agent_preferences;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
@@ -261,4 +273,5 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("008_mobile", MOBILE_UP, MOBILE_DOWN),
     ("009_connectors", CONNECTORS_UP, CONNECTORS_DOWN),
     ("010_summaries", SUMMARIES_UP, SUMMARIES_DOWN),
+    ("011_preferences", PREFERENCES_UP, PREFERENCES_DOWN),
 )

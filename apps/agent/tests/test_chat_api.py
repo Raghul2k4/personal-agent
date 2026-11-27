@@ -216,7 +216,7 @@ def test_stream_sends_previous_turns_to_the_model(
             yield StreamChunk(text="ok")
 
     monkeypatch.setattr(
-        "personal_agent.api.streaming.get_provider", lambda: RecordingProvider()
+        "personal_agent.api.streaming.get_provider", lambda **kw: RecordingProvider()
     )
 
     def turn(message: str, conversation_id: str | None = None) -> str:
@@ -245,7 +245,7 @@ def test_long_conversation_gets_a_rolling_summary(
             yield StreamChunk(text="ok")
 
     monkeypatch.setattr(
-        "personal_agent.api.streaming.get_provider", lambda: FakeProvider()
+        "personal_agent.api.streaming.get_provider", lambda **kw: FakeProvider()
     )
 
     conversation_id: str | None = None

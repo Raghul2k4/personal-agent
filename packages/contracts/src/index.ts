@@ -140,6 +140,31 @@ export interface AgentSettings {
   hasApiKey: boolean;
 }
 
+/** User-controlled companion behaviour. */
+export interface Personality {
+  name: string;
+  tone: string;
+  verbosity: string;
+  boundaries: string;
+  instructions: string;
+}
+
+/** Per-workload model selection. */
+export interface ModelRouting {
+  conversation: string;
+  planning: string;
+  coding: string;
+  vision: string;
+  allowPaid: boolean;
+}
+
+/** A model offered by the gateway. */
+export interface AvailableModel {
+  id: string;
+  name: string;
+  free: boolean;
+}
+
 /** What the model currently sees for a conversation. */
 export interface ConversationContext {
   approxTokens: number;
@@ -220,6 +245,7 @@ export type ChatEvent =
       approvalId: string;
       tool: string;
       args: Record<string, unknown>;
+      reason: string;
     }
   | {
       type: "approval-resolved";
@@ -233,6 +259,8 @@ export type ChatEvent =
       tool: string;
       ok: boolean;
       message: string;
+      args: Record<string, unknown>;
+      durationMs: number;
     }
   | { type: "task-started"; taskId: string; description: string }
   | {

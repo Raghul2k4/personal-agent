@@ -9,6 +9,7 @@ import time
 from contextlib import asynccontextmanager
 from typing import Annotated
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -63,6 +64,14 @@ from personal_agent.mobile.store import (
 from personal_agent.mobile.store import (
     list_tasks as list_mobile_tasks,
 )
+from personal_agent.preferences import (
+    ModelRouting,
+    Personality,
+    get_models,
+    get_personality,
+    save_models,
+    save_personality,
+)
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import PROVIDER_ENV, get_provider
 from personal_agent.providers.openai_compatible import (
@@ -70,6 +79,7 @@ from personal_agent.providers.openai_compatible import (
     DEFAULT_BASE_URL,
     DEFAULT_MODEL,
     MODEL_ENV,
+    auth_headers,
 )
 from personal_agent.runtime import broker, cancellations, monitoring
 from personal_agent.security.audit import list_audit, resolve_approval
@@ -97,6 +107,7 @@ from .schemas import (
     AutomationRecord,
     AutomationRunRecord,
     AutomationUpdateRequest,
+    AvailableModelRecord,
     CalendarEventRecord,
     CalendarModeRequest,
     ChatRequest,
@@ -119,8 +130,10 @@ from .schemas import (
     MobileApprovalRequest,
     MobilePairRequest,
     MobileTaskRequest,
+    ModelRoutingRecord,
     MonitoringSettingsRecord,
     NotificationRecord,
+    PersonalityRecord,
     SettingsRecord,
     TaskDetail,
     TaskRecord,
@@ -208,6 +221,57 @@ def create_app() -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return _settings()
+
+    @app.get("/settings/personality", dependencies=[Depends(verify_token)])
+    def get_personality_settings() -> PersonalityRecord:
+        return PersonalityRecord(**vars(get_personality()))
+
+    @app.put("/settings/personality", dependencies=[Depends(verify_token)])
+    def put_personality_settings(payload: PersonalityRecord) -> PersonalityRecord:
+        save_personality(Personality(**payload.model_dump()))
+        return PersonalityRecord(**vars(get_personality()))
+
+    @app.get("/settings/models", dependencies=[Depends(verify_token)])
+    def get_model_settings() -> ModelRoutingRecord:
+        return ModelRoutingRecord(**vars(get_models()))
+
+    @app.put("/settings/models", dependencies=[Depends(verify_token)])
+    def put_model_settings(payload: ModelRoutingRecord) -> ModelRoutingRecord:
+        save_models(ModelRouting(**payload.model_dump()))
+        return ModelRoutingRecord(**vars(get_models()))
+
+    @app.get("/settings/models/available", dependencies=[Depends(verify_token)])
+    def available_models() -> list[AvailableModelRecord]:
+        """Model list from the gateway, marked free/paid via pricing metadata."""
+        key = get_kilo_key()
+        if not key:
+            raise HTTPException(status_code=400, detail="Gateway key not configured")
+        base = os.environ.get(BASE_URL_ENV, DEFAULT_BASE_URL)
+        try:
+            response = httpx.get(
+                f"{base}/models", headers=auth_headers(key), timeout=20
+            )
+            response.raise_for_status()
+            items = response.json().get("data", [])
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        records: list[AvailableModelRecord] = []
+        for item in items:
+            pricing = item.get("pricing") or {}
+            try:
+                free = float(pricing.get("prompt", 1)) == 0 and float(
+                    pricing.get("completion", 1)
+                ) == 0
+            except (TypeError, ValueError):
+                free = False
+            records.append(
+                AvailableModelRecord(
+                    id=str(item.get("id", "")),
+                    name=str(item.get("name", item.get("id", ""))),
+                    free=free,
+                )
+            )
+        return records[:200]
 
     @app.get("/connectors/google/status", dependencies=[Depends(verify_token)])
     def connector_google_status() -> GoogleConnectorStatus:

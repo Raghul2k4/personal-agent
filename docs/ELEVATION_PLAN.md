@@ -62,16 +62,20 @@ look and behave like something you can confidently show a client.
 6. Verification: 103 Python tests including summary generation and context
    endpoint; UI checked in the browser with a real memory entry.
 
-### P1 — Presence and personality (2–3 weeks)
-1. Personality editor: tone, verbosity, name, boundaries, custom instructions —
-   stored in SQLite, applied to the system prompt.
-2. Model routing panel: separate conversation / planning / coding / vision model
-   selections, all constrained to free models unless the user opts in.
-3. Rich tool timeline in chat: collapsible calls with args, duration, result,
-   retries; inline approval with "why is this needed?".
-4. Quick actions and proactive suggestions based on calendar/memory.
-5. Acceptance: a client can change personality and model without touching env
-   vars; every tool call is explainable after the fact.
+### P1 — Presence and personality — **implemented**
+1. ✅ Personality editor: name, tone, verbosity, boundaries and custom
+   instructions stored in SQLite (migration `011_preferences`) and applied to
+   every system prompt.
+2. ✅ Model routing panel: conversation / planning / coding / vision selections
+   from the gateway model list, free by default with an explicit paid opt-in.
+   Conversation and planning/summary calls now use their routed models.
+3. ✅ Rich tool timeline: collapsible calls with arguments, duration and result;
+   approval cards now explain why the action needs permission.
+4. ✅ Context-aware suggestions: Google Calendar/Gmail prompts appear when the
+   connector is connected.
+5. Acceptance: personality and model changes take effect on the next message
+   with no env vars; every tool call is explainable after the fact. Vision and
+   coding routing are stored but only used once those workloads exist.
 
 ### P2 — Real operator capability (3–4 weeks)
 1. Window control: enumerate, focus, minimize/maximize, close (with approval).

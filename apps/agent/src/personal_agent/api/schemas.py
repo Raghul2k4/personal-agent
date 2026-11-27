@@ -197,6 +197,28 @@ class KiloKeyRequest(ContractModel):
     key: str = Field(min_length=1)
 
 
+class PersonalityRecord(ContractModel):
+    name: str
+    tone: str
+    verbosity: str
+    boundaries: str
+    instructions: str
+
+
+class ModelRoutingRecord(ContractModel):
+    conversation: str
+    planning: str
+    coding: str
+    vision: str
+    allow_paid: bool
+
+
+class AvailableModelRecord(ContractModel):
+    id: str
+    name: str
+    free: bool
+
+
 class ConversationContext(ContractModel):
     """Non-secret view of what the model currently sees for a conversation."""
 

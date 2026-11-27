@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
+import time
 from collections.abc import AsyncIterator, Callable
 
 from personal_agent.agent.graph import run_graph
 from personal_agent.mcp.router import select_tools
 from personal_agent.memory.extract import extract_memories
 from personal_agent.memory.store import save_memory, search_memories
+from personal_agent.preferences import get_models, system_prompt
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import get_provider
 from personal_agent.runtime import broker, cancellations, registry
@@ -132,17 +133,17 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                 "content": memory.content,
             }
         )
-    system_parts: list[str] = []
-    personality = os.environ.get("AGENT_PERSONALITY", "").strip()
-    if personality:
-        system_parts.append(f"Personality: {personality}")
+    routing = get_models()
+    system_parts: list[str] = [system_prompt()]
     recalled = search_memories(message, limit=3)
     if recalled:
         system_parts.append(
             "Relevant memories:\n"
             + "\n".join(f"- {item[0].content}" for item in recalled)
         )
-    provider = get_provider()
+    provider = get_provider(
+        model=routing.conversation, allow_paid=routing.allow_paid
+    )
     # Compact older turns once enough new messages have accumulated. The
     # summary is stored in SQLite so it survives restarts and is inspectable.
     with open_database() as connection:
@@ -153,7 +154,10 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
         cut = max(0, len(all_messages) - KEEP_RECENT)
         older = all_messages[:cut]
         if older:
-            summary_text = await _make_summary(older, provider)
+            planning_provider = get_provider(
+                model=routing.planning, allow_paid=routing.allow_paid
+            )
+            summary_text = await _make_summary(older, planning_provider)
             with open_database() as connection:
                 save_summary(connection, conversation_id, summary_text, older[-1].id)
             up_to = older[-1].id
@@ -215,6 +219,10 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                     "approvalId": approval.id,
                     "tool": approval.tool,
                     "args": approval.args,
+                    "reason": (
+                        f"{approval.tool} is a {approval.action_class} action. "
+                        "Approve only if you intended this operation."
+                    ),
                 }
             )
             approval_result = await broker.wait_until(
@@ -233,6 +241,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                 return {"reply": reply, "error": None, "cancelled": True}
 
         captured: list[str] = []
+        started_at = time.monotonic()
         result = await registry.finish(
             prepared,
             approval_result,
@@ -258,6 +267,8 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                 "tool": call.name,
                 "ok": result.ok,
                 "message": result.message,
+                "args": prepared.args,
+                "durationMs": round((time.monotonic() - started_at) * 1000),
             }
         )
 

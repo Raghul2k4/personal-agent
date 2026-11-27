@@ -68,6 +68,16 @@ def test_rollback_is_reversible(db: Path) -> None:
         }
     assert {"audit_log", "approvals"} <= tables
 
+    assert rollback_last(db) == "011_preferences"
+    with open_database(db) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+    assert "agent_preferences" not in tables
+
     assert rollback_last(db) == "010_summaries"
     with open_database(db) as connection:
         tables = {

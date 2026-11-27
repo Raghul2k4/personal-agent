@@ -948,6 +948,104 @@ pub struct GoogleConnectWire {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PersonalityWire {
+    pub name: String,
+    pub tone: String,
+    pub verbosity: String,
+    pub boundaries: String,
+    pub instructions: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelRoutingWire {
+    pub conversation: String,
+    pub planning: String,
+    pub coding: String,
+    pub vision: String,
+    pub allow_paid: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AvailableModelWire {
+    pub id: String,
+    pub name: String,
+    pub free: bool,
+}
+
+pub async fn get_personality_impl() -> Result<PersonalityWire, String> {
+    api_request::<PersonalityWire>(reqwest::Method::GET, "/settings/personality", None).await
+}
+
+pub async fn set_personality_impl(value: PersonalityWire) -> Result<PersonalityWire, String> {
+    let token = session_token()?;
+    reqwest::Client::new()
+        .put(format!("{}/settings/personality", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&value)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?
+        .json::<PersonalityWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn get_model_routing_impl() -> Result<ModelRoutingWire, String> {
+    api_request::<ModelRoutingWire>(reqwest::Method::GET, "/settings/models", None).await
+}
+
+pub async fn set_model_routing_impl(value: ModelRoutingWire) -> Result<ModelRoutingWire, String> {
+    let token = session_token()?;
+    reqwest::Client::new()
+        .put(format!("{}/settings/models", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&value)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?
+        .json::<ModelRoutingWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn available_models_impl() -> Result<Vec<AvailableModelWire>, String> {
+    api_request::<Vec<AvailableModelWire>>(
+        reqwest::Method::GET,
+        "/settings/models/available",
+        None,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn get_personality() -> Result<PersonalityWire, String> {
+    get_personality_impl().await
+}
+
+#[tauri::command]
+async fn set_personality(value: PersonalityWire) -> Result<PersonalityWire, String> {
+    set_personality_impl(value).await
+}
+
+#[tauri::command]
+async fn get_model_routing() -> Result<ModelRoutingWire, String> {
+    get_model_routing_impl().await
+}
+
+#[tauri::command]
+async fn set_model_routing(value: ModelRoutingWire) -> Result<ModelRoutingWire, String> {
+    set_model_routing_impl(value).await
+}
+
+#[tauri::command]
+async fn list_available_models() -> Result<Vec<AvailableModelWire>, String> {
+    available_models_impl().await
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConversationContextWire {
     pub approx_tokens: i64,
     pub message_count: i64,
@@ -1259,6 +1357,11 @@ pub fn run() {
             get_settings,
             set_kilo_key,
             get_conversation_context,
+            get_personality,
+            set_personality,
+            get_model_routing,
+            set_model_routing,
+            list_available_models,
             google_connector_status,
             google_set_client_id,
             google_set_client_secret,

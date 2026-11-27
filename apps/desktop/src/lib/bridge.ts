@@ -10,6 +10,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
   AgentSettings,
+  AvailableModel,
+  ModelRouting,
+  Personality,
   AutomationRecord,
   AutomationRunRecord,
   CalendarEventRecord,
@@ -131,6 +134,22 @@ async function bridge<T>(
       });
     case "google_disconnect":
       return http<T>("/connectors/google/disconnect", { method: "POST" });
+    case "get_personality":
+      return http<T>("/settings/personality");
+    case "set_personality":
+      return http<T>("/settings/personality", {
+        method: "PUT",
+        body: JSON.stringify(args.value),
+      });
+    case "get_model_routing":
+      return http<T>("/settings/models");
+    case "set_model_routing":
+      return http<T>("/settings/models", {
+        method: "PUT",
+        body: JSON.stringify(args.value),
+      });
+    case "list_available_models":
+      return http<T>("/settings/models/available");
     case "get_settings":
       return http<T>("/settings");
     case "set_kilo_key":
@@ -306,6 +325,26 @@ export function decideApproval(
   remember: boolean,
 ): Promise<void> {
   return bridge<void>("decide_approval", { approvalId, approved, remember });
+}
+
+export function getPersonality(): Promise<Personality> {
+  return bridge<Personality>("get_personality");
+}
+
+export function setPersonality(value: Personality): Promise<Personality> {
+  return bridge<Personality>("set_personality", { value });
+}
+
+export function getModelRouting(): Promise<ModelRouting> {
+  return bridge<ModelRouting>("get_model_routing");
+}
+
+export function setModelRouting(value: ModelRouting): Promise<ModelRouting> {
+  return bridge<ModelRouting>("set_model_routing", { value });
+}
+
+export function listAvailableModels(): Promise<AvailableModel[]> {
+  return bridge<AvailableModel[]>("list_available_models");
 }
 
 export function getConversationContext(conversationId: string): Promise<ConversationContext> {

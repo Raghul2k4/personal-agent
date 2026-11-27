@@ -5,6 +5,15 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (P1 — presence and personality)
+
+- Personality editor and per-workload model routing stored in SQLite
+  (migration `011_preferences`), with gateway model discovery and free-by-default
+  enforcement.
+- Rich tool call cards in chat showing arguments, duration and result.
+- Approval prompts explain why a tool needs permission.
+- Context-aware suggestions when the Google connector is connected.
+
 ### Added (P0 — continuity and trust)
 
 - Rolling conversation summaries stored in SQLite (migration `010_summaries`),

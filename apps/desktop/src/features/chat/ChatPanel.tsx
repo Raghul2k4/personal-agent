@@ -17,6 +17,7 @@ import {
   cancelTask,
   decideApproval,
   getConversationContext,
+  getGoogleStatus,
   sendMessage,
   subscribeChatEvents,
 } from "@/lib/bridge";
@@ -26,6 +27,8 @@ interface ToolTrace {
   tool: string;
   ok: boolean;
   message: string;
+  args?: Record<string, unknown>;
+  durationMs?: number;
 }
 
 interface Entry {
@@ -40,6 +43,7 @@ interface ApprovalRequest {
   id: string;
   tool: string;
   args: Record<string, unknown>;
+  reason: string;
 }
 
 interface ChatPanelProps {
@@ -58,7 +62,7 @@ function toEntries(messages: MessageRecord[]): Entry[] {
   }));
 }
 
-const SUGGESTIONS = [
+const BASE_SUGGESTIONS = [
   "What can you do?",
   "Open Notepad for me",
   "What's my system status?",
@@ -81,6 +85,7 @@ export function ChatPanel({
   const [speaking, setSpeaking] = useState(false);
   const [context, setContext] = useState<ConversationContext | null>(null);
   const [taskId, setTaskId] = useState<string | null>(null);
+  const [googleConnected, setGoogleConnected] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(
     () => localStorage.getItem("voice-auto") === "true",
   );
@@ -92,6 +97,12 @@ export function ChatPanel({
   useEffect(() => {
     setEntries(toEntries(initialMessages));
   }, [initialMessages]);
+
+  useEffect(() => {
+    getGoogleStatus()
+      .then((value) => setGoogleConnected(value.connected))
+      .catch(() => setGoogleConnected(false));
+  }, []);
 
   useEffect(() => {
     if (!conversationId) {
@@ -137,6 +148,8 @@ export function ChatPanel({
                       tool: event.tool,
                       ok: event.ok,
                       message: event.message,
+                      args: event.args,
+                      durationMs: event.durationMs,
                     },
                   ],
                 }
@@ -163,6 +176,7 @@ export function ChatPanel({
           id: event.approvalId,
           tool: event.tool,
           args: event.args,
+          reason: event.reason,
         });
       }
       if (event.type === "approval-resolved") setApproval(null);
@@ -350,7 +364,12 @@ export function ChatPanel({
               </p>
             </div>
             <div className="flex max-w-lg flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map((suggestion) => (
+              {[
+                ...BASE_SUGGESTIONS,
+                ...(googleConnected
+                  ? ["What's on my Google Calendar?", "Search my Gmail for invoices"]
+                  : []),
+              ].map((suggestion) => (
                 <button
                   key={suggestion}
                   type="button"
@@ -406,21 +425,38 @@ export function ChatPanel({
                   )}
                 </div>
                 {entry.tools && entry.tools.length > 0 && (
-                  <div className="mt-2 flex flex-wrap justify-start gap-1.5">
+                  <div className="mt-2 space-y-1.5">
                     {entry.tools.map((tool, index) => (
-                      <span
+                      <details
                         key={index}
-                        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] ${
+                        className={`rounded-md border ${
                           tool.ok
-                            ? "border-success/25 bg-success/5 text-success"
-                            : "border-danger/25 bg-danger/5 text-danger"
+                            ? "border-success/25 bg-success/5"
+                            : "border-danger/25 bg-danger/5"
                         }`}
-                        title={tool.message}
                       >
-                        <Wrench size={10} />
-                        {tool.tool}
-                        {tool.ok ? <Check size={10} /> : <CircleAlert size={10} />}
-                      </span>
+                        <summary
+                          className={`flex cursor-pointer items-center gap-1.5 px-2 py-1 text-[10px] ${
+                            tool.ok ? "text-success" : "text-danger"
+                          }`}
+                        >
+                          <Wrench size={10} />
+                          <span className="font-medium">{tool.tool}</span>
+                          {tool.durationMs !== undefined && (
+                            <span className="opacity-60">{tool.durationMs}ms</span>
+                          )}
+                          {tool.ok ? <Check size={10} /> : <CircleAlert size={10} />}
+                          <span className="ml-auto opacity-50">details</span>
+                        </summary>
+                        <div className="space-y-1 border-t border-white/5 px-2 py-1.5 text-[10px] text-muted">
+                          {tool.args && Object.keys(tool.args).length > 0 && (
+                            <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono">
+                              {JSON.stringify(tool.args)}
+                            </pre>
+                          )}
+                          <p className="break-words">{tool.message}</p>
+                        </div>
+                      </details>
                     ))}
                   </div>
                 )}
@@ -471,7 +507,10 @@ export function ChatPanel({
                 {approval.tool}
               </Badge>
             </div>
-            <p className="mt-2 break-all font-mono text-[10px] text-muted">
+            <p className="mt-2 text-[11px] leading-relaxed text-white/70">
+              {approval.reason}
+            </p>
+            <p className="mt-1.5 break-all font-mono text-[10px] text-muted">
               {JSON.stringify(approval.args)}
             </p>
             <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-[11px] text-muted">
