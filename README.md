@@ -42,11 +42,16 @@ Pop-Location
 .\scripts\dev.ps1
 ```
 
-`dev.ps1` starts the Python bridge with a freshly generated session token, loads the
-Visual Studio environment, and then starts Tauri so the MSVC linker is available.
-The token lives in the parent shell and the two local processes for the native app.
-`dev.ps1` also exports it as `VITE_AGENT_SESSION_TOKEN` **only** for the optional
-browser preview. The Kilo API key is read from Windows Credential Manager by the
+`dev.ps1` reuses an already-running local bridge when its token still works;
+otherwise it starts one with a token saved in the gitignored `.dev-token` file.
+If the installed app's `agent.exe` owns port 8787, dev mode stops it (reopen the
+installed app later to restore it). It also clears a stale Vite server on 1420.
+Use `.\scripts\dev.ps1 -SkipTauri` to start/check only the bridge.
+
+`dev.ps1` loads the Visual Studio environment and then starts Tauri so the MSVC
+linker is available. The token lives in the parent shell and the two local
+processes for the native app. It is exported as `VITE_AGENT_SESSION_TOKEN`
+**only** for the optional browser preview. The Kilo API key is read from Windows Credential Manager by the
 Python provider adapter. The model defaults to `kilo-auto/free` (free models only).
 The router is retried on HTTP 429; if it stays rate-limited, set `AGENT_MODEL` to a
 currently free model ID from the gateway's `GET /models` endpoint.

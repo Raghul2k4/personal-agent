@@ -13,6 +13,7 @@ __pycache__/
 *.egg-info/
 
 # Local state and secrets
+.dev-token
 .env
 .env.*
 !.env.example
