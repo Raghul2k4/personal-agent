@@ -71,14 +71,43 @@ def _from_registry(name: str) -> str | None:
         import winreg
     except ImportError:
         return None
+    candidates = [name, name.replace(" ", "")]
     for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for candidate in candidates:
+            try:
+                key = winreg.OpenKey(
+                    root,
+                    rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{candidate}.exe",
+                )
+                value, _ = winreg.QueryValueEx(key, None)
+                return str(value).strip('"')
+            except OSError:
+                continue
+        # Dynamic fallback: scan registered App Paths subkeys for a substring match
+        # (e.g. "visual studio code" or "obs" -> matching installed exe).
         try:
-            key = winreg.OpenKey(
-                root,
-                rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{name}.exe",
+            app_paths = winreg.OpenKey(
+                root, r"Software\Microsoft\Windows\CurrentVersion\App Paths"
             )
-            value, _ = winreg.QueryValueEx(key, None)
-            return str(value).strip('"')
+            index = 0
+            while True:
+                try:
+                    subkey_name = winreg.EnumKey(app_paths, index)
+                    index += 1
+                except OSError:
+                    break
+                stem = subkey_name.lower().removesuffix(".exe")
+                if stem == name or stem == name.replace(" ", "") or (
+                    len(name) >= 3 and name.replace(" ", "") in stem
+                ):
+                    try:
+                        sub = winreg.OpenKey(app_paths, subkey_name)
+                        value, _ = winreg.QueryValueEx(sub, None)
+                        resolved = str(value).strip('"')
+                        if resolved.lower().endswith(".exe"):
+                            return resolved
+                    except OSError:
+                        continue
         except OSError:
             continue
     return None
@@ -115,22 +144,20 @@ def resolve_app(app: str) -> str | None:
     name = _safe_name(app)
     if not name or name in DENIED:
         return None
-    # Never accept paths or command-line fragments from the model.
-    if any(part in name for part in ("\\", "/", "..", " ", "-", "&", "|", ";")):
-        # Multi-word names are allowed only from the built-in map.
-        executable = next(
-            (value for key, value in ALLOWED_APPS.items() if " " in key and key == name),
-            None,
-        )
-        if executable is None:
-            return None
-    else:
-        executable = ALLOWED_APPS.get(name)
+    # Never accept paths, flags, or shell metacharacters from the model.
+    if any(part in name for part in ("\\", "/", "..", "-", "&", "|", ";", ":", '"', "'")):
+        return None
+    # Reject multi-word inputs that contain any denied token (e.g. "cmd prompt").
+    words = name.split()
+    if any(word in DENIED for word in words):
+        return None
+
+    executable = ALLOWED_APPS.get(name)
     if executable is None:
         executable = _from_registry(name)
     if executable is None:
-        found = shutil.which(f"{name}.exe")
-        executable = found
+        compact = name.replace(" ", "")
+        executable = shutil.which(f"{compact}.exe") or shutil.which(f"{name}.exe")
     if not executable:
         return None
     # A resolved result must be an executable, not an arbitrary string.

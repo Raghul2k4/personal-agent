@@ -83,17 +83,21 @@ def test_tool_can_be_disabled_and_still_reachable_directly(db: MCPManager) -> No
         asyncio.run(db.call_tool(tool.id, {"text": "hi"}))
 
 
-def test_router_only_exposes_relevant_tools() -> None:
+def test_router_exposes_all_when_within_limit_and_ranks_on_overflow() -> None:
     definitions = [
         {"type": "function", "function": {"name": "search_files", "description": "Find files"}},
         {"type": "function", "function": {"name": "run_terminal", "description": "Run PowerShell"}},
         {"type": "function", "function": {"name": "mcp_demo_echo", "description": "Echo text"}},
     ]
-    chosen = select_tools("search for notes", definitions)
+    # Small catalogs are exposed in full so phrasing never hides tools.
+    assert select_tools("hello", definitions) == definitions
+
+    # When the catalog exceeds max_tools, relevance ranking trims it.
+    chosen = select_tools("search for notes", definitions, max_tools=1)
     assert [item["function"]["name"] for item in chosen] == ["search_files"]
 
-    fallback = select_tools("hello", definitions)
-    assert len(fallback) <= 6
+    fallback = select_tools("hello", definitions, max_tools=2)
+    assert len(fallback) == 2
     assert fallback[0] is definitions[0]
 
 
@@ -134,7 +138,7 @@ def test_schedule_wording_selects_calendar_tools() -> None:
             },
         },
     ]
-    chosen = select_tools("check my schedule tomorrow", defs)
+    chosen = select_tools("check my schedule tomorrow", defs, max_tools=1)
     assert [d["function"]["name"] for d in chosen] == ["google_calendar_events"]
 
 

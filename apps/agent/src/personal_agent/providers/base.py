@@ -21,6 +21,9 @@ class Message:
 
     role: str
     content: str
+    tool_call_id: str | None = None
+    name: str | None = None
+    tool_calls: tuple[ToolCall, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)

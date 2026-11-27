@@ -19,9 +19,11 @@ from personal_agent.tools.launch_app import LaunchApplicationTool
 from personal_agent.tools.open_url import OpenUrlTool
 from personal_agent.tools.read_file import ReadFileTool
 from personal_agent.tools.registry import ToolRegistry
+from personal_agent.tools.screen import ScreenCaptureTool
 from personal_agent.tools.search_files import SearchFilesTool
 from personal_agent.tools.system import SystemStatusTool
 from personal_agent.tools.terminal import TerminalTool
+from personal_agent.tools.windows import WindowControlTool
 
 
 class ApprovalBroker:
@@ -104,6 +106,8 @@ registry = ToolRegistry()
 registry.register(OpenUrlTool())          # web/URL first — most common need
 registry.register(LaunchApplicationTool())
 registry.register(SearchFilesTool())
+registry.register(ScreenCaptureTool())
+registry.register(WindowControlTool())
 registry.register(ReadFileTool())
 registry.register(TerminalTool())
 registry.register(SystemStatusTool())

@@ -138,6 +138,24 @@ class FreeModelGuard:
             raise ProviderError(f"model {model} is not free; refusing it")
 
 
+def _serialize_message(message: Message) -> dict[str, object]:
+    item: dict[str, object] = {"role": message.role, "content": message.content}
+    if message.tool_call_id:
+        item["tool_call_id"] = message.tool_call_id
+    if message.name:
+        item["name"] = message.name
+    if message.tool_calls:
+        item["tool_calls"] = [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.name, "arguments": call.arguments},
+            }
+            for call in message.tool_calls
+        ]
+    return item
+
+
 class OpenAICompatibleProvider:
     """Streams deltas from any OpenAI-compatible chat-completions endpoint."""
 
@@ -204,7 +222,7 @@ class OpenAICompatibleProvider:
     ) -> AsyncIterator[StreamChunk]:
         payload: dict[str, object] = {
             "model": model,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": [_serialize_message(m) for m in messages],
             "stream": True,
         }
         if tools:

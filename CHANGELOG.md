@@ -5,6 +5,15 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (P2 — operator capability, part 1)
+
+- `screen_capture`: dependency-free Windows GDI screenshot encoded as PNG and
+  described by the configured vision model; approval-gated because it captures
+  the whole screen.
+- `window_control`: list/focus/minimize/maximize/close windows by name; closing
+  requires approval.
+- Tool cards now display the risk class alongside arguments, duration and result.
+
 ### Added (Open URL tool)
 
 - `open_url` resolves site names, bare domains, full URLs and search queries,

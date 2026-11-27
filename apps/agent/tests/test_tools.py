@@ -135,3 +135,14 @@ def test_app_launcher_resolves_names_but_not_paths(monkeypatch: pytest.MonkeyPat
     assert resolve_app("notepad.exe --evil") is None
     assert resolve_app("powershell") is None
     assert resolve_app("cmd") is None
+    assert resolve_app("cmd prompt") is None
+
+
+def test_app_launcher_supports_dynamic_multiword_registry_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "personal_agent.tools.launch_app._from_registry",
+        lambda name: r"C:\Apps\OBS\obs64.exe" if name == "obs studio" else None,
+    )
+    assert resolve_app("OBS Studio") == r"C:\Apps\OBS\obs64.exe"

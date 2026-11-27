@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-DEFAULT_MAX_TOOLS = 6
+DEFAULT_MAX_TOOLS = 24
 
 # Questions about the agent's own capabilities must expose the whole catalogue,
 # otherwise the model truthfully reports only the few tools it was shown and
@@ -47,13 +47,13 @@ def select_tools(
     definitions: list[dict[str, object]],
     max_tools: int = DEFAULT_MAX_TOOLS,
 ) -> list[dict[str, object]]:
-    """Rank tools by token overlap with the user's message.
+    """Return all tools when the catalog fits; otherwise rank by relevance.
 
-    Capability questions get the full catalogue so the model never claims a
-    tool is missing. Otherwise only the top matches are exposed; if nothing
-    matches, a small default subset is returned rather than the entire list.
+    Only trims when the total number of registered tools (e.g. with many MCP
+    servers) exceeds ``max_tools``, so the LLM is never artificially blinded to
+    available tools because of phrasing.
     """
-    if CAPABILITY_PATTERN.search(message.lower()):
+    if len(definitions) <= max_tools or CAPABILITY_PATTERN.search(message.lower()):
         return list(definitions)
 
     tokens = {token for token in re.findall(r"\w+", message.lower()) if len(token) > 2}

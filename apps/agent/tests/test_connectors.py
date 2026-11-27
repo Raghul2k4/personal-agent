@@ -75,3 +75,52 @@ def test_tools_report_missing_connector(monkeypatch: pytest.MonkeyPatch) -> None
     results = asyncio.run(run())
     assert all(not result.ok for result in results)
     assert all("not connected" in result.message for result in results)
+
+
+def test_gmail_search_fetches_subject_sender_and_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import base64
+
+    import httpx
+
+    monkeypatch.setattr("personal_agent.tools.google.access_token", lambda: "tok")
+    encoded_body = base64.urlsafe_b64encode(b"Hi, meeting is at 4pm.").decode("ascii")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/messages"):
+            return httpx.Response(200, json={"messages": [{"id": "m1", "threadId": "t1"}]})
+        if request.url.path.endswith("/messages/m1"):
+            return httpx.Response(
+                200,
+                json={
+                    "id": "m1",
+                    "snippet": "Hi, meeting",
+                    "payload": {
+                        "mimeType": "text/plain",
+                        "headers": [
+                            {"name": "Subject", "value": "Project Sync"},
+                            {"name": "From", "value": "alice@example.com"},
+                            {"name": "Date", "value": "Fri, 27 Nov 2026 10:00:00 +0530"},
+                        ],
+                        "body": {"data": encoded_body},
+                    },
+                },
+            )
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    real_client = httpx.AsyncClient
+
+    class PatchedClient(real_client):
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            kwargs["transport"] = transport
+            super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("personal_agent.tools.google.httpx.AsyncClient", PatchedClient)
+
+    result = asyncio.run(GoogleGmailSearchTool().execute({}))
+    assert result.ok is True
+    assert "Project Sync" in result.message
+    assert "alice@example.com" in result.message
+    assert "Hi, meeting is at 4pm." in result.message

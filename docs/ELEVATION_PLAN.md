@@ -77,15 +77,21 @@ look and behave like something you can confidently show a client.
    with no env vars; every tool call is explainable after the fact. Vision and
    coding routing are stored but only used once those workloads exist.
 
-### P2 — Real operator capability (3–4 weeks)
-1. Window control: enumerate, focus, minimize/maximize, close (with approval).
-2. Screen capture + vision model → describe UI, read errors, guide clicks.
-3. Playwright browser automation: navigate, extract, fill forms; payments and
+### P2 — Real operator capability — **in progress**
+1. ✅ Window control: list/focus/minimize/maximize/close (close requires approval).
+2. ✅ Screen capture + vision: pure-GDI PNG capture sent to the configured
+   vision model (`nvidia/nemotron-3.5-super-vl:free`); capture is approval-gated.
+   Verified live against the gateway.
+3. ⬜ Playwright browser automation: navigate, extract, fill forms; payments and
    submissions always require approval.
-4. File intelligence: PDF/DOCX/XLSX/CSV readers, summarisation, report generation.
-5. Terminal UX: command preview, risk badge, streamed output, one-click cancel.
-6. Acceptance: "check my screen and tell me why this dialog failed" works;
-   "find the invoice PDFs from last month and summarise them" works.
+4. ⬜ File intelligence: PDF/DOCX/XLSX/CSV readers, summarisation, report generation.
+5. ✅ Terminal/tool UX: risk badge, arguments, duration and result on every tool
+   call; cancel on running tasks was added in P0.
+6. Acceptance: "check my screen" works; "find the invoice PDFs from last month
+   and summarise them" is still pending item 4.
+
+Note: free vision models can misread small text and occasionally hallucinate
+UI details. Screen descriptions should be treated as assistive, not authoritative.
 
 ### P3 — Productivity that actually delivers (2–3 weeks)
 1. Scheduling engine: constraints (protected focus blocks, max daily load,

@@ -260,6 +260,7 @@ export type ChatEvent =
       ok: boolean;
       message: string;
       args: Record<string, unknown>;
+      risk: string;
       durationMs: number;
     }
   | { type: "task-started"; taskId: string; description: string }

@@ -6,6 +6,9 @@ needed. Nothing is cached in the model context beyond the small response text.
 
 from __future__ import annotations
 
+import asyncio
+import base64
+
 import httpx
 
 from personal_agent.google_auth import ConnectorError, access_token
@@ -64,17 +67,76 @@ class GoogleCalendarEventsTool(Tool):
         return ToolResult(True, "\n".join(lines))
 
 
+def _extract_body(payload: dict[str, object]) -> str:
+    """Extract a plain-text body preview from a Gmail message payload."""
+    mime = str(payload.get("mimeType", ""))
+    body = payload.get("body")
+    if isinstance(body, dict) and body.get("data") and mime == "text/plain":
+        raw = str(body["data"])
+        try:
+            decoded = base64.urlsafe_b64decode(raw + "==").decode("utf-8", errors="replace")
+            return decoded.strip()
+        except Exception:
+            return ""
+    parts = payload.get("parts")
+    if isinstance(parts, list):
+        for part in parts:
+            if isinstance(part, dict):
+                text = _extract_body(part)
+                if text:
+                    return text
+    return ""
+
+
+def _format_gmail_message(msg: dict[str, object], index: int) -> str:
+    payload = msg.get("payload")
+    headers: dict[str, str] = {}
+    body_text = ""
+    if isinstance(payload, dict):
+        raw_headers = payload.get("headers")
+        if isinstance(raw_headers, list):
+            for header in raw_headers:
+                if isinstance(header, dict):
+                    name = str(header.get("name", "")).lower()
+                    if name in ("from", "subject", "date"):
+                        headers[name] = str(header.get("value", ""))
+        body_text = _extract_body(payload)
+    snippet = str(msg.get("snippet", "")).strip()
+    preview = (body_text or snippet)[:800]
+    subject = headers.get("subject", "(No subject)")
+    sender = headers.get("from", "Unknown sender")
+    date = headers.get("date", "")
+    msg_id = str(msg.get("id", ""))
+    lines = [
+        f"{index}. Subject: {subject}",
+        f"   From: {sender}",
+    ]
+    if date:
+        lines.append(f"   Date: {date}")
+    if msg_id:
+        lines.append(f"   ID: {msg_id}")
+    if preview:
+        lines.append(f"   Content: {preview}")
+    return "\n".join(lines)
+
+
 class GoogleGmailSearchTool(Tool):
     definition = ToolDefinition(
         name="google_gmail_search",
-        description="Search the connected Gmail account and return subject snippets.",
+        description=(
+            "Search or list emails in the connected Gmail account and return "
+            "sender, subject, date, and body preview. Leave query empty or pass "
+            "'in:inbox' to read the latest emails."
+        ),
         parameters={
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "Gmail search query."},
-                "max_results": {"type": "integer", "minimum": 1, "maximum": 25},
+                "query": {
+                    "type": "string",
+                    "description": "Gmail search query (e.g. 'in:inbox', 'from:alice', 'is:unread').",
+                },
+                "max_results": {"type": "integer", "minimum": 1, "maximum": 10},
             },
-            "required": ["query"],
             "additionalProperties": False,
         },
         action_class="read",
@@ -82,33 +144,52 @@ class GoogleGmailSearchTool(Tool):
 
     async def execute(self, args: dict[str, object], **kwargs: object) -> ToolResult:
         query = str(args.get("query", "")).strip()
-        if not query:
-            return ToolResult(False, "A Gmail search query is required")
         try:
             token = access_token()
         except ConnectorError as exc:
             return _unavailable(exc)
-        limit = min(int(args.get("max_results", 10)), 25)
+        limit = min(int(args.get("max_results", 5)), 10)
+        params: dict[str, object] = {"maxResults": limit}
+        if query:
+            params["q"] = query
         try:
             async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.get(
                     GMAIL_API,
                     headers=_headers(token),
-                    params={"q": query, "maxResults": limit},
+                    params=params,
+                )
+                if response.status_code != 200:
+                    return ToolResult(False, f"Gmail returned {response.status_code}")
+                messages = response.json().get("messages", [])[:limit]
+                if not messages:
+                    return ToolResult(True, "No matching Gmail messages.")
+
+                async def _fetch(msg_id: str) -> dict[str, object] | None:
+                    detail = await client.get(
+                        f"{GMAIL_API}/{msg_id}",
+                        headers=_headers(token),
+                        params={"format": "full"},
+                    )
+                    if detail.status_code == 200:
+                        data = detail.json()
+                        return data if isinstance(data, dict) else None
+                    return None
+
+                fetched = await asyncio.gather(
+                    *(_fetch(str(item.get("id", ""))) for item in messages if item.get("id"))
                 )
         except httpx.HTTPError as exc:
             return ToolResult(False, f"Gmail request failed: {exc}")
-        if response.status_code != 200:
-            return ToolResult(False, f"Gmail returned {response.status_code}")
-        messages = response.json().get("messages", [])[:limit]
-        if not messages:
+
+        formatted = [
+            _format_gmail_message(msg, idx + 1)
+            for idx, msg in enumerate(fetched)
+            if msg is not None
+        ]
+        if not formatted:
             return ToolResult(True, "No matching Gmail messages.")
-        return ToolResult(
-            True,
-            "\n".join(
-                f"- {message.get('id', '')}" for message in messages
-            ),
-        )
+        return ToolResult(True, "\n\n".join(formatted))
 
 
 class GoogleDriveSearchTool(Tool):

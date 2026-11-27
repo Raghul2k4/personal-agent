@@ -36,6 +36,7 @@ CONTEXT_MESSAGES = 24
 MAX_CONTEXT_CHARS = 4000
 SUMMARY_AFTER = 16
 KEEP_RECENT = 8
+MAX_TOOL_ROUNDS = 5
 
 
 def frame(payload: dict[str, object]) -> str:
@@ -180,97 +181,124 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
         messages.append(Message(role="user", content=message[:MAX_CONTEXT_CHARS]))
     emit(_end_step(task_id, prepare_id, "Prepare request", "succeeded"))
 
-    model_id, model_event = _begin_step(task_id, "Call model")
-    emit(model_event)
-    tool_calls = []
     selected_tools = select_tools(message, registry.definitions())
-    try:
-        async for chunk in provider.stream(messages, selected_tools):
-            if cancellations.is_cancelled(task_id):
-                break
-            if chunk.text:
-                reply += chunk.text
-                emit({"type": "delta", "conversationId": conversation_id, "text": chunk.text})
-            tool_calls.extend(chunk.tool_calls)
-    except Exception as exc:
-        # Without this the step would stay "running" forever and the Activity
-        # Center would show a spinner for a task that already failed.
-        emit(_end_step(task_id, model_id, "Call model", "failed", str(exc)))
-        raise
+    last_tool_output = ""
+    for _round in range(MAX_TOOL_ROUNDS):
+        model_id, model_event = _begin_step(task_id, "Call model")
+        emit(model_event)
+        tool_calls = []
+        round_text = ""
+        try:
+            async for chunk in provider.stream(messages, selected_tools):
+                if cancellations.is_cancelled(task_id):
+                    break
+                if chunk.text:
+                    round_text += chunk.text
+                    reply += chunk.text
+                    emit({"type": "delta", "conversationId": conversation_id, "text": chunk.text})
+                tool_calls.extend(chunk.tool_calls)
+        except Exception as exc:
+            # Without this the step would stay "running" forever and the Activity
+            # Center would show a spinner for a task that already failed.
+            emit(_end_step(task_id, model_id, "Call model", "failed", str(exc)))
+            raise
 
-    if cancellations.is_cancelled(task_id):
-        emit(_end_step(task_id, model_id, "Call model", "cancelled"))
-        return {"reply": reply, "error": None, "cancelled": True}
-    emit(_end_step(task_id, model_id, "Call model", "succeeded"))
+        if cancellations.is_cancelled(task_id):
+            emit(_end_step(task_id, model_id, "Call model", "cancelled"))
+            return {"reply": reply, "error": None, "cancelled": True}
+        emit(_end_step(task_id, model_id, "Call model", "succeeded"))
 
-    for call in tool_calls:
-        tool_title = f"Call {call.name}"
-        tool_step_id, tool_event = _begin_step(task_id, tool_title)
-        emit(tool_event)
-        prepared = registry.prepare(call.name, call.arguments)
-        approval_result = None
-        if prepared.approval is not None:
-            approval = prepared.approval
-            broker.register(approval.id)
+        if not tool_calls:
+            break
+
+        messages.append(
+            Message(
+                role="assistant",
+                content=round_text,
+                tool_calls=tuple(tool_calls),
+            )
+        )
+
+        for call in tool_calls:
+            tool_title = f"Call {call.name}"
+            tool_step_id, tool_event = _begin_step(task_id, tool_title)
+            emit(tool_event)
+            prepared = registry.prepare(call.name, call.arguments)
+            approval_result = None
+            if prepared.approval is not None:
+                approval = prepared.approval
+                broker.register(approval.id)
+                emit(
+                    {
+                        "type": "approval-request",
+                        "conversationId": conversation_id,
+                        "approvalId": approval.id,
+                        "tool": approval.tool,
+                        "args": approval.args,
+                        "reason": (
+                            f"{approval.tool} is a {approval.action_class} action. "
+                            "Approve only if you intended this operation."
+                        ),
+                    }
+                )
+                approval_result = await broker.wait_until(
+                    approval.id, lambda: cancellations.is_cancelled(task_id)
+                )
+                emit(
+                    {
+                        "type": "approval-resolved",
+                        "conversationId": conversation_id,
+                        "approvalId": approval.id,
+                        "approved": bool(approval_result and approval_result[0]),
+                    }
+                )
+                if approval_result is None:
+                    emit(_end_step(task_id, tool_step_id, tool_title, "cancelled"))
+                    return {"reply": reply, "error": None, "cancelled": True}
+
+            captured: list[str] = []
+            started_at = time.monotonic()
+            result = await registry.finish(
+                prepared,
+                approval_result,
+                on_output=captured.append,
+                should_cancel=lambda: cancellations.is_cancelled(task_id),
+            )
+            tool_output = "".join(captured) if captured else result.message
+            last_tool_output = tool_output
+            messages.append(
+                Message(
+                    role="tool",
+                    content=tool_output[:MAX_CONTEXT_CHARS],
+                    tool_call_id=call.id or call.name,
+                    name=call.name,
+                )
+            )
+            emit(
+                _end_step(
+                    task_id,
+                    tool_step_id,
+                    tool_title,
+                    "succeeded" if result.ok else "failed",
+                    result.message,
+                )
+            )
             emit(
                 {
-                    "type": "approval-request",
+                    "type": "tool-result",
                     "conversationId": conversation_id,
-                    "approvalId": approval.id,
-                    "tool": approval.tool,
-                    "args": approval.args,
-                    "reason": (
-                        f"{approval.tool} is a {approval.action_class} action. "
-                        "Approve only if you intended this operation."
-                    ),
+                    "tool": call.name,
+                    "ok": result.ok,
+                    "message": result.message,
+                    "args": prepared.args,
+                    "risk": prepared.risk,
+                    "durationMs": round((time.monotonic() - started_at) * 1000),
                 }
             )
-            approval_result = await broker.wait_until(
-                approval.id, lambda: cancellations.is_cancelled(task_id)
-            )
-            emit(
-                {
-                    "type": "approval-resolved",
-                    "conversationId": conversation_id,
-                    "approvalId": approval.id,
-                    "approved": bool(approval_result and approval_result[0]),
-                }
-            )
-            if approval_result is None:
-                emit(_end_step(task_id, tool_step_id, tool_title, "cancelled"))
-                return {"reply": reply, "error": None, "cancelled": True}
 
-        captured: list[str] = []
-        started_at = time.monotonic()
-        result = await registry.finish(
-            prepared,
-            approval_result,
-            on_output=captured.append,
-            should_cancel=lambda: cancellations.is_cancelled(task_id),
-        )
-        for piece in captured or [result.message + "\n"]:
-            reply += piece
-            emit({"type": "delta", "conversationId": conversation_id, "text": piece})
-        emit(
-            _end_step(
-                task_id,
-                tool_step_id,
-                tool_title,
-                "succeeded" if result.ok else "failed",
-                result.message,
-            )
-        )
-        emit(
-            {
-                "type": "tool-result",
-                "conversationId": conversation_id,
-                "tool": call.name,
-                "ok": result.ok,
-                "message": result.message,
-                "args": prepared.args,
-                "durationMs": round((time.monotonic() - started_at) * 1000),
-            }
-        )
+    if not reply.strip() and last_tool_output:
+        reply = last_tool_output
+        emit({"type": "delta", "conversationId": conversation_id, "text": reply})
 
     persist_id, persist_event = _begin_step(task_id, "Persist reply")
     emit(persist_event)

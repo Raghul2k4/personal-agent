@@ -28,6 +28,7 @@ interface ToolTrace {
   ok: boolean;
   message: string;
   args?: Record<string, unknown>;
+  risk?: string;
   durationMs?: number;
 }
 
@@ -149,6 +150,7 @@ export function ChatPanel({
                       ok: event.ok,
                       message: event.message,
                       args: event.args,
+                      risk: event.risk,
                       durationMs: event.durationMs,
                     },
                   ],
@@ -442,6 +444,11 @@ export function ChatPanel({
                         >
                           <Wrench size={10} />
                           <span className="font-medium">{tool.tool}</span>
+                          {tool.risk && tool.risk !== "low" && (
+                            <span className="rounded border border-current/30 px-1 text-[9px] uppercase">
+                              {tool.risk}
+                            </span>
+                          )}
                           {tool.durationMs !== undefined && (
                             <span className="opacity-60">{tool.durationMs}ms</span>
                           )}
