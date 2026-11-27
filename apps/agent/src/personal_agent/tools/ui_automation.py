@@ -77,6 +77,15 @@ def _collect(root: Any, name: str = "", role: str = "") -> list[Any]:
     while stack and seen < MAX_ELEMENTS:
         element, depth = stack.pop()
         seen += 1
+        # Zero-sized rectangles usually mean a hidden/minimised element.
+        try:
+            rect = element.BoundingRectangle
+            if _safe_int(getattr(rect, "width", 0), 0) <= 0 or _safe_int(
+                getattr(rect, "height", 0), 0
+            ) <= 0:
+                continue
+        except Exception:
+            continue
         element_name = element.Name or ""
         role_match = (
             not role
@@ -127,7 +136,10 @@ def _run(action: str, args: dict[str, object]) -> str:
         limit = min(_safe_int(args.get("limit"), 60), 120)
         elements = _collect(root, str(args.get("name", "")), role)[:limit]
         if not elements:
-            return "No matching UI elements."
+            return (
+                "No visible UI elements. The window may be minimized — use "
+                "window_control with action 'focus' first."
+            )
         return "\n".join(
             f"- {item['role']}: {item['name']!r} {item['bounds']}"
             for item in map(_describe, elements)

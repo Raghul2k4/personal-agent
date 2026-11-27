@@ -230,4 +230,9 @@ def system_prompt(personality: Personality | None = None) -> str:
     ]
     if p.instructions.strip():
         parts.append(f"\nUser instructions: {p.instructions.strip()}")
+    parts.append(
+        "\nTool discipline: use ui_automation by element name/role instead of pixel "
+        "coordinates; focus the target window first if elements are hidden. Keep "
+        "replies short — never paste raw tool output or element lists to the user."
+    )
     return "\n".join(parts)

@@ -299,7 +299,11 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             )
 
     if not reply.strip() and last_tool_output:
-        reply = last_tool_output
+        # Never dump a raw tool payload into chat. The full output is in the
+        # tool card, audit log and the model's tool message.
+        reply = last_tool_output[:200] + (
+            "…" if len(last_tool_output) > 200 else ""
+        )
         emit({"type": "delta", "conversationId": conversation_id, "text": reply})
 
     persist_id, persist_event = _begin_step(task_id, "Persist reply")
