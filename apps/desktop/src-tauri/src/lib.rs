@@ -37,6 +37,38 @@ fn find_agent_exe(root: &Path, depth: usize) -> Option<PathBuf> {
     None
 }
 
+/// Recycle a bridge left behind by a previous install. If another process owns
+/// port 8787, the freshly spawned agent cannot bind and the UI would silently
+/// talk to the old build with a token it does not recognise (401s / 404s).
+fn free_stale_agent() {
+    let netstat = Command::new("netstat")
+        .args(["-ano", "-p", "tcp"])
+        .output();
+    let Ok(output) = netstat else { return };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut pids = std::collections::HashSet::new();
+    for line in text.lines() {
+        if line.contains("127.0.0.1:8787") && line.contains("LISTENING") {
+            if let Some(pid) = line.split_whitespace().last() {
+                pids.insert(pid.to_string());
+            }
+        }
+    }
+    for pid in pids {
+        let listing = Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+            .output();
+        let Ok(listing) = listing else { continue };
+        let name = String::from_utf8_lossy(&listing.stdout).to_lowercase();
+        // Only ever stop our own bundled agent, never an unrelated application.
+        if name.contains("agent.exe") {
+            let _ = Command::new("taskkill")
+                .args(["/PID", &pid, "/F"])
+                .output();
+        }
+    }
+}
+
 fn spawn_bundled_agent(app: &tauri::App) -> Result<String, String> {
     let resource_dir = app.path().resource_dir().map_err(|e| e.to_string())?;
     let mut roots = vec![resource_dir.clone()];
@@ -50,6 +82,7 @@ fn spawn_bundled_agent(app: &tauri::App) -> Result<String, String> {
 
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+    free_stale_agent();
     let token = Uuid::new_v4().simple().to_string();
     // The shell's own Tauri commands must authenticate with the same token it
     // gives the child agent, otherwise every command fails in the installed app.
