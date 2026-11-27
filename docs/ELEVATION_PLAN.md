@@ -132,10 +132,9 @@ Downloads/Documents/Desktop, so file tools work without an environment variable.
    summons a frameless always-on-top Tauri overlay showing the active window,
    clipboard and UIA selection, with a quick question box that sends context to
    the agent via the same bridge.
-2. **Windows UI Automation (UIA):** inspect native buttons, menus, inputs, and
-   dialog text by element name/role instead of relying only on `(x, y)`
-   coordinates—falling back to `screen_capture` + `desktop_input` only for
-   custom/canvas apps.
+2. ✅ **Windows UI Automation (UIA):** `ui_automation` inspects and controls
+   native buttons, menus and inputs by name/role via InvokePattern/ValuePattern,
+   falling back to `screen_capture` + `desktop_input` for custom/canvas apps.
 3. **Reliable offline voice:** local Whisper STT (`faster-whisper` /
    `whisper.cpp`) + fast local TTS (Piper / Kokoro) with a global push-to-talk
    hotkey so voice works 100% offline without depending on WebView2 Web Speech.
