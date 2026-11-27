@@ -24,6 +24,7 @@ import type {
   ChatResponse,
   ConversationContext,
   ConversationSummary,
+  DesktopContext,
   GoogleConnectResponse,
   GoogleConnectorStatus,
   MCPServerSummary,
@@ -90,6 +91,8 @@ async function bridge<T>(
       return http<T>("/conversations");
     case "get_conversation_messages":
       return http<T>(`/conversations/${args.conversationId}/messages`);
+    case "get_desktop_context":
+      return http<T>("/desktop/context");
     case "get_conversation_context":
       return http<T>(`/conversations/${args.conversationId}/context`);
     case "decide_approval":
@@ -352,6 +355,10 @@ export async function notify(title: string, body: string): Promise<void> {
   if ("Notification" in window && Notification.permission === "granted") {
     new Notification(title, { body });
   }
+}
+
+export function getDesktopContext(): Promise<DesktopContext> {
+  return bridge<DesktopContext>("get_desktop_context");
 }
 
 export function getPersonality(): Promise<Personality> {

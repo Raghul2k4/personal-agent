@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -19,9 +20,13 @@ import pytest
 import personal_agent.google_auth as auth
 from personal_agent.tools import google as google_tools
 
-FAKE_PORT = 8791
-CALLBACK_PORT = 8792
 STORE: dict[str, str] = {}
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
 class FakeGoogle(BaseHTTPRequestHandler):
@@ -84,22 +89,24 @@ class FakeGoogle(BaseHTTPRequestHandler):
 
 
 def test_full_google_connector_flow(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = ThreadingHTTPServer(("127.0.0.1", FAKE_PORT), FakeGoogle)
+    fake_port = _free_port()
+    callback_port = _free_port()
+    fake = ThreadingHTTPServer(("127.0.0.1", fake_port), FakeGoogle)
     fake.daemon_threads = True
     thread = threading.Thread(target=fake.serve_forever, daemon=True)
     thread.start()
 
-    base = f"http://127.0.0.1:{FAKE_PORT}"
+    base = f"http://127.0.0.1:{fake_port}"
     monkeypatch.setattr(auth, "AUTH_URL", f"{base}/auth")
     monkeypatch.setattr(auth, "TOKEN_URL", f"{base}/token")
     monkeypatch.setattr(auth, "USERINFO_URL", f"{base}/userinfo")
     # Use an isolated callback port so a running desktop agent cannot eat it.
     monkeypatch.setattr(
-        auth, "REDIRECT_URI", f"http://127.0.0.1:{CALLBACK_PORT}/callback"
+        auth, "REDIRECT_URI", f"http://127.0.0.1:{callback_port}/callback"
     )
 
     def start_test_server() -> None:
-        server = ThreadingHTTPServer(("127.0.0.1", CALLBACK_PORT), auth._CallbackHandler)
+        server = ThreadingHTTPServer(("127.0.0.1", callback_port), auth._CallbackHandler)
         server.daemon_threads = True
         auth._server = server
         threading.Thread(target=server.serve_forever, daemon=True).start()

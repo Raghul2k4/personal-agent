@@ -5,6 +5,12 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (P6.1 — global hotkey overlay)
+
+- `Alt+Space` toggles a frameless always-on-top Tauri overlay with active window,
+  clipboard and selected-text context and an instant question box.
+- Local project skills are now tracked under `.agents/skills` with `skills-lock.json`.
+
 ### Added (P3 — productivity, part 2)
 
 - Approval-gated Gmail drafts and Google Docs creation, with consent scopes for

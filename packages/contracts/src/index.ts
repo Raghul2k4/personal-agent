@@ -149,6 +149,13 @@ export interface Personality {
   instructions: string;
 }
 
+/** Best-effort snapshot of what is on screen for the overlay. */
+export interface DesktopContext {
+  windowTitle: string;
+  clipboardText: string;
+  selectedText: string;
+}
+
 /** Filesystem boundaries for file tools. */
 export interface RootsSettings {
   allowedRoots: string[];

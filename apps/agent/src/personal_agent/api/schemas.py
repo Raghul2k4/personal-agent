@@ -197,6 +197,12 @@ class KiloKeyRequest(ContractModel):
     key: str = Field(min_length=1)
 
 
+class DesktopContextRecord(ContractModel):
+    window_title: str
+    clipboard_text: str
+    selected_text: str
+
+
 class RootsSettingsRecord(ContractModel):
     allowed_roots: list[str]
     excluded_paths: list[str]

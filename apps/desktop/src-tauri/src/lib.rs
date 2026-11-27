@@ -10,6 +10,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{Emitter, Manager};
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
 use uuid::Uuid;
 
 /// Lifecycle handle for the bundled agent in production builds.
@@ -974,6 +975,28 @@ pub struct PersonalityWire {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DesktopContextWire {
+    pub window_title: String,
+    pub clipboard_text: String,
+    pub selected_text: String,
+}
+
+pub async fn get_desktop_context_impl() -> Result<DesktopContextWire, String> {
+    api_request::<DesktopContextWire>(
+        reqwest::Method::GET,
+        "/desktop/context",
+        None,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn get_desktop_context() -> Result<DesktopContextWire, String> {
+    get_desktop_context_impl().await
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RootsWire {
     pub allowed_roots: Vec<String>,
     pub excluded_paths: Vec<String>,
@@ -1417,6 +1440,21 @@ pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, _event| {
+                    if let Some(window) = app.get_webview_window("overlay") {
+                        if window.is_visible().unwrap_or(false) {
+                            let _ = window.hide();
+                        } else {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                            let _ = window.center();
+                        }
+                    }
+                })
+                .build(),
+        )
         .setup(|app| {
             // In production the bundled agent must be started by the app itself.
             // Development uses scripts/dev.ps1 instead.
@@ -1428,6 +1466,13 @@ pub fn run() {
                 let log = std::env::temp_dir().join("personal-agent-setup.log");
                 let _ = std::fs::write(log, message);
                 // A bundle failure must not prevent the window from opening.
+            }
+            // Alt+Space summons the frameless context overlay over any app.
+            if let Err(error) = app.global_shortcut().register("Alt+Space") {
+                let _ = std::fs::write(
+                    std::env::temp_dir().join("personal-agent-shortcut.log"),
+                    format!("Alt+Space registration failed: {error}"),
+                );
             }
             Ok(())
         })
@@ -1455,6 +1500,7 @@ pub fn run() {
             set_scheduling,
             get_roots,
             set_roots,
+            get_desktop_context,
             get_model_routing,
             set_model_routing,
             list_available_models,

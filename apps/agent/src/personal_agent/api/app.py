@@ -29,6 +29,7 @@ from personal_agent.automation.store import (
 )
 from personal_agent.calendar.providers import CalendarError, calendar_provider
 from personal_agent.credentials import get_kilo_key, store_kilo_key
+from personal_agent.desktop_context import snapshot as desktop_snapshot
 from personal_agent.google_auth import (
     ConnectorError,
     begin_connect,
@@ -120,6 +121,7 @@ from .schemas import (
     ChatResponse,
     ConversationContext,
     ConversationSummary,
+    DesktopContextRecord,
     GoogleClientIdRequest,
     GoogleClientSecretRequest,
     GoogleConnectorStatus,
@@ -393,6 +395,10 @@ def create_app() -> FastAPI:
             has_summary=bool(summary),
             summary=summary.summary if summary else "",
         )
+
+    @app.get("/desktop/context", dependencies=[Depends(verify_token)])
+    def desktop_context() -> DesktopContextRecord:
+        return DesktopContextRecord(**vars(desktop_snapshot()))
 
     @app.get("/mobile/pair-code", dependencies=[Depends(verify_token)])
     def mobile_pair_code() -> dict[str, object]:

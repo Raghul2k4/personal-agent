@@ -128,10 +128,10 @@ Downloads/Documents/Desktop, so file tools work without an environment variable.
 5. Demo script and short product video; update all docs.
 
 ### P6 — Standalone market-leading differentiators
-1. **OS-level presence (Global Hotkey + Context Overlay):** system-wide shortcut
-   (`Alt+Space` / `Ctrl+Shift+Space`) to summon a frameless Tauri mini-bar over
-   any app, with instant awareness of the active window title, clipboard, and
-   selected text.
+1. ✅ **OS-level presence (Global Hotkey + Context Overlay):** `Alt+Space`
+   summons a frameless always-on-top Tauri overlay showing the active window,
+   clipboard and UIA selection, with a quick question box that sends context to
+   the agent via the same bridge.
 2. **Windows UI Automation (UIA):** inspect native buttons, menus, inputs, and
    dialog text by element name/role instead of relying only on `(x, y)`
    coordinates—falling back to `screen_capture` + `desktop_input` only for
