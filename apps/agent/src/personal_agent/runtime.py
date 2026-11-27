@@ -16,6 +16,7 @@ from personal_agent.tools.google import (
     GoogleGmailSearchTool,
 )
 from personal_agent.tools.launch_app import LaunchApplicationTool
+from personal_agent.tools.open_url import OpenUrlTool
 from personal_agent.tools.read_file import ReadFileTool
 from personal_agent.tools.registry import ToolRegistry
 from personal_agent.tools.search_files import SearchFilesTool
@@ -98,7 +99,9 @@ def rotate_pairing_code() -> str:
     pairing_code = secrets.token_hex(3).upper()
     pairing_expires_at = time.time() + 900
     return pairing_code
+
 registry = ToolRegistry()
+registry.register(OpenUrlTool())          # web/URL first — most common need
 registry.register(LaunchApplicationTool())
 registry.register(SearchFilesTool())
 registry.register(ReadFileTool())

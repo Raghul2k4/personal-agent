@@ -5,6 +5,13 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (Open URL tool)
+
+- `open_url` resolves site names, bare domains, full URLs and search queries,
+  and opens them in the default browser. Known HTTPS sites are low risk;
+  arbitrary links and searches require approval because model output and web
+  content are untrusted. Browser calls run off the event loop.
+
 ### Added (P1 — presence and personality)
 
 - Personality editor and per-workload model routing stored in SQLite
