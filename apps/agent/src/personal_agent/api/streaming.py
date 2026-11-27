@@ -16,6 +16,7 @@ from personal_agent.providers.factory import get_provider
 from personal_agent.runtime import broker, cancellations, registry
 from personal_agent.storage.conversations import append_message, get_messages
 from personal_agent.storage.database import open_database
+from personal_agent.storage.summaries import get_summary, save_summary
 from personal_agent.storage.tasks import (
     TaskStep,
     add_step,
@@ -32,6 +33,8 @@ EventSink = Callable[[dict[str, object]], None]
 # database and are reachable through structured memory search.
 CONTEXT_MESSAGES = 24
 MAX_CONTEXT_CHARS = 4000
+SUMMARY_AFTER = 16
+KEEP_RECENT = 8
 
 
 def frame(payload: dict[str, object]) -> str:
@@ -77,6 +80,39 @@ def _end_step(
     }
 
 
+async def _make_summary(history: object, provider: object) -> str:
+    """Compact older turns so the context window stays bounded."""
+    items = list(history)  # type: ignore[arg-type]
+    transcript = "\n".join(
+        f"{getattr(item, 'role', '?')}: {getattr(item, 'content', '')[:1000]}"
+        for item in items
+    )
+    fallback = "\n".join(
+        f"{getattr(item, 'role', '?')}: {getattr(item, 'content', '')[:200]}"
+        for item in items[-10:]
+    )
+    try:
+        text = ""
+        async for chunk in provider.stream(  # type: ignore[attr-defined]
+            [
+                Message(
+                    role="system",
+                    content=(
+                        "Summarize this conversation in at most 10 short lines. "
+                        "Preserve names, facts, decisions, preferences and open tasks. "
+                        "Do not answer the conversation; only summarize it."
+                    ),
+                ),
+                Message(role="user", content=transcript[:12000]),
+            ],
+            None,
+        ):
+            text += chunk.text
+        return text.strip() or fallback
+    except Exception:
+        return fallback
+
+
 async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, object]:
     """One execute pass of the graph: model, tools, and persistence."""
     task_id = str(state["task_id"])
@@ -106,11 +142,29 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             "Relevant memories:\n"
             + "\n".join(f"- {item[0].content}" for item in recalled)
         )
-    # The model needs the actual conversation, not just the latest message.
+    provider = get_provider()
+    # Compact older turns once enough new messages have accumulated. The
+    # summary is stored in SQLite so it survives restarts and is inspectable.
+    with open_database() as connection:
+        summary_record = get_summary(connection, conversation_id)
+        all_messages = get_messages(connection, conversation_id)
+    up_to = summary_record.up_to_message_id if summary_record else 0
+    if sum(1 for item in all_messages if item.id > up_to) >= SUMMARY_AFTER:
+        cut = max(0, len(all_messages) - KEEP_RECENT)
+        older = all_messages[:cut]
+        if older:
+            summary_text = await _make_summary(older, provider)
+            with open_database() as connection:
+                save_summary(connection, conversation_id, summary_text, older[-1].id)
+            up_to = older[-1].id
+            if summary_text:
+                system_parts.append(f"Earlier conversation summary:\n{summary_text}")
+    elif summary_record and summary_record.summary:
+        system_parts.append(f"Earlier conversation summary:\n{summary_record.summary}")
+
     # /chat/stream persists the user turn before streaming, while mobile tasks
     # do not, so only append the current message when it is not already last.
-    with open_database() as connection:
-        history = get_messages(connection, conversation_id)[-CONTEXT_MESSAGES:]
+    history = [item for item in all_messages if item.id > up_to][-CONTEXT_MESSAGES:]
     messages: list[Message] = []
     if system_parts:
         messages.append(Message(role="system", content="\n".join(system_parts)))
@@ -127,7 +181,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
     tool_calls = []
     selected_tools = select_tools(message, registry.definitions())
     try:
-        async for chunk in get_provider().stream(messages, selected_tools):
+        async for chunk in provider.stream(messages, selected_tools):
             if cancellations.is_cancelled(task_id):
                 break
             if chunk.text:

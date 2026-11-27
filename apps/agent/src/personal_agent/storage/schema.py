@@ -236,6 +236,20 @@ CONNECTORS_DOWN = """
 DROP TABLE IF EXISTS connector_settings;
 """
 
+SUMMARIES_UP = """
+CREATE TABLE IF NOT EXISTS conversation_summaries (
+    conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+    summary TEXT NOT NULL,
+    up_to_message_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+"""
+
+SUMMARIES_DOWN = """
+DROP TABLE IF EXISTS conversation_summaries;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
@@ -246,4 +260,5 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("007_automations", AUTOMATIONS_UP, AUTOMATIONS_DOWN),
     ("008_mobile", MOBILE_UP, MOBILE_DOWN),
     ("009_connectors", CONNECTORS_UP, CONNECTORS_DOWN),
+    ("010_summaries", SUMMARIES_UP, SUMMARIES_DOWN),
 )

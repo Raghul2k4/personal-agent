@@ -82,6 +82,7 @@ from personal_agent.storage.conversations import (
     list_conversations,
 )
 from personal_agent.storage.database import initialize, open_database
+from personal_agent.storage.summaries import get_summary
 from personal_agent.storage.tasks import (
     get_steps,
     get_task,
@@ -100,6 +101,7 @@ from .schemas import (
     CalendarModeRequest,
     ChatRequest,
     ChatResponse,
+    ConversationContext,
     ConversationSummary,
     GoogleClientIdRequest,
     GoogleClientSecretRequest,
@@ -273,6 +275,27 @@ def create_app() -> FastAPI:
         if device is None:
             raise HTTPException(status_code=401, detail="device is not paired")
         return device
+
+    @app.get(
+        "/conversations/{conversation_id}/context", dependencies=[Depends(verify_token)]
+    )
+    def conversation_context(conversation_id: str) -> ConversationContext:
+        with open_database() as connection:
+            summary = get_summary(connection, conversation_id)
+            messages = [
+                item
+                for item in get_messages(connection, conversation_id)
+                if item.id > (summary.up_to_message_id if summary else 0)
+            ][-24:]
+        characters = sum(len(item.content) for item in messages)
+        if summary:
+            characters += len(summary.summary)
+        return ConversationContext(
+            approx_tokens=characters // 4,
+            message_count=len(messages),
+            has_summary=bool(summary),
+            summary=summary.summary if summary else "",
+        )
 
     @app.get("/mobile/pair-code", dependencies=[Depends(verify_token)])
     def mobile_pair_code() -> dict[str, object]:

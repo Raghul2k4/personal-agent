@@ -17,6 +17,7 @@ import type {
   ChatEvent,
   ChatRequest,
   ChatResponse,
+  ConversationContext,
   ConversationSummary,
   GoogleConnectResponse,
   GoogleConnectorStatus,
@@ -84,6 +85,8 @@ async function bridge<T>(
       return http<T>("/conversations");
     case "get_conversation_messages":
       return http<T>(`/conversations/${args.conversationId}/messages`);
+    case "get_conversation_context":
+      return http<T>(`/conversations/${args.conversationId}/context`);
     case "decide_approval":
       return http<T>(`/approvals/${args.approvalId}/decide`, {
         method: "POST",
@@ -303,6 +306,10 @@ export function decideApproval(
   remember: boolean,
 ): Promise<void> {
   return bridge<void>("decide_approval", { approvalId, approved, remember });
+}
+
+export function getConversationContext(conversationId: string): Promise<ConversationContext> {
+  return bridge<ConversationContext>("get_conversation_context", { conversationId });
 }
 
 export function getGoogleStatus(): Promise<GoogleConnectorStatus> {

@@ -5,6 +5,17 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (P0 — continuity and trust)
+
+- Rolling conversation summaries stored in SQLite (migration `010_summaries`),
+  injected into the model prompt once 16 new turns accumulate.
+- `GET /conversations/{id}/context` and a chat-header badge showing approximate
+  context size plus a "summarized" indicator.
+- Memory panel with search, category filters, source, timestamps, inline edit
+  and confirmed delete.
+- Retry on failed turns and cancel on running tasks; stale bridge errors clear
+  after a successful refresh.
+
 ### Fixed (conversation continuity)
 
 - The model now receives recent conversation turns instead of only the latest

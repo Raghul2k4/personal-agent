@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Pencil, Search, Trash2 } from "lucide-react";
 import type { MemoryRecord } from "@personal-agent/contracts";
 
 import { Button } from "@/components/ui/button";
@@ -11,13 +12,18 @@ import {
 
 export function MemoryPanel() {
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("all");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   async function refresh() {
     try {
-      setMemories(await listMemories());
+      const list = await listMemories();
+      setMemories(list);
+      setError(null);
     } catch (cause) {
       setError(String(cause));
     }
@@ -43,6 +49,19 @@ export function MemoryPanel() {
     };
   }, []);
 
+  const categories = useMemo(
+    () => ["all", ...Array.from(new Set(memories.map((item) => item.category)))],
+    [memories],
+  );
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return memories.filter(
+      (item) =>
+        (category === "all" || item.category === category) &&
+        (!needle || item.content.toLowerCase().includes(needle)),
+    );
+  }, [memories, query, category]);
+
   async function save(id: string) {
     try {
       await updateMemory(id, draft);
@@ -56,6 +75,7 @@ export function MemoryPanel() {
   async function remove(id: string) {
     try {
       await deleteMemory(id);
+      setConfirmId(null);
       await refresh();
     } catch (cause) {
       setError(String(cause));
@@ -64,62 +84,128 @@ export function MemoryPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="memory-panel">
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="shrink-0 space-y-2 border-b border-line/60 p-3">
+        <div className="relative">
+          <Search
+            size={12}
+            className="pointer-events-none absolute left-2.5 top-2.5 text-muted/60"
+          />
+          <input
+            aria-label="Search memories"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search what it remembers…"
+            className="h-8 w-full rounded-md border border-line bg-black pl-8 pr-2 text-[11px] outline-none placeholder:text-muted/40 focus:border-white/30"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {categories.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setCategory(item)}
+              className={`rounded-full border px-2 py-0.5 text-[10px] capitalize ${
+                category === item
+                  ? "border-white/30 bg-white/10 text-white"
+                  : "border-line text-muted hover:text-white"
+              }`}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+        <p className="text-[10px] text-muted/50">
+          {visible.length} of {memories.length} memories · stored locally, editable
+        </p>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {memories.length === 0 && (
           <p className="mt-8 text-center text-xs text-muted">
             No memories yet. Tell the assistant what you prefer.
           </p>
         )}
-        <ul className="space-y-2">
-          {memories.map((memory) => (
-            <li
-              key={memory.id}
-              className="rounded-md border border-line/60 p-2 text-xs"
-            >
-              <div className="mb-1 flex items-center justify-between">
-                <span className="text-[10px] uppercase tracking-wide text-accent/80">
-                  {memory.category}
-                </span>
-                <div className="flex gap-1">
+        {memories.length > 0 && visible.length === 0 && (
+          <p className="mt-8 text-center text-xs text-muted">No matching memories.</p>
+        )}
+        {visible.map((memory) => (
+          <div key={memory.id} className="rounded-lg border border-line/60 p-2.5">
+            <div className="mb-1.5 flex items-center gap-2">
+              <span className="rounded border border-line px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-accent/80">
+                {memory.category}
+              </span>
+              <span className="truncate text-[9px] text-muted/50">
+                from {memory.source}
+              </span>
+              <span className="ml-auto text-[9px] text-muted/40">
+                {memory.updatedAt.slice(0, 10)}
+              </span>
+            </div>
+            {editingId === memory.id ? (
+              <div className="space-y-1.5">
+                <textarea
+                  aria-label="Memory content"
+                  rows={3}
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  className="w-full resize-none rounded border border-line bg-black px-2 py-1.5 text-xs outline-none focus:border-white/30"
+                />
+                <div className="flex gap-1.5">
+                  <Button size="xs" onClick={() => void save(memory.id)}>
+                    Save
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => setEditingId(null)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="break-words text-xs leading-relaxed text-soft">
+                  {memory.content}
+                </p>
+                <div className="mt-2 flex justify-end gap-1">
                   <button
                     type="button"
+                    aria-label="Edit memory"
                     onClick={() => {
                       setEditingId(memory.id);
                       setDraft(memory.content);
                     }}
-                    className="text-[10px] text-muted hover:text-white"
+                    className="rounded p-1 text-muted hover:bg-white/5 hover:text-white"
                   >
-                    Edit
+                    <Pencil size={12} />
                   </button>
                   <button
                     type="button"
-                    onClick={() => void remove(memory.id)}
-                    className="text-[10px] text-danger/70 hover:text-danger"
+                    aria-label="Delete memory"
+                    onClick={() => setConfirmId(memory.id)}
+                    className="rounded p-1 text-muted hover:bg-danger/10 hover:text-danger"
                   >
-                    Delete
+                    <Trash2 size={12} />
                   </button>
                 </div>
-              </div>
-              {editingId === memory.id ? (
-                <div className="space-y-1">
-                  <input
-                    aria-label="Memory content"
-                    value={draft}
-                    onChange={(event) => setDraft(event.target.value)}
-                    className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
-                  />
-                  <Button size="sm" onClick={() => void save(memory.id)}>
-                    Save
-                  </Button>
-                </div>
-              ) : (
-                <p className="break-words text-soft">{memory.content}</p>
-              )}
-            </li>
-          ))}
-        </ul>
+                {confirmId === memory.id && (
+                  <div className="mt-2 flex items-center gap-2 rounded border border-danger/30 bg-danger/5 p-1.5">
+                    <span className="text-[10px] text-danger">Delete this memory?</span>
+                    <Button size="xs" variant="danger" onClick={() => void remove(memory.id)}>
+                      Yes
+                    </Button>
+                    <Button size="xs" variant="ghost" onClick={() => setConfirmId(null)}>
+                      No
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        ))}
         {error && (
-          <p role="alert" className="mt-3 text-[10px] text-danger">
+          <p role="alert" className="mt-3 break-words text-[10px] text-danger">
             {error}
           </p>
         )}

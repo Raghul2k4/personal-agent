@@ -913,6 +913,33 @@ pub struct GoogleConnectWire {
     pub auth_url: String,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationContextWire {
+    pub approx_tokens: i64,
+    pub message_count: i64,
+    pub has_summary: bool,
+    pub summary: String,
+}
+
+pub async fn get_conversation_context_impl(
+    conversation_id: String,
+) -> Result<ConversationContextWire, String> {
+    api_request::<ConversationContextWire>(
+        reqwest::Method::GET,
+        &format!("/conversations/{conversation_id}/context"),
+        None,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn get_conversation_context(
+    conversation_id: String,
+) -> Result<ConversationContextWire, String> {
+    get_conversation_context_impl(conversation_id).await
+}
+
 pub async fn google_connector_status_impl() -> Result<GoogleConnectorWire, String> {
     api_request::<GoogleConnectorWire>(
         reqwest::Method::GET,
@@ -1198,6 +1225,7 @@ pub fn run() {
             set_monitoring,
             get_settings,
             set_kilo_key,
+            get_conversation_context,
             google_connector_status,
             google_set_client_id,
             google_set_client_secret,

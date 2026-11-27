@@ -6,13 +6,20 @@ import remarkGfm from "remark-gfm";
 import type {
   ChatEvent,
   ChatResponse,
+  ConversationContext,
   MessageRecord,
 } from "@personal-agent/contracts";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CompanionMark } from "@/components/CompanionMark";
-import { decideApproval, sendMessage, subscribeChatEvents } from "@/lib/bridge";
+import {
+  cancelTask,
+  decideApproval,
+  getConversationContext,
+  sendMessage,
+  subscribeChatEvents,
+} from "@/lib/bridge";
 import { browserSpeech } from "@/voice/browser";
 
 interface ToolTrace {
@@ -72,16 +79,29 @@ export function ChatPanel({
   const [remember, setRemember] = useState(false);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [context, setContext] = useState<ConversationContext | null>(null);
+  const [taskId, setTaskId] = useState<string | null>(null);
   const [autoSpeak, setAutoSpeak] = useState(
     () => localStorage.getItem("voice-auto") === "true",
   );
   const activeAssistantId = useRef<number | null>(null);
   const replyRef = useRef("");
+  const lastMessageRef = useRef("");
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setEntries(toEntries(initialMessages));
   }, [initialMessages]);
+
+  useEffect(() => {
+    if (!conversationId) {
+      setContext(null);
+      return;
+    }
+    getConversationContext(conversationId)
+      .then(setContext)
+      .catch(() => setContext(null));
+  }, [conversationId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -146,6 +166,10 @@ export function ChatPanel({
         });
       }
       if (event.type === "approval-resolved") setApproval(null);
+      if (event.type === "task-started") setTaskId(event.taskId);
+      if (event.type === "task-finished" || event.type === "task-cancelled") {
+        setTaskId(null);
+      }
       if (event.type === "done" && id !== null) {
         setEntries((current) =>
           current.map((entry) =>
@@ -184,6 +208,7 @@ export function ChatPanel({
     const text = message.trim();
     if (!text || busy) return;
 
+    lastMessageRef.current = text;
     const assistantId = nextEntryId++;
     activeAssistantId.current = assistantId;
     replyRef.current = "";
@@ -229,6 +254,17 @@ export function ChatPanel({
       activeAssistantId.current = null;
       setThinking(false);
       setBusy(false);
+      void getConversationContext(conversationId ?? "").then(setContext).catch(() => {});
+    }
+  }
+
+  async function cancel() {
+    if (!taskId) return;
+    try {
+      await cancelTask(taskId);
+      setTaskId(null);
+    } catch (cause) {
+      setError(String(cause));
     }
   }
 
@@ -282,7 +318,24 @@ export function ChatPanel({
         <Badge tone={busy ? "accent" : "neutral"}>
           {busy ? (thinking ? "thinking…" : "working…") : "ready"}
         </Badge>
-        <span className="ml-auto text-[10px] text-muted/60">local session</span>
+        <div className="ml-auto flex items-center gap-1.5">
+          {context?.hasSummary && (
+            <span
+              title={context.summary.slice(0, 600)}
+              className="hidden rounded border border-line px-1.5 py-0.5 text-[9px] text-muted sm:inline"
+            >
+              summarized
+            </span>
+          )}
+          {context && (
+            <span
+              title="Approximate context size (characters ÷ 4)"
+              className="hidden text-[9px] text-muted/60 sm:inline"
+            >
+              ~{context.approxTokens.toLocaleString()} tok · {context.messageCount} msgs
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
@@ -386,7 +439,16 @@ export function ChatPanel({
               exit={{ opacity: 0 }}
               className="mx-auto mt-4 max-w-3xl rounded-lg border border-danger/30 bg-danger/10 px-4 py-2 text-xs text-danger"
             >
-              {error}
+              <span className="block break-words">{error}</span>
+              {lastMessageRef.current && !busy && (
+                <button
+                  type="button"
+                  onClick={() => void sendText(lastMessageRef.current)}
+                  className="mt-2 rounded border border-danger/40 px-2 py-1 text-[10px] hover:bg-danger/10"
+                >
+                  Retry
+                </button>
+              )}
             </motion.p>
           )}
         </AnimatePresence>
@@ -434,6 +496,17 @@ export function ChatPanel({
       </AnimatePresence>
 
       <div className="flex shrink-0 items-center gap-1 border-t border-line/60 px-4 py-1.5">
+        {busy && taskId && (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => void cancel()}
+            className="mr-1"
+          >
+            <Square size={10} /> Cancel task
+          </Button>
+        )}
         <button
           type="button"
           aria-label={listening ? "Stop listening" : "Push to talk"}

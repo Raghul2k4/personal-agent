@@ -140,6 +140,14 @@ export interface AgentSettings {
   hasApiKey: boolean;
 }
 
+/** What the model currently sees for a conversation. */
+export interface ConversationContext {
+  approxTokens: number;
+  messageCount: number;
+  hasSummary: boolean;
+  summary: string;
+}
+
 /** Non-secret state of the Google connector. */
 export interface GoogleConnectorStatus {
   connected: boolean;

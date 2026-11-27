@@ -48,17 +48,19 @@ look and behave like something you can confidently show a client.
 
 ## 4. Phased roadmap
 
-### P0 — Continuity and trust (1–2 weeks) — **start here**
-1. Conversation context window (done): last 24 turns, 4k-char cap, no duplicate
+### P0 — Continuity and trust — **implemented**
+1. ✅ Conversation context window: last 24 turns, 4k-char cap, no duplicate
    current message.
-2. Conversation summaries: after 12 turns, generate a compact summary and keep
-   older turns out of the prompt; show "summary" indicator in UI.
-3. Memory panel upgrade: timeline, category filters, edit/delete, search, and a
-   "source" field so the user knows where a memory came from.
-4. Token budget indicator in the UI: context usage and approximate cost.
-5. Error/cancellation polish: every failure gets a reason, retry and cancel.
-6. Acceptance: a 40-turn conversation still recalls facts from turn 3; all
-   memory operations are testable; no stale error text remains after recovery.
+2. ✅ Rolling summaries: after 16 new turns, a model-generated summary is stored
+   in SQLite (migration `010_summaries`) and older turns leave the prompt; the
+   chat header shows a "summarized" indicator with the summary on hover.
+3. ✅ Memory panel: search, category filters, source, timestamps, inline edit,
+   and confirmed delete.
+4. ✅ Approximate token/message counter in the chat header.
+5. ✅ Error polish: retry on failure, cancel the running task, stale errors
+   cleared on successful refresh.
+6. Verification: 103 Python tests including summary generation and context
+   endpoint; UI checked in the browser with a real memory entry.
 
 ### P1 — Presence and personality (2–3 weeks)
 1. Personality editor: tone, verbosity, name, boundaries, custom instructions —

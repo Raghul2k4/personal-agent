@@ -235,3 +235,33 @@ def test_stream_sends_previous_turns_to_the_model(
     contents = [getattr(item, "content", "") for item in captured]
     assert any("my name is Aria" in content for content in contents)
     assert contents[-1] == "what is my name?"
+
+
+def test_long_conversation_gets_a_rolling_summary(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeProvider:
+        async def stream(self, messages: object, tools: object = None) -> object:
+            yield StreamChunk(text="ok")
+
+    monkeypatch.setattr(
+        "personal_agent.api.streaming.get_provider", lambda: FakeProvider()
+    )
+
+    conversation_id: str | None = None
+    for index in range(18):
+        with client.stream(
+            "POST",
+            "/chat/stream",
+            headers=_auth(),
+            json={"message": f"turn {index}", "conversationId": conversation_id},
+        ) as response:
+            lines = [line for line in response.iter_lines() if line.startswith("data:")]
+        conversation_id = json.loads(lines[0].removeprefix("data:"))["conversationId"]
+
+    context = client.get(
+        f"/conversations/{conversation_id}/context", headers=_auth()
+    ).json()
+    assert context["hasSummary"] is True
+    assert context["messageCount"] > 0
+    assert context["approxTokens"] > 0

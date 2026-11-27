@@ -197,6 +197,15 @@ class KiloKeyRequest(ContractModel):
     key: str = Field(min_length=1)
 
 
+class ConversationContext(ContractModel):
+    """Non-secret view of what the model currently sees for a conversation."""
+
+    approx_tokens: int
+    message_count: int
+    has_summary: bool
+    summary: str
+
+
 class GoogleClientIdRequest(ContractModel):
     """A public OAuth client id — safe to store in local settings."""
 
