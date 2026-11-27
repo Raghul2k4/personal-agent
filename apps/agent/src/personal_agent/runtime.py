@@ -14,7 +14,9 @@ from personal_agent.tools.calendar import CalendarCreateTool, CalendarListTool
 from personal_agent.tools.documents import ReadDocumentTool
 from personal_agent.tools.google import (
     GoogleCalendarEventsTool,
+    GoogleDocCreateTool,
     GoogleDriveSearchTool,
+    GoogleGmailDraftTool,
     GoogleGmailSearchTool,
 )
 from personal_agent.tools.launch_app import LaunchApplicationTool
@@ -122,4 +124,6 @@ registry.register(CalendarListTool())
 registry.register(CalendarCreateTool())
 registry.register(GoogleCalendarEventsTool())
 registry.register(GoogleGmailSearchTool())
+registry.register(GoogleGmailDraftTool())
+registry.register(GoogleDocCreateTool())
 registry.register(GoogleDriveSearchTool())

@@ -120,6 +120,17 @@ fn spawn_bundled_agent(app: &tauri::App) -> Result<String, String> {
     Ok(format!("spawned {:?}", executable))
 }
 
+#[tauri::command]
+fn notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification()
+        .builder()
+        .title(&title)
+        .body(&body)
+        .show()
+        .map_err(|error| error.to_string())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShellStatus {
@@ -1405,6 +1416,7 @@ async fn decide_approval(
 pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             // In production the bundled agent must be started by the app itself.
             // Development uses scripts/dev.ps1 instead.
@@ -1421,6 +1433,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_status,
+            notify,
             send_message,
             list_conversations,
             get_conversation_messages,

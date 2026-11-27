@@ -156,6 +156,12 @@ export function ConnectorsPanel() {
             </div>
           )}
 
+          {status?.connected &&
+            !status.scopes.some((scope) => scope.includes("gmail.compose")) && (
+              <p className="mt-2 text-[10px] text-white/50">
+                Reconnect Google once to enable Gmail drafts and Docs creation.
+              </p>
+            )}
           <div className="mt-3 flex gap-2">
             {status?.connected ? (
               <Button

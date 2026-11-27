@@ -18,6 +18,7 @@ import {
   decideApproval,
   getConversationContext,
   getGoogleStatus,
+  notify,
   sendMessage,
   subscribeChatEvents,
 } from "@/lib/bridge";
@@ -93,6 +94,7 @@ export function ChatPanel({
   const activeAssistantId = useRef<number | null>(null);
   const replyRef = useRef("");
   const lastMessageRef = useRef("");
+  const taskDescriptionRef = useRef("");
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -173,6 +175,7 @@ export function ChatPanel({
         }
       }
       if (event.type === "approval-request") {
+        void notify("Approval required", `${event.tool} needs your permission.`);
         setThinking(false);
         setApproval({
           id: event.approvalId,
@@ -182,10 +185,18 @@ export function ChatPanel({
         });
       }
       if (event.type === "approval-resolved") setApproval(null);
-      if (event.type === "task-started") setTaskId(event.taskId);
-      if (event.type === "task-finished" || event.type === "task-cancelled") {
+      if (event.type === "task-started") {
+        setTaskId(event.taskId);
+        taskDescriptionRef.current = event.description;
+      }
+      if (event.type === "task-finished") {
+        void notify(
+          event.status === "succeeded" ? "Task complete" : "Task failed",
+          taskDescriptionRef.current.slice(0, 120),
+        );
         setTaskId(null);
       }
+      if (event.type === "task-cancelled") setTaskId(null);
       if (event.type === "done" && id !== null) {
         setEntries((current) =>
           current.map((entry) =>

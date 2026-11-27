@@ -118,3 +118,26 @@ def test_automation_endpoints(db: Path) -> None:
     assert len(client.get("/notifications", headers=headers).json()) >= 1
 
     assert client.delete(f"/automations/{automation_id}", headers=headers).status_code == 200
+
+
+def test_cron_trigger_rules(tmp_path: Path) -> None:
+    from datetime import datetime
+
+    from personal_agent.automation.engine import cron_due
+
+    now = datetime(2026, 12, 1, 9, 15)
+    assert cron_due("*/15 * * * *", now, None) is True
+    assert cron_due("*/15 * * * *", now, "2026-12-01T09:15:10") is False
+    assert cron_due("30 9 * * *", now, None) is False
+    assert cron_due("15 9 * * *", now, None) is True
+    assert cron_due("bad spec", now, None) is False
+
+
+def test_file_trigger_signature(tmp_path: Path) -> None:
+    from personal_agent.automation.engine import file_signature
+
+    target = tmp_path / "watch.txt"
+    target.write_text("one", encoding="utf-8")
+    before = file_signature(str(target))
+    target.write_text("a much longer value", encoding="utf-8")
+    assert file_signature(str(target)) != before

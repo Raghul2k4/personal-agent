@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import glob
 import os
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import get_provider
@@ -31,10 +33,54 @@ async def run_prompt(prompt: str) -> str:
     return "".join(parts)
 
 
+def cron_due(spec: str, now: datetime, last_run_at: str | None) -> bool:
+    """Minimal cron support: '*/N * * * *' and 'M H * * *'."""
+    parts = spec.strip().split()
+    if len(parts) != 5:
+        return False
+    minute_part, hour_part = parts[0], parts[1]
+    if minute_part.startswith("*/"):
+        try:
+            if now.minute % int(minute_part[2:]) != 0:
+                return False
+        except ValueError:
+            return False
+    elif minute_part.isdigit():
+        if now.minute != int(minute_part):
+            return False
+    else:
+        return False
+    if hour_part != "*":
+        if not hour_part.isdigit() or now.hour != int(hour_part):
+            return False
+    if last_run_at:
+        try:
+            if (now - datetime.fromisoformat(last_run_at)).total_seconds() < 55:
+                return False
+        except ValueError:
+            pass
+    return True
+
+
+def file_signature(pattern: str) -> tuple[float, int, int]:
+    paths = glob.glob(pattern)
+    latest = 0.0
+    total = 0
+    for path in paths:
+        try:
+            stat = os.stat(path)
+        except OSError:
+            continue
+        latest = max(latest, stat.st_mtime)
+        total += stat.st_size
+    return latest, total, len(paths)
+
+
 class AutomationEngine:
     def __init__(self, prompt_runner: PromptRunner | None = None) -> None:
         self._prompt_runner = prompt_runner or run_prompt
         self._task: asyncio.Task[None] | None = None
+        self._file_state: dict[str, tuple[float, int, int]] = {}
 
     async def start(self) -> None:
         if os.environ.get("AGENT_AUTOMATIONS_ENABLED", "true").lower() not in {"1", "true", "yes"}:
@@ -66,6 +112,17 @@ class AutomationEngine:
         now = datetime.now()
         for item in list_automations():
             if not item.enabled or item.status == "cancelled":
+                continue
+            if item.trigger_kind == "cron":
+                if cron_due(item.trigger_value, now, item.last_run_at):
+                    await self.run_now(item)
+                continue
+            if item.trigger_kind == "file":
+                signature = file_signature(item.trigger_value)
+                previous = self._file_state.get(item.id)
+                self._file_state[item.id] = signature
+                if previous is not None and signature != previous:
+                    await self.run_now(item)
                 continue
             if item.next_run_at is None:
                 initial = (

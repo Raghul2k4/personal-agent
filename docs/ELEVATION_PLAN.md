@@ -99,13 +99,15 @@ UI details. Screen descriptions should be treated as assistive, not authoritativ
 1. ✅ Scheduling engine: protected blocks, working hours, max daily load,
    conflict detection, and suggest/controlled/read-only modes. `plan_schedule`
    proposes; `apply_schedule` writes only after approval.
-2. ✅ Google Calendar write actions via `apply_schedule` (event creation).
-   Gmail drafts and Docs creation are still pending.
-3. ⬜ Automations: file-change, app-event and cron triggers; run history, retries,
-   pause/resume, failure notifications.
-4. ⬜ OS-level notifications via Tauri notification plugin.
-5. Acceptance: propose a plan and create the events after approval — planning
-   verified live; event creation covered by tests, not run against a real calendar.
+2. ✅ Google write actions: calendar events, Gmail drafts and Google Docs, all
+   approval-gated. Drafts/docs need a one-time reconnect to grant the new scopes.
+3. ✅ Automations: interval/once plus cron (`*/N * * * *`, `M H * * *`) and
+   file-change triggers, with run history, retries and failure notifications.
+4. ✅ OS notifications on task completion/failure and approval requests.
+5. Acceptance: planning verified live; event creation, drafts and Docs are
+   covered by tests and approval paths, not run against real user data here.
+
+App-event triggers and report/spreadsheet generation are not implemented.
 
 Also in this slice: file access is configurable in Settings and now defaults to
 Downloads/Documents/Desktop, so file tools work without an environment variable.

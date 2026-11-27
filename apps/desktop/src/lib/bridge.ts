@@ -343,6 +343,17 @@ export function decideApproval(
   return bridge<void>("decide_approval", { approvalId, approved, remember });
 }
 
+/** OS notification; in browser preview it falls back to the Web Notification API. */
+export async function notify(title: string, body: string): Promise<void> {
+  if (isTauri) {
+    await invoke("notify", { title, body });
+    return;
+  }
+  if ("Notification" in window && Notification.permission === "granted") {
+    new Notification(title, { body });
+  }
+}
+
 export function getPersonality(): Promise<Personality> {
   return bridge<Personality>("get_personality");
 }

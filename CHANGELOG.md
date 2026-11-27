@@ -5,6 +5,13 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (P3 — productivity, part 2)
+
+- Approval-gated Gmail drafts and Google Docs creation, with consent scopes for
+  compose/documents (requires reconnecting the Google connector once).
+- Cron and file-change automation triggers alongside interval/once.
+- OS notifications for task completion/failure and approval requests.
+
 ### Added (P3 — productivity, part 1)
 
 - Scheduling engine with working hours, protected blocks, max daily load,

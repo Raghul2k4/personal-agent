@@ -1,4 +1,4 @@
-"""Read-only Google tools enabled by the Connectors OAuth flow.
+"""Google tools enabled by the Connectors OAuth flow.
 
 Each tool calls ``google_auth.access_token()``, which refreshes the token when
 needed. Nothing is cached in the model context beyond the small response text.
@@ -243,3 +243,118 @@ class GoogleDriveSearchTool(Tool):
                 f"- {item.get('name', '')} ({item.get('id', '')})" for item in files
             ),
         )
+
+
+class GoogleGmailDraftTool(Tool):
+    definition = ToolDefinition(
+        name="google_gmail_draft",
+        description=(
+            "Create an email draft (never sends it) in the connected Gmail "
+            "account. Requires approval."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "to": {"type": "string"},
+                "subject": {"type": "string"},
+                "body": {"type": "string"},
+            },
+            "required": ["to", "subject", "body"],
+            "additionalProperties": False,
+        },
+        action_class="send",
+    )
+
+    async def execute(self, args: dict[str, object], **kwargs: object) -> ToolResult:
+        try:
+            token = access_token()
+        except ConnectorError as exc:
+            return ToolResult(False, f"Google connector unavailable: {exc}")
+        to = str(args.get("to", "")).strip()
+        subject = str(args.get("subject", "")).strip()
+        body = str(args.get("body", ""))
+        if not to or not subject:
+            return ToolResult(False, "Recipient and subject are required")
+        raw = base64.urlsafe_b64encode(
+            f"To: {to}\r\nSubject: {subject}\r\n\r\n{body}".encode()
+        ).decode("ascii")
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.post(
+                    "https://gmail.googleapis.com/gmail/v1/users/me/drafts",
+                    headers=_headers(token),
+                    json={"message": {"raw": raw}},
+                )
+        except httpx.HTTPError as exc:
+            return ToolResult(False, f"Gmail draft failed: {exc}")
+        if response.status_code not in (200, 201):
+            return ToolResult(False, f"Gmail returned {response.status_code}")
+        identifier = str(response.json().get("id", ""))
+        return ToolResult(True, f"Draft created ({identifier}); nothing was sent.")
+
+
+class GoogleDocCreateTool(Tool):
+    definition = ToolDefinition(
+        name="google_doc_create",
+        description=(
+            "Create a Google Doc with a title and optional body text in the "
+            "connected account. Requires approval."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "title": {"type": "string"},
+                "body": {"type": "string"},
+            },
+            "required": ["title"],
+            "additionalProperties": False,
+        },
+        action_class="write",
+    )
+
+    def risk_for(self, args: dict[str, object]) -> str:
+        return "sensitive"
+
+    async def execute(self, args: dict[str, object], **kwargs: object) -> ToolResult:
+        try:
+            token = access_token()
+        except ConnectorError as exc:
+            return ToolResult(False, f"Google connector unavailable: {exc}")
+        title = str(args.get("title", "")).strip()
+        body = str(args.get("body", ""))
+        if not title:
+            return ToolResult(False, "A title is required")
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                created = await client.post(
+                    "https://docs.googleapis.com/v1/documents",
+                    headers=_headers(token),
+                    json={"title": title},
+                )
+                if created.status_code not in (200, 201):
+                    return ToolResult(False, f"Docs API returned {created.status_code}")
+                document_id = str(created.json().get("documentId", ""))
+                if body:
+                    update = await client.post(
+                        f"https://docs.googleapis.com/v1/documents/{document_id}:batchUpdate",
+                        headers=_headers(token),
+                        json={
+                            "requests": [
+                                {
+                                    "insertText": {
+                                        "location": {"index": 1},
+                                        "text": body[:20_000],
+                                    }
+                                }
+                            ]
+                        },
+                    )
+                    if update.status_code != 200:
+                        return ToolResult(
+                            True,
+                            f"Doc created ({document_id}) but body insert failed: "
+                            f"{update.status_code}",
+                        )
+        except httpx.HTTPError as exc:
+            return ToolResult(False, f"Docs request failed: {exc}")
+        return ToolResult(True, f"Created Google Doc '{title}' ({document_id}).")
