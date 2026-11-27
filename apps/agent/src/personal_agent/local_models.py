@@ -38,6 +38,8 @@ CATALOG: tuple[CatalogEntry, ...] = (
     ),
     CatalogEntry("llama3.2:1b", "Llama 3.2 1B", "chat", 1.0, True, "Compact general chat"),
     CatalogEntry("gemma2:2b", "Gemma 2 2B", "chat", 2.0, True, "Strong small model"),
+    CatalogEntry("lfm3:1.7b", "LFM3 1.7B", "chat", 1.7, True, "Small local chat model"),
+    CatalogEntry("llama3.2:latest", "Llama 3.2", "chat", 3.0, False, "General local model"),
     CatalogEntry("phi3:mini", "Phi-3 Mini", "chat", 3.8, False, "Better reasoning, larger"),
     CatalogEntry("qwen2.5-coder:1.5b", "Qwen Coder 1.5B", "coding", 1.5, True, "Small code model"),
     CatalogEntry("qwen2.5-coder:7b", "Qwen Coder 7B", "coding", 7.0, False, "Strong local coding"),
