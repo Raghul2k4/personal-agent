@@ -11,6 +11,7 @@ from collections.abc import Callable
 from personal_agent.security.monitoring import MonitoringSettings, from_environment
 from personal_agent.tools.browser import BrowserTool
 from personal_agent.tools.calendar import CalendarCreateTool, CalendarListTool
+from personal_agent.tools.desktop_input import DesktopInputTool
 from personal_agent.tools.documents import ReadDocumentTool
 from personal_agent.tools.google import (
     GoogleCalendarEventsTool,
@@ -113,6 +114,7 @@ registry.register(LaunchApplicationTool())
 registry.register(SearchFilesTool())
 registry.register(ScreenCaptureTool())
 registry.register(WindowControlTool())
+registry.register(DesktopInputTool())
 registry.register(ReadDocumentTool())
 registry.register(BrowserTool())
 registry.register(PlanScheduleTool())

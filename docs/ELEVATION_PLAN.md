@@ -127,6 +127,28 @@ Downloads/Documents/Desktop, so file tools work without an environment variable.
 4. Accessibility pass, keyboard shortcuts, responsive layout.
 5. Demo script and short product video; update all docs.
 
+### P6 — Standalone market-leading differentiators
+1. **OS-level presence (Global Hotkey + Context Overlay):** system-wide shortcut
+   (`Alt+Space` / `Ctrl+Shift+Space`) to summon a frameless Tauri mini-bar over
+   any app, with instant awareness of the active window title, clipboard, and
+   selected text.
+2. **Windows UI Automation (UIA):** inspect native buttons, menus, inputs, and
+   dialog text by element name/role instead of relying only on `(x, y)`
+   coordinates—falling back to `screen_capture` + `desktop_input` only for
+   custom/canvas apps.
+3. **Reliable offline voice:** local Whisper STT (`faster-whisper` /
+   `whisper.cpp`) + fast local TTS (Piper / Kokoro) with a global push-to-talk
+   hotkey so voice works 100% offline without depending on WebView2 Web Speech.
+4. **Proactive event-driven briefs:** folder/clipboard watchers (e.g., auto-sort
+   or summarize new `Downloads` PDFs), pre-meeting briefs combining Calendar +
+   Gmail + Drive 15 minutes before events, and long-task completion alerts.
+5. **Local-first AI (Ollama / LM Studio):** offline local model support alongside
+   cloud gateways, with a UI Model Router for per-workload selection (chat,
+   planning, coding, vision).
+6. **Semantic local knowledge (Approved-Folder RAG):** index user-approved
+   folders (Docs, Notes, Projects) into a local vector store for instant
+   natural-language document recall without brute-force scanning.
+
 ---
 
 ## 5. Differentiators worth showcasing
