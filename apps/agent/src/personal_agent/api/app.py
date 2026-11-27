@@ -12,7 +12,7 @@ from typing import Annotated
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 import personal_agent.runtime as runtime
@@ -110,6 +110,7 @@ from personal_agent.storage.tasks import (
     list_tasks,
     set_task_status,
 )
+from personal_agent.voice import local as local_voice
 
 from .config import token_matches
 from .schemas import (
@@ -153,9 +154,13 @@ from .schemas import (
     RootsSettingsRecord,
     SchedulingRecord,
     SettingsRecord,
+    SpeakRequest,
     TaskDetail,
     TaskRecord,
     TaskStepRecord,
+    TranscribeRequest,
+    TranscribeResponse,
+    VoiceStatusRecord,
 )
 from .streaming import chat_events
 
@@ -284,6 +289,34 @@ def create_app() -> FastAPI:
 
         save_local_model(LocalModelSettings(**payload.model_dump()))
         return LocalModelRecord(**vars(get_local_model()))
+
+    @app.get("/voice/status", dependencies=[Depends(verify_token)])
+    def voice_status() -> VoiceStatusRecord:
+        return VoiceStatusRecord(
+            stt_available=local_voice.stt_status(), tts_engine=local_voice.tts_engine()
+        )
+
+    @app.post("/voice/transcribe", dependencies=[Depends(verify_token)])
+    def voice_transcribe(payload: TranscribeRequest) -> TranscribeResponse:
+        import base64
+
+        try:
+            audio = base64.b64decode(payload.audio, validate=True)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="invalid audio data") from exc
+        try:
+            text = local_voice.transcribe(audio, payload.extension)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return TranscribeResponse(text=text)
+
+    @app.post("/voice/synthesize", dependencies=[Depends(verify_token)])
+    def voice_synthesize(payload: SpeakRequest) -> Response:
+        try:
+            audio = local_voice.synthesize(payload.text)
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return Response(content=audio, media_type="audio/wav")
 
     @app.get("/models/catalog", dependencies=[Depends(verify_token)])
     def model_library() -> list[ModelCatalogItemRecord]:

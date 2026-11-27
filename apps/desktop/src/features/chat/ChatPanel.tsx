@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Check, CircleAlert, Mic, Square, Volume2, Wrench } from "lucide-react";
+import { listen } from "@tauri-apps/api/event";
+import {
+  ArrowUp,
+  Check,
+  CircleAlert,
+  Headphones,
+  Mic,
+  Square,
+  Volume2,
+  Wrench,
+} from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type {
@@ -21,6 +31,9 @@ import {
   notify,
   sendMessage,
   subscribeChatEvents,
+  getVoiceStatus,
+  synthesizeSpeech,
+  transcribeAudio,
 } from "@/lib/bridge";
 import { browserSpeech } from "@/voice/browser";
 
@@ -88,6 +101,10 @@ export function ChatPanel({
   const [context, setContext] = useState<ConversationContext | null>(null);
   const [taskId, setTaskId] = useState<string | null>(null);
   const [googleConnected, setGoogleConnected] = useState(false);
+  const [offlineVoice, setOfflineVoice] = useState(
+    () => localStorage.getItem("voice-offline") === "true",
+  );
+  const [voiceStatus, setVoiceStatus] = useState<{ sttAvailable: boolean; ttsEngine: string } | null>(null);
   const [autoSpeak, setAutoSpeak] = useState(
     () => localStorage.getItem("voice-auto") === "true",
   );
@@ -95,6 +112,9 @@ export function ChatPanel({
   const replyRef = useRef("");
   const lastMessageRef = useRef("");
   const taskDescriptionRef = useRef("");
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -105,6 +125,26 @@ export function ChatPanel({
     getGoogleStatus()
       .then((value) => setGoogleConnected(value.connected))
       .catch(() => setGoogleConnected(false));
+    getVoiceStatus().then(setVoiceStatus).catch(() => setVoiceStatus(null));
+  }, []);
+
+  useEffect(() => {
+    if (!("__TAURI_INTERNALS__" in window)) return;
+    let stopped = false;
+    let unlisten: (() => void) | undefined;
+    listen("voice-toggle", () => {
+      if (recorderRef.current?.state === "recording") stopOfflineRecording();
+      else void startOfflineRecording();
+    })
+      .then((fn) => {
+        if (stopped) fn();
+        else unlisten = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      stopped = true;
+      unlisten?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -263,8 +303,20 @@ export function ChatPanel({
       );
       const spoken = replyRef.current || response.reply;
       if (autoSpeak && spoken.trim()) {
-        browserSpeech.speak(spoken);
-        setSpeaking(true);
+        if (offlineVoice) {
+          setSpeaking(true);
+          void synthesizeSpeech(spoken)
+            .then((encoded) => {
+              const audio = new Audio(`data:audio/wav;base64,${encoded}`);
+              audio.onended = () => setSpeaking(false);
+              audio.onerror = () => setSpeaking(false);
+              void audio.play();
+            })
+            .catch(() => setSpeaking(false));
+        } else {
+          browserSpeech.speak(spoken);
+          setSpeaking(true);
+        }
       }
       onTurnComplete(response.conversationId);
     } catch (cause) {
@@ -308,6 +360,10 @@ export function ChatPanel({
   }
 
   function startListening() {
+    if (offlineVoice) {
+      void startOfflineRecording();
+      return;
+    }
     if (!browserSpeech.available || busy) return;
     browserSpeech.cancel();
     setSpeaking(false);
@@ -323,8 +379,59 @@ export function ChatPanel({
   }
 
   function stopListening() {
+    if (offlineVoice) {
+      stopOfflineRecording();
+      return;
+    }
     browserSpeech.stop();
     setListening(false);
+  }
+
+  async function startOfflineRecording() {
+    if (busy || recorderRef.current) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+        recorderRef.current = null;
+        setListening(false);
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        if (!blob.size) return;
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let binary = "";
+        bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
+        try {
+          const result = await transcribeAudio(btoa(binary), "webm");
+          if (result.text.trim()) void sendText(result.text.trim());
+        } catch (cause) {
+          setError(String(cause));
+        }
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+      setListening(true);
+    } catch (cause) {
+      setError(String(cause));
+    }
+  }
+
+  function stopOfflineRecording() {
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    else streamRef.current?.getTracks().forEach((track) => track.stop());
+    setListening(false);
+  }
+
+  function toggleOfflineVoice() {
+    const next = !offlineVoice;
+    setOfflineVoice(next);
+    localStorage.setItem("voice-offline", String(next));
   }
 
   function toggleAutoSpeak() {
@@ -567,7 +674,7 @@ export function ChatPanel({
         <button
           type="button"
           aria-label={listening ? "Stop listening" : "Push to talk"}
-          disabled={!browserSpeech.available || busy}
+          disabled={!offlineVoice && !browserSpeech.available}
           onPointerDown={startListening}
           onPointerUp={stopListening}
           onPointerLeave={stopListening}
@@ -587,6 +694,22 @@ export function ChatPanel({
           }`}
         >
           <Volume2 size={14} />
+        </button>
+        <button
+          type="button"
+          aria-label="Toggle offline voice"
+          aria-pressed={offlineVoice}
+          title={
+            voiceStatus
+              ? `Offline voice: STT ${voiceStatus.sttAvailable ? "ready" : "missing"}, TTS ${voiceStatus.ttsEngine}`
+              : "Offline voice"
+          }
+          onClick={toggleOfflineVoice}
+          className={`rounded-md p-1.5 transition-colors ${
+            offlineVoice ? "bg-accent/15 text-accent" : "text-muted hover:text-white"
+          }`}
+        >
+          <Headphones size={14} />
         </button>
         {speaking && (
           <button

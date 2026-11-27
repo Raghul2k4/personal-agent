@@ -136,9 +136,9 @@ Downloads/Documents/Desktop, so file tools work without an environment variable.
 2. ✅ **Windows UI Automation (UIA):** `ui_automation` inspects and controls
    native buttons, menus and inputs by name/role via InvokePattern/ValuePattern,
    falling back to `screen_capture` + `desktop_input` for custom/canvas apps.
-3. **Reliable offline voice:** local Whisper STT (`faster-whisper` /
-   `whisper.cpp`) + fast local TTS (Piper / Kokoro) with a global push-to-talk
-   hotkey so voice works 100% offline without depending on WebView2 Web Speech.
+3. ✅ **Offline voice:** local `faster-whisper` STT and offline TTS (Piper voice
+   when configured, Windows SAPI otherwise), plus `Ctrl+Shift+M` push-to-talk.
+   First STT use downloads the small Whisper model; TTS is immediately offline.
 4. **Proactive event-driven briefs:** folder/clipboard watchers (e.g., auto-sort
    or summarize new `Downloads` PDFs), pre-meeting briefs combining Calendar +
    Gmail + Drive 15 minutes before events, and long-task completion alerts.

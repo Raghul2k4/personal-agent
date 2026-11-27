@@ -5,6 +5,12 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (P6.3 — offline voice)
+
+- Local `faster-whisper` speech-to-text and offline text-to-speech (Piper voice
+  when configured, Windows SAPI otherwise), with `Ctrl+Shift+M` push-to-talk
+  and a headphone toggle in the chat composer. No WebView2 Web Speech dependency.
+
 ### Added (P3 completion + P6.5 local models)
 
 - App-event automation triggers (process start), and `create_report` for

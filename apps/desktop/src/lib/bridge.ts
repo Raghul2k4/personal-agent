@@ -17,6 +17,7 @@ import type {
   ModelRouting,
   Personality,
   SchedulingSettings,
+  VoiceStatus,
   RootsSettings,
   AutomationRecord,
   AutomationRunRecord,
@@ -105,6 +106,28 @@ async function bridge<T>(
       return http<T>(`/models/${encodeURIComponent(args.name as string)}`, {
         method: "DELETE",
       });
+    case "get_voice_status":
+      return http<T>("/voice/status");
+    case "transcribe_audio":
+      return http<T>("/voice/transcribe", {
+        method: "POST",
+        body: JSON.stringify({ audio: args.audio, extension: args.extension }),
+      });
+    case "synthesize_speech": {
+      // Native command returns base64; browser preview reads raw WAV bytes.
+      const response = await fetch(`${BASE}/voice/synthesize`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${import.meta.env.VITE_AGENT_SESSION_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ text: args.text }),
+      });
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      let binary = "";
+      bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
+      return btoa(binary) as T;
+    }
     case "get_local_model":
       return http<T>("/settings/local-model");
     case "set_local_model":
@@ -384,6 +407,18 @@ export function getLocalModel(): Promise<LocalModelSettings> {
 
 export function setLocalModel(value: LocalModelSettings): Promise<LocalModelSettings> {
   return bridge<LocalModelSettings>("set_local_model", { value });
+}
+
+export function getVoiceStatus(): Promise<VoiceStatus> {
+  return bridge<VoiceStatus>("get_voice_status");
+}
+
+export function transcribeAudio(audio: string, extension: string): Promise<{ text: string }> {
+  return bridge<{ text: string }>("transcribe_audio", { audio, extension });
+}
+
+export function synthesizeSpeech(text: string): Promise<string> {
+  return bridge<string>("synthesize_speech", { text });
 }
 
 export function listModelCatalog(): Promise<ModelCatalogItem[]> {

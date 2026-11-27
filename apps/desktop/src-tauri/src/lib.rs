@@ -975,6 +975,59 @@ pub struct PersonalityWire {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct VoiceStatusWire {
+    pub stt_available: bool,
+    pub tts_engine: String,
+}
+
+pub async fn get_voice_status_impl() -> Result<VoiceStatusWire, String> {
+    api_request::<VoiceStatusWire>(reqwest::Method::GET, "/voice/status", None).await
+}
+
+#[tauri::command]
+async fn get_voice_status() -> Result<VoiceStatusWire, String> {
+    get_voice_status_impl().await
+}
+
+#[tauri::command]
+async fn transcribe_audio(audio: String, extension: String) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Reply {
+        text: String,
+    }
+    let token = session_token()?;
+    reqwest::Client::new()
+        .post(format!("{}/voice/transcribe", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "audio": audio, "extension": extension }))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?
+        .json::<Reply>()
+        .await
+        .map(|reply| reply.text)
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn synthesize_speech(text: String) -> Result<String, String> {
+    use base64::Engine;
+    let token = session_token()?;
+    let bytes = reqwest::Client::new()
+        .post(format!("{}/voice/synthesize", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "text": text }))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?
+        .bytes()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LocalModelWire {
     pub enabled: bool,
     pub base_url: String,
@@ -1537,7 +1590,12 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, _event| {
+                .with_handler(|app, shortcut, _event| {
+                    if shortcut.to_string().contains("Shift") {
+                        // Push-to-talk: the chat view toggles recording.
+                        let _ = app.emit("voice-toggle", ());
+                        return;
+                    }
                     if let Some(window) = app.get_webview_window("overlay") {
                         if window.is_visible().unwrap_or(false) {
                             let _ = window.hide();
@@ -1569,6 +1627,7 @@ pub fn run() {
                     format!("Alt+Space registration failed: {error}"),
                 );
             }
+            let _ = app.global_shortcut().register("Ctrl+Shift+M");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1598,6 +1657,9 @@ pub fn run() {
             get_desktop_context,
             get_local_model,
             set_local_model,
+            get_voice_status,
+            transcribe_audio,
+            synthesize_speech,
             list_model_catalog,
             pull_model,
             remove_model,

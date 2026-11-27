@@ -217,6 +217,24 @@ class ModelActionResponse(ContractModel):
     message: str
 
 
+class VoiceStatusRecord(ContractModel):
+    stt_available: bool
+    tts_engine: str
+
+
+class TranscribeRequest(ContractModel):
+    audio: str = Field(min_length=1)
+    extension: str = ".webm"
+
+
+class TranscribeResponse(ContractModel):
+    text: str
+
+
+class SpeakRequest(ContractModel):
+    text: str = Field(min_length=1)
+
+
 class LocalModelRecord(ContractModel):
     enabled: bool
     base_url: str

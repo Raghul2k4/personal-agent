@@ -149,6 +149,12 @@ export interface Personality {
   instructions: string;
 }
 
+/** Offline voice capability report. */
+export interface VoiceStatus {
+  sttAvailable: boolean;
+  ttsEngine: string;
+}
+
 /** Local Ollama / LM Studio configuration. */
 export interface LocalModelSettings {
   enabled: boolean;
