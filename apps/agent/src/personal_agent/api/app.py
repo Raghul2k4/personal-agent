@@ -16,6 +16,9 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 import personal_agent.runtime as runtime
+from personal_agent.automation.engine import (
+    default_approval_handler as automation_default_approval_handler,
+)
 from personal_agent.automation.engine import engine
 from personal_agent.automation.store import (
     add_automation,
@@ -83,8 +86,7 @@ from personal_agent.preferences import (
     save_personality,
     save_scheduling,
 )
-from personal_agent.providers.base import Message
-from personal_agent.providers.factory import PROVIDER_ENV, get_provider
+from personal_agent.providers.factory import PROVIDER_ENV
 from personal_agent.providers.openai_compatible import (
     BASE_URL_ENV,
     DEFAULT_BASE_URL,
@@ -195,6 +197,7 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        engine.approval_handler = automation_default_approval_handler
         await engine.start()
         try:
             yield
@@ -557,6 +560,12 @@ def create_app() -> FastAPI:
             )
         return {"ok": True}
 
+    @app.get("/automation/approvals", dependencies=[Depends(verify_token)])
+    def automation_approvals() -> list[dict[str, object]]:
+        from personal_agent.automation.engine import pending_approval_events
+
+        return list(pending_approval_events[-30:])
+
     @app.get("/automations", dependencies=[Depends(verify_token)])
     def automations() -> list[AutomationRecord]:
         return [AutomationRecord(**vars(item)) for item in list_automations()]
@@ -792,6 +801,24 @@ def create_app() -> FastAPI:
             steps = [TaskStepRecord(**vars(item)) for item in get_steps(connection, task_id)]
         return TaskDetail(**vars(record), steps=steps)
 
+    @app.post("/tasks/{task_id}/resume", dependencies=[Depends(verify_token)])
+    async def resume_task(task_id: str) -> dict[str, bool]:
+        """Resume a checkpointed seamless task from its last completed step."""
+        from personal_agent.seamless import GraphCheckpoint
+
+        state = GraphCheckpoint().load(task_id)
+        if state is None:
+            raise HTTPException(status_code=404, detail="no checkpoint for task")
+        request = ChatRequest(
+            message=str(state.get("message", "")),
+            conversation_id=state.get("conversation_id"),
+            seamless=True,
+            resume_task_id=task_id,
+        )
+        async for _frame in chat_events(request, str(state.get("conversation_id", ""))):
+            continue
+        return {"ok": True}
+
     @app.post("/tasks/{task_id}/cancel", dependencies=[Depends(verify_token)])
     def cancel_task(task_id: str) -> dict[str, bool]:
         cancellations.cancel(task_id)
@@ -812,7 +839,7 @@ def create_app() -> FastAPI:
     ) -> dict[str, bool]:
         """Resolve a pending approval and unblock the waiting chat stream."""
         accepted = broker.decide(
-            approval_id, decision.approved, decision.remember
+            approval_id, decision.approved, decision.scope
         )
         if not accepted:
             raise HTTPException(
@@ -823,25 +850,22 @@ def create_app() -> FastAPI:
 
     @app.post("/chat", dependencies=[Depends(verify_token)])
     async def chat(request: ChatRequest) -> ChatResponse:
-        """Non-streaming turn: persist both sides and return the full reply."""
+        """Non-streaming turn using the same graph, tools and approvals as /chat/stream."""
         with open_database() as connection:
             conversation_id = _resolve_conversation(
                 connection, request.conversation_id, request.message
             )
             append_message(connection, conversation_id, "user", request.message)
-
-        try:
-            provider = get_provider()
-            reply = ""
-            async for chunk in provider.stream(
-                [Message(role="user", content=request.message)]
-            ):
-                reply += chunk.text
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
-
-        with open_database() as connection:
-            append_message(connection, conversation_id, "assistant", reply)
+        reply = ""
+        verified = False
+        async for frame in chat_events(request, conversation_id):
+            event = json.loads(frame.removeprefix("data:"))
+            if event.get("type") == "delta":
+                reply += str(event.get("text", ""))
+            if event.get("type") == "task-finished":
+                verified = event.get("status") == "succeeded"
+        if not verified and not reply:
+            raise HTTPException(status_code=502, detail="turn did not verify")
         return ChatResponse(reply=reply, conversation_id=conversation_id)
 
     @app.post("/chat/stream", dependencies=[Depends(verify_token)])

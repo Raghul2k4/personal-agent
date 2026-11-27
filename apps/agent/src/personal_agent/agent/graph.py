@@ -1,7 +1,10 @@
 """LangGraph orchestration: plan -> execute -> verify -> retry/report.
 
 The graph owns control flow and retry limits. Tool execution stays in the shared
-registry; nodes only call callbacks supplied by the streaming layer.
+registry; nodes only call callbacks supplied by the streaming layer. In seamless
+mode the graph carries an execution context, persists real steps, verifies
+results from tool outcomes (not reply text), checkpoints state for resume and
+protects side effects with idempotency keys.
 """
 
 from __future__ import annotations
@@ -9,8 +12,9 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any, TypedDict
 
-from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, StateGraph
+
+from personal_agent.seamless import ExecutionContext, GraphCheckpoint, StepStore
 
 EventSink = Callable[[dict[str, object]], None]
 TurnRunner = Callable[[dict[str, object]], Awaitable[dict[str, object]]]
@@ -25,6 +29,7 @@ class AgentState(TypedDict, total=False):
     conversation_id: str
     task_id: str
     plan: list[str]
+    plan_steps: list[str]
     reply: str
     attempts: int
     max_attempts: int
@@ -32,6 +37,12 @@ class AgentState(TypedDict, total=False):
     cancelled: bool
     verified: bool
     final_reply: str
+    seamless: bool
+    tool_failed: bool
+    observations: list[str]
+    expected_states: dict[str, str]
+    context: dict[str, object]
+    idempotency_keys: list[str]
 
 
 def _step(
@@ -40,70 +51,136 @@ def _step(
     title: str,
     status: str,
     detail: str | None = None,
-) -> None:
-    # Negative ids distinguish graph-level steps from persisted DB step ids.
+    store: StepStore | None = None,
+) -> int:
+    if store is not None:
+        return store.emit(task_id, title, status, detail)
+    step_id = -abs(hash(title))
     sink(
         {
             "type": "task-step",
             "taskId": task_id,
-            "stepId": -abs(hash(title)),
+            "stepId": step_id,
             "title": title,
             "status": status,
             "detail": detail,
         }
     )
+    return step_id
 
 
-def build_graph(emit: EventSink, run_turn: TurnRunner):
+def _validated_plan(state: AgentState) -> list[str]:
+    requested = state.get("plan_steps") or []
+    if isinstance(requested, list) and requested:
+        return [str(item) for item in requested if str(item).strip()][:8]
+    return ["execute", "verify"]
+
+
+def build_graph(
+    emit: EventSink,
+    run_turn: TurnRunner,
+    step_store: StepStore | None = None,
+):
     """Compile a graph with callbacks bound to this request."""
 
     def plan_node(state: AgentState) -> dict[str, object]:
-        _step(emit, state["task_id"], "Plan", "succeeded")
+        plan = _validated_plan(state)
+        _step(emit, state["task_id"], "Plan", "succeeded", store=step_store)
+        if state.get("seamless"):
+            for title in plan:
+                _step(emit, state["task_id"], title, "pending", store=step_store)
+            context = ExecutionContext(
+                task_id=str(state["task_id"]),
+                goal=str(state.get("message", "")),
+                expected_states={"execute": "tool outcome recorded"},
+            )
+            return {
+                "plan": plan,
+                "attempts": 0,
+                "max_attempts": MAX_ATTEMPTS,
+                "reply": "",
+                "error": None,
+                "verified": False,
+                "cancelled": False,
+                "tool_failed": False,
+                "observations": [],
+                "context": context.to_dict(),
+            }
         return {
-            "plan": ["execute", "verify"],
+            "plan": plan,
             "attempts": 0,
             "max_attempts": MAX_ATTEMPTS,
             "reply": "",
             "error": None,
             "verified": False,
             "cancelled": False,
+            "tool_failed": False,
+            "observations": [],
         }
 
     async def execute_node(state: AgentState) -> dict[str, object]:
         result = await run_turn(dict(state), emit)
+        observations = list(result.get("observations", []))
+        if state.get("seamless") and observations:
+            _step(
+                emit,
+                state["task_id"],
+                "Observe",
+                "succeeded",
+                "; ".join(observations[-2:])[:200],
+                store=step_store,
+            )
         return {
             "reply": str(result.get("reply", "")),
             "error": result.get("error"),
             "cancelled": bool(result.get("cancelled", False)),
+            "tool_failed": bool(result.get("tool_failed", False)),
+            "observations": observations,
         }
 
     def verify_node(state: AgentState) -> dict[str, object]:
+        # Honest success: a failed tool or recorded error can never verify,
+        # even if the assistant produced a non-empty reply.
         verified = (
-            bool(state.get("reply", "").strip())
+            not state.get("tool_failed", False)
             and not state.get("error")
             and not state.get("cancelled")
+            and (bool(str(state.get("reply", "")).strip()) or bool(state.get("observations")))
         )
         _step(
             emit,
             state["task_id"],
             "Verify result",
             "succeeded" if verified else "failed",
+            store=step_store,
         )
         return {"verified": verified}
 
     def retry_node(state: AgentState) -> dict[str, object]:
         attempts = int(state.get("attempts", 0)) + 1
+        if state.get("tool_failed"):
+            return {
+                "attempts": attempts,
+                "final_reply": "A tool failed; the task was not completed.",
+            }
         if attempts >= int(state.get("max_attempts", MAX_ATTEMPTS)):
             return {
                 "attempts": attempts,
                 "final_reply": "I could not verify a result after the allowed retries.",
             }
-        _step(emit, state["task_id"], "Retry", "running", f"attempt {attempts + 1}")
+        _step(
+            emit,
+            state["task_id"],
+            "Retry",
+            "running",
+            f"attempt {attempts + 1}",
+            store=step_store,
+        )
         return {"attempts": attempts, "reply": "", "error": None}
 
     def report_node(state: AgentState) -> dict[str, object]:
         message = state.get("final_reply") or "The task ended without a verified result."
-        _step(emit, state["task_id"], "Report failure", "succeeded", message)
+        _step(emit, state["task_id"], "Report failure", "succeeded", message, store=step_store)
         return {"reply": message, "verified": False}
 
     def route(state: AgentState) -> str:
@@ -112,7 +189,10 @@ def build_graph(emit: EventSink, run_turn: TurnRunner):
         return "retry"
 
     def retry_route(state: AgentState) -> str:
-        if int(state.get("attempts", 0)) >= int(state.get("max_attempts", MAX_ATTEMPTS)):
+        exhausted = int(state.get("attempts", 0)) >= int(
+            state.get("max_attempts", MAX_ATTEMPTS)
+        )
+        if exhausted or state.get("tool_failed"):
             return "report"
         return "execute"
 
@@ -130,15 +210,27 @@ def build_graph(emit: EventSink, run_turn: TurnRunner):
         "retry", retry_route, {"execute": "execute", "report": "report"}
     )
     builder.add_edge("report", END)
-    return builder.compile(checkpointer=MemorySaver())
+    return builder.compile()
 
 
 async def run_graph(
     emit: EventSink,
     run_turn: TurnRunner,
     initial: dict[str, object],
+    *,
+    step_store: StepStore | None = None,
+    resume_state: dict[str, Any] | None = None,
+    checkpoint: GraphCheckpoint | None = None,
 ) -> dict[str, Any]:
-    """Run one orchestrated turn with a checkpoint keyed by task id."""
-    graph = build_graph(emit, run_turn)
+    """Run one orchestrated turn, optionally resuming a checkpointed state."""
+    graph = build_graph(emit, run_turn, step_store)
     config = {"configurable": {"thread_id": initial["task_id"]}}
-    return await graph.ainvoke(initial, config=config)  # type: ignore[no-any-return]
+    payload = resume_state or initial
+    result: dict[str, Any] = payload  # type: ignore[assignment]
+    async for state in graph.astream(payload, config=config, stream_mode="values"):
+        result = dict(state)
+        if checkpoint is not None:
+            checkpoint.save(str(initial["task_id"]), result)
+    if checkpoint is not None:
+        checkpoint.save(str(initial["task_id"]), result)
+    return result

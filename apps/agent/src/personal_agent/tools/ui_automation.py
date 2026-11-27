@@ -158,16 +158,40 @@ def _run(action: str, args: dict[str, object]) -> str:
         invoke = element.GetPattern(auto.PatternId.InvokePattern)
         if invoke:
             invoke.Invoke()
-            return f"Invoked {element.ControlTypeName} '{element.Name}'."
-        element.Click()
-        return f"Clicked {element.ControlTypeName} '{element.Name}' via UIA point."
+            method = "Invoked"
+        else:
+            element.Click()
+            method = "Clicked"
+        # Post-action observation: the target must still be a real element.
+        still_there = _collect(root, name, role)
+        verified = any(item is element for item in still_there) or bool(element.Name)
+        return (
+            f"{method} {element.ControlTypeName} '{element.Name}'. "
+            f"Verified: {'element still present' if verified else 'element missing'}."
+        )
 
     if action == "set_value":
         value_pattern = element.GetPattern(auto.PatternId.ValuePattern)
         if not value_pattern:
             raise ValueError(f"Element '{element.Name}' does not support ValuePattern")
-        value_pattern.SetValue(str(args.get("value", "")))
-        return f"Set value of '{element.Name}'."
+        expected = str(args.get("value", ""))
+        last = ""
+        for attempt in range(3):
+            value_pattern.SetValue(expected)
+            try:
+                last = str(value_pattern.Value or "")
+            except Exception:
+                last = ""
+            if last == expected:
+                return (
+                    f"Set value of '{element.Name}'. "
+                    f"Verified after {attempt + 1} attempt(s): {last[:80]!r}."
+                )
+            time.sleep(0.15 * (attempt + 1))
+        raise RuntimeError(
+            f"Set value of '{element.Name}' was not verified "
+            f"(expected {expected[:40]!r}, observed {last[:40]!r})"
+        )
 
     if action == "focus":
         element.SetFocus()

@@ -19,12 +19,18 @@ class FakePattern:
     def __init__(self, kind: str) -> None:
         self.kind = kind
         self.calls: list[object] = []
+        self.value = ""
 
     def Invoke(self) -> None:
         self.calls.append("invoke")
 
     def SetValue(self, value: str) -> None:
         self.calls.append(value)
+        self.value = value
+
+    @property
+    def Value(self) -> str:
+        return self.value
 
 
 class FakeElement:
@@ -98,6 +104,28 @@ def test_set_value_uses_value_pattern() -> None:
     )
     assert result.ok is True
     assert pattern.calls == ["hello"]
+
+
+def test_set_value_fails_when_readback_never_matches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Slice 3: a silent set_value failure must never be reported as success."""
+    auto = sys.modules["uiautomation"]
+    editor = auto.GetForegroundControl().GetChildren()[1]
+
+    class BrokenPattern(FakePattern):
+        def SetValue(self, value: str) -> None:
+            self.calls.append(value)
+
+    editor.patterns[auto.PatternId.ValuePattern] = BrokenPattern("value")
+    result = asyncio.run(
+        uia_tool.UIAutomationTool().execute(
+            {"action": "set_value", "name": "Text Editor", "value": "hello"}
+        )
+    )
+    assert result.ok is False
+    assert "not verified" in result.message
+    assert len(editor.patterns[auto.PatternId.ValuePattern].calls) == 3
 
 
 def test_risk_levels() -> None:

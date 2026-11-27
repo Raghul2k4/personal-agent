@@ -23,6 +23,7 @@ from personal_agent.tools.google import (
 from personal_agent.tools.launch_app import LaunchApplicationTool
 from personal_agent.tools.open_url import OpenUrlTool
 from personal_agent.tools.planner import ApplyScheduleTool, PlanScheduleTool
+from personal_agent.tools.pyautogui_fallback import PyAutoGUIFallbackTool
 from personal_agent.tools.read_file import ReadFileTool
 from personal_agent.tools.registry import ToolRegistry
 from personal_agent.tools.reports import CreateReportTool
@@ -31,6 +32,7 @@ from personal_agent.tools.search_files import SearchFilesTool
 from personal_agent.tools.system import SystemStatusTool
 from personal_agent.tools.terminal import TerminalTool
 from personal_agent.tools.ui_automation import UIAutomationTool
+from personal_agent.tools.whatsapp import WhatsAppMessageTool
 from personal_agent.tools.windows import WindowControlTool
 
 
@@ -38,13 +40,13 @@ class ApprovalBroker:
     """Bridges a waiting stream generator to the user's approval response."""
 
     def __init__(self) -> None:
-        self._pending: dict[str, asyncio.Future[tuple[bool, bool]]] = {}
+        self._pending: dict[str, asyncio.Future[tuple[bool, str]]] = {}
 
     def register(self, approval_id: str) -> None:
         loop = asyncio.get_running_loop()
         self._pending[approval_id] = loop.create_future()
 
-    async def wait(self, approval_id: str) -> tuple[bool, bool]:
+    async def wait(self, approval_id: str) -> tuple[bool, str]:
         future = self._pending.get(approval_id)
         if future is None:
             return (False, False)
@@ -57,7 +59,7 @@ class ApprovalBroker:
         self,
         approval_id: str,
         cancelled: Callable[[], bool],
-    ) -> tuple[bool, bool] | None:
+    ) -> tuple[bool, str] | None:
         """Wait for a decision while remaining cancellable."""
         future = self._pending.get(approval_id)
         if future is None:
@@ -71,11 +73,16 @@ class ApprovalBroker:
         self._pending.pop(approval_id, None)
         return None
 
-    def decide(self, approval_id: str, approved: bool, remember: bool) -> bool:
+    def decide(
+        self, approval_id: str, approved: bool, remember: bool | str
+    ) -> bool:
         future = self._pending.get(approval_id)
         if future is None or future.done():
             return False
-        future.set_result((approved, remember))
+        scope = remember if isinstance(remember, str) else (
+            "always" if remember else "once"
+        )
+        future.set_result((approved, scope))
         return True
 
 
@@ -118,6 +125,7 @@ registry.register(ScreenCaptureTool())
 registry.register(WindowControlTool())
 registry.register(UIAutomationTool())
 registry.register(DesktopInputTool())
+registry.register(PyAutoGUIFallbackTool())  # image search only; never clicks
 registry.register(ReadDocumentTool())
 registry.register(BrowserTool())
 registry.register(PlanScheduleTool())
@@ -133,3 +141,4 @@ registry.register(GoogleGmailSearchTool())
 registry.register(GoogleGmailDraftTool())
 registry.register(GoogleDocCreateTool())
 registry.register(GoogleDriveSearchTool())
+registry.register(WhatsAppMessageTool())

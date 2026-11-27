@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import type { TaskDetail, TaskStatus, TaskSummary } from "@personal-agent/contracts";
 
 import { Button } from "@/components/ui/button";
-import { cancelTask, getTask, listTasks } from "@/lib/bridge";
+import {
+  cancelTask,
+  getTask,
+  listTasks,
+  resumeTask,
+  subscribeChatEvents,
+} from "@/lib/bridge";
 
 const statusColor: Record<TaskStatus, string> = {
   pending: "text-muted",
@@ -31,10 +37,25 @@ export function ActivityCenter() {
       }
     };
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 2000);
+    let unsubscribe: (() => void) | undefined;
+    subscribeChatEvents((event) => {
+      if (
+        event.type === "task-started" ||
+        event.type === "task-step" ||
+        event.type === "task-finished" ||
+        event.type === "task-cancelled"
+      ) {
+        void refresh();
+      }
+    })
+      .then((stop) => {
+        if (disposed) stop();
+        else unsubscribe = stop;
+      })
+      .catch(() => undefined);
     return () => {
       disposed = true;
-      window.clearInterval(timer);
+      unsubscribe?.();
     };
   }, []);
 
@@ -51,10 +72,24 @@ export function ActivityCenter() {
       }
     };
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 1000);
+    let unsubscribe: (() => void) | undefined;
+    subscribeChatEvents((event) => {
+      if (
+        "taskId" in event &&
+        event.taskId === selectedId &&
+        (event.type === "task-step" || event.type === "task-finished")
+      ) {
+        void refresh();
+      }
+    })
+      .then((stop) => {
+        if (disposed) stop();
+        else unsubscribe = stop;
+      })
+      .catch(() => undefined);
     return () => {
       disposed = true;
-      window.clearInterval(timer);
+      unsubscribe?.();
     };
   }, [selectedId]);
 
@@ -128,6 +163,16 @@ export function ActivityCenter() {
                 onClick={() => void stopTask(selected.id)}
               >
                 Cancel task
+              </Button>
+            )}
+            {selected.status === "failed" && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-2 w-full"
+                onClick={() => void resumeTask(selected.id)}
+              >
+                Resume task
               </Button>
             )}
           </section>

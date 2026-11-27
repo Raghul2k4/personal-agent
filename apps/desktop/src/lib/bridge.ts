@@ -89,6 +89,9 @@ async function bridge<T>(
         body: JSON.stringify({
           message: args.message,
           conversationId: args.conversationId ?? undefined,
+          seamless: args.seamless ?? false,
+          planSteps: args.planSteps ?? [],
+          resumeTaskId: args.resumeTaskId ?? undefined,
         }),
       });
     case "list_conversations":
@@ -135,6 +138,8 @@ async function bridge<T>(
         method: "PUT",
         body: JSON.stringify(args.value),
       });
+    case "resume_task":
+      return http<T>(`/tasks/${args.taskId}/resume`, { method: "POST" });
     case "get_desktop_context":
       return http<T>("/desktop/context");
     case "get_conversation_context":
@@ -306,6 +311,9 @@ export async function sendMessage(
     return bridge<ChatResponse>("send_message", {
       message: request.message,
       conversationId: request.conversationId ?? null,
+      seamless: request.seamless ?? false,
+      planSteps: request.planSteps ?? [],
+      resumeTaskId: request.resumeTaskId ?? null,
     });
   }
   if (!import.meta.env.DEV) {
@@ -386,8 +394,14 @@ export function decideApproval(
   approvalId: string,
   approved: boolean,
   remember: boolean,
+  scope: "once" | "task" | "always" = "once",
 ): Promise<void> {
-  return bridge<void>("decide_approval", { approvalId, approved, remember });
+  return bridge<void>("decide_approval", {
+    approvalId,
+    approved,
+    remember,
+    scope,
+  });
 }
 
 /** OS notification; in browser preview it falls back to the Web Notification API. */
@@ -407,6 +421,10 @@ export function getLocalModel(): Promise<LocalModelSettings> {
 
 export function setLocalModel(value: LocalModelSettings): Promise<LocalModelSettings> {
   return bridge<LocalModelSettings>("set_local_model", { value });
+}
+
+export function resumeTask(taskId: string): Promise<void> {
+  return bridge<void>("resume_task", { taskId });
 }
 
 export function getVoiceStatus(): Promise<VoiceStatus> {

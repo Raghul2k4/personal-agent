@@ -145,6 +145,12 @@ pub struct ShellStatus {
 struct ChatRequestWire {
     message: String,
     conversation_id: Option<String>,
+    #[serde(default)]
+    seamless: bool,
+    #[serde(default)]
+    plan_steps: Vec<String>,
+    #[serde(default)]
+    resume_task_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -279,6 +285,9 @@ fn handle_frame(
 pub async fn send_message_impl<F>(
     message: String,
     conversation_id: Option<String>,
+    seamless: bool,
+    plan_steps: Vec<String>,
+    resume_task_id: Option<String>,
     mut on_event: F,
 ) -> Result<ChatResponseWire, String>
 where
@@ -291,6 +300,9 @@ where
         .json(&ChatRequestWire {
             message,
             conversation_id: conversation_id.clone(),
+            seamless,
+            plan_steps,
+            resume_task_id,
         })
         .send()
         .await
@@ -332,10 +344,20 @@ async fn send_message(
     app: tauri::AppHandle,
     message: String,
     conversation_id: Option<String>,
+    seamless: Option<bool>,
+    plan_steps: Option<Vec<String>>,
+    resume_task_id: Option<String>,
 ) -> Result<ChatResponseWire, String> {
-    send_message_impl(message, conversation_id, |event| {
-        let _ = app.emit("chat-event", event);
-    })
+    send_message_impl(
+        message,
+        conversation_id,
+        seamless.unwrap_or(false),
+        plan_steps.unwrap_or_default(),
+        resume_task_id,
+        |event| {
+            let _ = app.emit("chat-event", event);
+        },
+    )
     .await
 }
 
@@ -1169,6 +1191,21 @@ pub async fn set_roots_impl(value: RootsWire) -> Result<RootsWire, String> {
 }
 
 #[tauri::command]
+async fn resume_task(task_id: String) -> Result<(), String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!("{}/tasks/{}/resume", bridge_base_url(), task_id))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    Ok(())
+}
+
+#[tauri::command]
 async fn get_roots() -> Result<RootsWire, String> {
     get_roots_impl().await
 }
@@ -1564,6 +1601,7 @@ async fn decide_approval(
     approval_id: String,
     approved: bool,
     remember: bool,
+    scope: Option<String>,
 ) -> Result<(), String> {
     let token = session_token()?;
     let response = reqwest::Client::new()
@@ -1573,7 +1611,11 @@ async fn decide_approval(
             approval_id
         ))
         .bearer_auth(token)
-        .json(&serde_json::json!({"approved": approved, "remember": remember}))
+        .json(&serde_json::json!({
+            "approved": approved,
+            "remember": remember,
+            "scope": scope.unwrap_or_else(|| "once".to_string()),
+        }))
         .send()
         .await
         .map_err(|error| format!("agent bridge unavailable: {error}"))?;
@@ -1655,6 +1697,7 @@ pub fn run() {
             get_roots,
             set_roots,
             get_desktop_context,
+            resume_task,
             get_local_model,
             set_local_model,
             get_voice_status,

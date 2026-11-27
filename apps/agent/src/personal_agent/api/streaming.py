@@ -15,6 +15,12 @@ from personal_agent.preferences import get_models, system_prompt
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import get_provider
 from personal_agent.runtime import broker, cancellations, registry
+from personal_agent.seamless import (
+    ExecutionContext,
+    GraphCheckpoint,
+    StepStore,
+    task_grants,
+)
 from personal_agent.storage.conversations import append_message, get_messages
 from personal_agent.storage.database import open_database
 from personal_agent.storage.summaries import get_summary, save_summary
@@ -120,6 +126,18 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
     task_id = str(state["task_id"])
     conversation_id = str(state["conversation_id"])
     message = str(state["message"])
+    seamless = bool(state.get("seamless", False))
+    raw_context = state.get("context")
+    try:
+        context = (
+            ExecutionContext.from_dict(raw_context)  # type: ignore[arg-type]
+            if isinstance(raw_context, dict)
+            else ExecutionContext(task_id=task_id, goal=message)
+        )
+    except ValueError:
+        context = ExecutionContext(task_id=task_id, goal=message)
+    observations: list[str] = list(context.observations)
+    tool_failed = False
     reply = ""
 
     prepare_id, prepare_event = _begin_step(task_id, "Prepare request")
@@ -141,6 +159,10 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
         system_parts.append(
             "Relevant memories:\n"
             + "\n".join(f"- {item[0].content}" for item in recalled)
+        )
+    if seamless and observations:
+        system_parts.append(
+            "Observations from this task:\n" + "\n".join(f"- {item}" for item in observations[-6:])
         )
     provider = get_provider(
         model=routing.conversation, allow_paid=routing.allow_paid, workload="conversation"
@@ -207,7 +229,14 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
 
         if cancellations.is_cancelled(task_id):
             emit(_end_step(task_id, model_id, "Call model", "cancelled"))
-            return {"reply": reply, "error": None, "cancelled": True}
+            return {
+                "reply": reply,
+                "error": None,
+                "cancelled": True,
+                "tool_failed": tool_failed,
+                "observations": observations,
+                "context": context.to_dict(),
+            }
         emit(_end_step(task_id, model_id, "Call model", "succeeded"))
 
         if not tool_calls:
@@ -225,7 +254,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             tool_title = f"Call {call.name}"
             tool_step_id, tool_event = _begin_step(task_id, tool_title)
             emit(tool_event)
-            prepared = registry.prepare(call.name, call.arguments)
+            prepared = registry.prepare(call.name, call.arguments, task_id=task_id)
             approval_result = None
             if prepared.approval is not None:
                 approval = prepared.approval
@@ -256,7 +285,14 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                 )
                 if approval_result is None:
                     emit(_end_step(task_id, tool_step_id, tool_title, "cancelled"))
-                    return {"reply": reply, "error": None, "cancelled": True}
+                    return {
+                        "reply": reply,
+                        "error": None,
+                        "cancelled": True,
+                        "tool_failed": tool_failed,
+                        "observations": observations,
+                        "context": context.to_dict(),
+                    }
 
             captured: list[str] = []
             started_at = time.monotonic()
@@ -265,9 +301,15 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                 approval_result,
                 on_output=captured.append,
                 should_cancel=lambda: cancellations.is_cancelled(task_id),
+                task_id=task_id,
             )
             tool_output = "".join(captured) if captured else result.message
             last_tool_output = tool_output
+            observation = f"{call.name}: {result.message[:160]}"
+            observations.append(observation)
+            context.observations = observations[-20:]
+            if not result.ok:
+                tool_failed = True
             messages.append(
                 Message(
                     role="tool",
@@ -311,7 +353,14 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
     with open_database() as connection:
         append_message(connection, conversation_id, "assistant", reply)
     emit(_end_step(task_id, persist_id, "Persist reply", "succeeded"))
-    return {"reply": reply, "error": None, "cancelled": False}
+    return {
+        "reply": reply,
+        "error": None,
+        "cancelled": False,
+        "tool_failed": tool_failed,
+        "observations": observations,
+        "context": context.to_dict(),
+    }
 
 
 def _finish_task(task_id: str, status: str, result: str | None) -> dict[str, object]:
@@ -330,20 +379,40 @@ async def chat_events(
         queue.put_nowait(frame(payload))
 
     yield frame({"type": "start", "conversationId": conversation_id})
-    task = create_task(request.message)
+    resume_state = None
+    if request.resume_task_id:
+        task_id = request.resume_task_id
+        resume_state = GraphCheckpoint().load(task_id)
+        with open_database() as connection:
+            set_task_status(connection, task_id, "running", "resumed")
+    else:
+        task_id = create_task(request.message).id
     yield frame(
-        {"type": "task-started", "taskId": task.id, "description": task.description}
+        {
+            "type": "task-started",
+            "taskId": task_id,
+            "description": request.message,
+        }
     )
 
     initial: dict[str, object] = {
         "message": request.message,
         "conversation_id": conversation_id,
-        "task_id": task.id,
+        "task_id": task_id,
+        "seamless": request.seamless,
+        "plan_steps": request.plan_steps,
     }
 
     async def produce() -> None:
         try:
-            result = await run_graph(emit, run_turn, initial)
+            result = await run_graph(
+                emit,
+                run_turn,
+                initial,
+                step_store=StepStore(emit) if request.seamless else None,
+                resume_state=resume_state,
+                checkpoint=GraphCheckpoint() if request.seamless else None,
+            )
             reply = str(result.get("reply", ""))
             if result.get("cancelled"):
                 status = "cancelled"
@@ -351,12 +420,12 @@ async def chat_events(
                 status = "succeeded"
             else:
                 status = "failed"
-            emit(_finish_task(task.id, status, reply))
+            emit(_finish_task(task_id, status, reply))
             if status == "cancelled":
-                emit({"type": "task-cancelled", "taskId": task.id})
+                emit({"type": "task-cancelled", "taskId": task_id})
             emit({"type": "done", "conversationId": conversation_id})
         except Exception as exc:
-            emit(_finish_task(task.id, "failed", str(exc)))
+            emit(_finish_task(task_id, "failed", str(exc)))
             emit(
                 {
                     "type": "error",
@@ -365,6 +434,8 @@ async def chat_events(
                 }
             )
         finally:
+            cancellations.clear(task_id)
+            task_grants.revoke(task_id)
             queue.put_nowait(None)
 
     producer = asyncio.create_task(produce())

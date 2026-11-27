@@ -9,6 +9,12 @@ from __future__ import annotations
 
 import json
 
+from personal_agent.seamless import (
+    idempotency,
+    idempotency_key,
+    new_grant,
+    task_grants,
+)
 from personal_agent.security.audit import (
     create_approval,
     record_decision,
@@ -56,7 +62,9 @@ class ToolRegistry:
             for tool in self._tools.values()
         ]
 
-    def prepare(self, name: str, arguments_json: str) -> PreparedCall:
+    def prepare(
+        self, name: str, arguments_json: str, task_id: str | None = None
+    ) -> PreparedCall:
         """Validate a model-produced call and decide whether it needs approval."""
         tool = self.get(name)
         try:
@@ -68,11 +76,19 @@ class ToolRegistry:
 
         action_class = tool.definition.action_class
         risk = tool.risk_for(parsed)
+        resource = " ".join(
+            str(parsed.get(key, ""))
+            for key in ("path", "app", "target", "name", "command", "url")
+        )
+        granted = bool(
+            task_id
+            and task_grants.has(task_id, name, action_class, resource)
+        )
         decision = decide(
             action_class,
             scope_allowed=tool.scope_allowed(parsed),
-            remembered=self.memory.is_remembered(name, action_class),
-            always_approve=risk in {"destructive", "admin"},
+            remembered=self.memory.is_remembered(name, action_class) or granted,
+            always_approve=risk in {"destructive", "admin"} and not granted,
             risk=risk,
         )
         if self.memory.is_denied(name, action_class):
@@ -88,9 +104,10 @@ class ToolRegistry:
     async def finish(
         self,
         prepared: PreparedCall,
-        approval_result: tuple[bool, bool] | None,
+        approval_result: tuple[bool, object] | None,
         on_output: OutputSink | None = None,
         should_cancel: CancelCheck | None = None,
+        task_id: str | None = None,
     ) -> ToolResult:
         """Apply the approval decision, audit it, and execute the tool."""
         name = prepared.name
@@ -104,24 +121,41 @@ class ToolRegistry:
                 resolve_approval(prepared.approval.id, "cancelled")
                 record_decision(name, action_class, "cancel", detail="no decision")
                 return ToolResult(False, "approval was not resolved")
-            approved, remember = approval_result
+            approved, raw_scope = approval_result
+            scope = raw_scope if isinstance(raw_scope, str) else (
+                "always" if raw_scope else "once"
+            )
             resolve_approval(prepared.approval.id, "approved" if approved else "denied")
             record_decision(
                 name,
                 action_class,
                 "approve" if approved else "cancel",
-                detail="remembered" if remember else "one-time",
+                detail=scope,
             )
-            if remember:
-                self.memory.remember(name, action_class, approved)
+            if approved and scope == "always":
+                self.memory.remember(name, action_class, True)
+            if approved and scope == "task" and task_id:
+                resource = " ".join(
+                    str(prepared.args.get(key, ""))
+                    for key in ("path", "app", "target", "name", "command", "url")
+                )
+                task_grants.grant(new_grant(task_id, name, action_class, resource))
             if not approved:
                 return ToolResult(False, "user denied the tool call")
+
+        key = ""
+        if task_id and action_class in {"write", "execute", "delete", "send", "share", "admin"}:
+            key = idempotency_key(task_id, name, prepared.args)
+            if not idempotency.claim(key):
+                return ToolResult(False, "duplicate tool call skipped (idempotency)")
 
         try:
             result = await prepared.tool.execute(
                 prepared.args, on_output=on_output, should_cancel=should_cancel
             )
         except Exception as exc:  # tool failures are reported, never swallowed
+            if key:
+                idempotency.release(key)
             record_decision(name, action_class, "error", detail=str(exc))
             return ToolResult(False, f"tool failed: {exc}")
 

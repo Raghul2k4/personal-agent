@@ -262,6 +262,18 @@ PREFERENCES_DOWN = """
 DROP TABLE IF EXISTS agent_preferences;
 """
 
+CHECKPOINTS_UP = """
+CREATE TABLE IF NOT EXISTS graph_checkpoints (
+    task_id TEXT PRIMARY KEY,
+    state_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+"""
+
+CHECKPOINTS_DOWN = """
+DROP TABLE IF EXISTS graph_checkpoints;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
@@ -274,4 +286,5 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("009_connectors", CONNECTORS_UP, CONNECTORS_DOWN),
     ("010_summaries", SUMMARIES_UP, SUMMARIES_DOWN),
     ("011_preferences", PREFERENCES_UP, PREFERENCES_DOWN),
+    ("012_checkpoints", CHECKPOINTS_UP, CHECKPOINTS_DOWN),
 )

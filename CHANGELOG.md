@@ -5,6 +5,16 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (Seamless automation)
+
+- Chat composer toggle for verified, resumable step execution.
+- Honest success (failed tools cannot verify), persisted plan steps with real ids,
+  post-action value readback with retries, task-scoped approval grants and
+  Once/Task/Always approval choices, SQLite checkpoints with a Resume button,
+  idempotency keys, SSE step visibility in chat and Activity Center, and the
+  automation tool runner routed through the same approval/audit gate as chat.
+- All seven slices in `docs/SEAMLESS_AUTOMATION.md` completed; 170 tests pass.
+
 ### Added (P6.3 — offline voice)
 
 - Local `faster-whisper` speech-to-text and offline text-to-speech (Piper voice

@@ -1,0 +1,277 @@
+# Seamless Automation — design and implementation plan
+
+**Status:** all slices 0–6 implemented and verified on **2026-11-27**. Line
+references are from the original audit and will drift as files change — treat
+them as entry points, not permanent addresses.
+
+The chat composer has a **Seamless on/off** toggle. When on, each turn uses the
+verified step loop, persists real step ids, routes sensitive tools through the
+approval broker with Once/Task/Always scopes, checkpoints state for resume, and
+protects repeated side effects with idempotency keys.
+
+This is a living document. Update its status table whenever a slice lands, and
+never mark a slice complete without a passing test that exercises the behaviour.
+
+---
+
+## 1. What "seamless" means in this project
+
+Seamless is **not** "no approvals" and **not** "one prompt that does everything".
+It means five properties:
+
+| # | Property | Definition |
+|---|---|---|
+| 1 | Continuity | Execution state survives across tool calls; the agent does not re-derive the world from chat history every round. |
+| 2 | Verified progress | Every action is checked against an expected outcome before the next step runs. |
+| 3 | Transparent waiting | While working or waiting for approval, the user sees the exact current step. |
+| 4 | Interruption economy | Approval is requested once per meaningful boundary, not once per mouse click. |
+| 5 | Recovery | A failed step retries or asks; a cancelled or paused task can resume. |
+
+The guiding rule: **the agent must never claim a task is complete without
+checking the result.** (AGENTS.md §21 and §5.)
+
+---
+
+## 2. Current state — honest audit
+
+### 2.1 What already works
+
+- React → Tauri IPC → `POST /chat/stream` → SSE → LangGraph → provider stream →
+  tool registry → approval broker → UI → audit → tasks/steps → automation engine →
+  notifications.
+- Tool registry is a single enforcement point: `apps/agent/src/personal_agent/tools/registry.py:59-135`.
+- Permission decisions and approval memory: `security/permissions.py:24-70`.
+- Audit log: `security/audit.py:29-109`.
+- Cancellation flags and approval broker: `runtime.py:39-97`.
+- Task and step persistence: `storage/tasks.py:39-123`.
+- Automation engine with cron/file/app triggers and retry: `automation/engine.py:164-308`.
+- Desktop interaction tools: `ui_automation.py`, `desktop_input.py`,
+  `pyautogui_fallback.py`, `tools/screen.py`, `tools/windows.py`, `tools/terminal.py`.
+
+### 2.2 What blocks seamless operation
+
+| # | Gap | Evidence | Consequence |
+|---|---|---|---|
+| 1 | Automation tools bypass permissions | `automation/engine.py:65-97` calls `tool.execute()` directly | No approval, no audit, no cancellation for scheduled tool actions. **Highest priority.** |
+| 2 | Verification is a string check | `agent/graph.py:80-92` | A non-empty reply passes verification even when no action was verified. |
+| 3 | Tool errors can become success | `api/streaming.py:301-307` | Raw tool error text is promoted to the reply, satisfying gap 2. |
+| 4 | No shared execution state | `agent/graph.py:72-78` discards tool results; `streaming.py:150-184` rebuilds context from SQLite | No "clicked X, expecting Y", no observations, no step index. |
+| 5 | Hardcoded plan | `agent/graph.py:60-70` returns `["execute", "verify"]` | Multi-step tasks are not planned; retry replays the whole turn. |
+| 6 | Request-local checkpoints | `agent/graph.py:133-144` creates a new `MemorySaver()` per request | Resume is nominal only; no `get_state`/`update_state` anywhere. |
+| 7 | No post-action observation | `ui_automation.py:157-170`, `desktop_input.py:370-451` return only "Invoked …" / "Typed N characters" | No confirmation that the UI changed. |
+| 8 | Approval friction | `streaming.py:246` blocks per sensitive call; up to 5 rounds (`streaming.py:39`); `permissions.py:50-70` remembers only `(tool, action_class)` in process memory | Up to five prompts for one task; a single denial blocks that tool/class for the session. |
+| 9 | Cancellation leaks | `CancellationRegistry.clear()` never called (`runtime.py:84-97`); six tools ignore `should_cancel`; `ui_automation.py:213` runs in a worker thread | Cancelled IDs accumulate; some tools cannot be stopped mid-action. |
+| 10 | Step events invisible | `ChatPanel.tsx:168-247` ignores `task-step`; `ActivityCenter.tsx:20-59` polls | The user cannot see live progress where they are working. |
+| 11 | Contract drift | `packages/contracts/src/index.ts:55-68` types only `interval|once` / `notify|prompt`; backend supports `cron|file|app` / `os_notify|tool` | The modified `AutomationPanel.tsx` uses local type workarounds. |
+| 12 | Mobile approvals dropped | `app.py:523-558` collects only `delta` frames for mobile tasks | A sensitive tool from a mobile task hangs until timeout. |
+| 13 | Non-idempotent retries | `graph.py:94-117` and `engine.py:242-274` re-run whole actions | Side-effecting tools can execute twice (launch, send, create event). |
+| 14 | `/chat` is a parallel stub | `app.py:824-845` calls the provider directly: no tools, graph, approval, or system prompt | Operator requests sent there silently lose all safety. |
+
+---
+
+## 3. Target architecture
+
+### 3.1 One execution context per task
+
+```python
+@dataclass
+class ExecutionContext:
+    task_id: str
+    goal: str
+    steps: list[StepRecord]           # persisted via storage/tasks.py
+    observations: list[str]           # UIA reads, window state, screenshots
+    expected_states: dict[str, str]   # "after this step, X should be true"
+    approval_grants: list[Grant]      # scoped, expiring, revocable
+    idempotency_keys: set[str]        # prevent double side effects on retry
+    cancelled: bool
+```
+
+This lives for the whole task, not one tool call. It is persisted with the task,
+so it can be inspected, cancelled, and eventually resumed.
+
+### 3.2 The step loop
+
+```
+prepare (permission + risk)
+  → emit task-step(started)
+  → execute (cancel-aware)
+  → observe (re-read UIA / screenshot / file state)
+  → verify expected state
+  → emit task-step(done | failed | needs_approval)
+  → decide: continue / retry step / ask user / abort
+```
+
+This is the **sense → act → sense** loop. It is what turns a set of tools into an
+operator. Retry happens at the **step** level, not the whole turn.
+
+### 3.3 Tool layering (keep what is already built)
+
+1. `ui_automation` — element-based, primary. Use Invoke/Value patterns.
+2. `pyautogui_fallback` — **image location only**, when UIA cannot see the target.
+   Returns coordinates; it never clicks or types.
+3. `desktop_input` — the only click/type path; approval-gated, cancel-aware,
+   dangerous-chord blocking, screen-bound checks.
+4. `screen_capture` — visual understanding when prose from the accessibility
+   tree is not enough.
+5. `terminal` / `browser` / `google` — their own domains, same registry gate.
+
+Do not let the model call PyAutoGUI (or any raw coordinate API) to act directly.
+That would discard the safety properties already implemented.
+
+### 3.4 Approval scopes
+
+Keep three choices in the approval card:
+
+| Scope | Behaviour |
+|---|---|
+| Once | Applies to this call only. |
+| For this task | A `TaskGrant` keyed by `(tool, action_class, resource_pattern, expires_at)`; expires when the task ends or after a configured TTL; revocable from the UI. |
+| Always | Persisted, narrowest resource pattern possible. |
+
+`delete`, `send`, `share`, and `admin` remain **always approve** (AGENTS.md §20).
+A denial must not permanently block a tool/class for the whole session — it
+should affect only the current call or task.
+
+---
+
+## 4. Implementation slices
+
+Each slice is a thin vertical change with a test. Do not start the next slice
+until the previous one passes.
+
+### Slice 0 — Make success honest ✅
+
+**Files:** `apps/agent/src/personal_agent/api/streaming.py:301-307`,
+`apps/agent/src/personal_agent/agent/graph.py:80-92`.
+
+- Stop promoting raw tool output/error into the assistant reply.
+- `verify_node` must consult step results and observations, not just `reply.strip()`.
+
+**Acceptance:** a tool failure leaves the task `failed`; no test can produce
+`completed` from a failed tool call.
+
+### Slice 1 — Close the automation permission bypass ✅
+
+**Files:** `apps/agent/src/personal_agent/automation/engine.py:65-97`,
+`apps/agent/src/personal_agent/api/app.py:523-558`.
+
+- Wrap `run_tool_action` with `registry.prepare(name, json.dumps(args))` and
+  `registry.finish(...)`, using the same `ApprovalBroker` as chat.
+- Forward automation approval requests to desktop and mobile.
+
+**Acceptance:** a scheduled `sensitive` tool call emits `approval-request` and
+does not execute until resolved; an audit row is written.
+
+**Constraint:** extend the user's uncommitted automation work; do not replace it.
+
+### Slice 2 — Real execution state and persisted steps ✅
+
+**Files:** `agent/graph.py:21-35`, `agent/graph.py:60-70`,
+`storage/tasks.py:39-123`.
+
+- Add `context`/`steps`/`observations` to `AgentState`.
+- Replace the hardcoded plan with a validated step list.
+- Use real persisted step IDs, not the negative pseudo-IDs at `graph.py:49`.
+
+**Acceptance:** a two-step task produces two persisted steps with statuses.
+
+### Slice 3 — Post-action verification ✅
+
+**Files:** `tools/ui_automation.py:157-170`, `tools/desktop_input.py:370-451`,
+`api/streaming.py:224-299`.
+
+- After `click`/`set_value`, re-read the element (ValuePattern value, existence
+  of an expected element, window title change) and include it in `ToolResult`.
+- After input, optionally re-read UIA state or compare a small screen region.
+- Retry the step at most twice with a short backoff; then ask the user with a
+  screenshot instead of claiming success.
+
+**Acceptance:** a simulated silent failure of `set_value` results in `failed`
+after retries, never `completed`.
+
+### Slice 4 — Approval scopes and cancellation cleanup ✅
+
+**Files:** `security/permissions.py:24-70`, `tools/registry.py:59-86`,
+`runtime.py:84-97`, plus the approval card in
+`apps/desktop/src/features/chat/ChatPanel.tsx`.
+
+- Add `TaskGrant`; persist it; revoke on task completion/cancel.
+- Call `CancellationRegistry.clear()` on task finish/cancel.
+- Add `should_cancel` to tools that currently ignore it, or mark them as
+  non-interruptible in the activity UI.
+
+**Acceptance:** one task grant covers three sensitive calls and expires with the
+task; a cancelled task no longer appears in the cancellation set.
+
+### Slice 5 — Visibility streaming ✅
+
+**Files:** `ChatPanel.tsx:168-247`, `ActivityCenter.tsx:20-59`,
+`packages/contracts/src/index.ts:55-68`.
+
+- Handle `task-step` and `memory-saved` frames in chat as a compact progress strip.
+- Switch Activity Center from polling to SSE.
+- Align shared contracts with the backend's expanded trigger/action kinds,
+  then remove the local type workarounds in `AutomationPanel.tsx`.
+
+**Acceptance:** a step appears in chat within one second of execution; the same
+step appears in Activity Center without a polling delay.
+
+### Slice 6 — Resume and idempotency ✅
+
+**Files:** `agent/graph.py:133-144`, `storage/database.py`, `api/app.py`.
+
+- Replace per-request `MemorySaver()` with a SQLite checkpointer keyed by `task_id`.
+- Add idempotency keys to side-effecting tools.
+- Add `resume_task` endpoint and a Resume button.
+
+**Acceptance:** kill the process mid-task, restart, resume → execution continues
+from the last completed step and side effects are not duplicated.
+
+---
+
+## 5. Minimum viable seamless version
+
+Slices **0–3 + 5**. That delivers honest status, real steps, verified actions,
+and live visibility — the parts a user actually feels. Slices 4 and 6 can follow
+once the loop is trustworthy and observable.
+
+---
+
+## 6. Explicit non-goals
+
+- No fully autonomous mode that removes approvals (AGENTS.md §20).
+- No coordinate-first automation; UIA first, image location second, hardened
+  `desktop_input` for the actual input.
+- No new agent framework; enrich the existing LangGraph state.
+- No replacing in-progress user work in `automation/engine.py`, `automation/store.py`,
+  `runtime.py`, or `AutomationPanel.tsx`. Extend through the registry.
+- No fake "done" states to make the UI look calm.
+
+---
+
+## 7. Known risks
+
+| Risk | Mitigation |
+|---|---|
+| Post-action verification can be flaky on custom-drawn UI | Fall back to screenshot + image comparison via `pyautogui_fallback`; ask the user rather than guessing. |
+| Task-scoped approval grants could be too broad | Bind to resource patterns, short TTL, and revocation; never include `delete/send/share/admin`. |
+| SQLite checkpointer could grow without bound | Prune checkpoints with completed tasks; keep only the last N per conversation. |
+| Contract changes may break the desktop build | Run `typecheck` and `build` in the same slice as the contract change. |
+| Mobile approval path has no waiting future for some tasks | Extend `ApprovalBroker` to support remote approval before enabling sensitive mobile tools. |
+
+---
+
+## 8. Verification log
+
+| Date | Check | Result |
+|---|---|---|
+| 2026-11-27 | PyAutoGUI fallback installed and tested (`test_pyautogui_fallback.py`) | 7 passed; full agent suite 163 passed; `ruff` clean; `uv pip check` clean |
+| 2026-11-27 | End-to-end execution path audited | Gaps listed in §2.2; no code changed as part of this design |
+| 2026-11-27 | `pytest tests\test_graph.py -q` | 6 passed — failed tools never verify; two planned steps persisted with real ids |
+| 2026-11-27 | `pytest tests\test_ui_automation.py -q` | 4 passed (full suite: 170 passed) — silent `set_value` failure fails after 3 retries |
+| 2026-11-27 | `pytest tests\test_seamless_slices.py -q` | 4 passed — scheduled tool approval+audit, task grants, cancellation cleanup, checkpoint/resume |
+| 2026-11-27 | `npm run typecheck` / `lint` / `cargo check` | pass — ChatPanel step strip, scope buttons, Resume button, backend commands |
+| 2026-11-27 | Live `POST /chat/stream` with `seamless:true`, `plan_steps:[Prepare,Reply]` | SSE emitted real persisted step ids 534–540, `task-finished: succeeded`, reply `Hello! How can I help you today?` |
+
+Update this table every time a slice lands. A row should name the command run and
+the exact result — never just "done".

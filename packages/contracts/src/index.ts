@@ -18,6 +18,12 @@ export interface ChatRequest {
   message: string;
   /** Omit for a new conversation; reuse to continue one. */
   conversationId?: string;
+  /** Run through the seamless, verified step loop. */
+  seamless?: boolean;
+  /** Optional validated plan titles for the run. */
+  planSteps?: string[];
+  /** Resume a checkpointed task instead of starting a new one. */
+  resumeTaskId?: string;
 }
 
 /** Output of a chat turn. Mirrored by `ChatResponse` in Python. */
@@ -55,9 +61,9 @@ export interface MobileDeviceSummary {
 export interface AutomationRecord {
   id: string;
   name: string;
-  triggerKind: "interval" | "once";
+  triggerKind: "interval" | "once" | "cron" | "file" | "app";
   triggerValue: string;
-  actionKind: "notify" | "prompt";
+  actionKind: "notify" | "os_notify" | "prompt" | "tool";
   actionValue: string;
   enabled: boolean;
   status: string;

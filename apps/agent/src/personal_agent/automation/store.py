@@ -12,6 +12,9 @@ from personal_agent.storage.database import open_database
 
 DEDUPE_WINDOW_SECONDS = 60
 
+VALID_TRIGGER_KINDS = {"interval", "once", "cron", "file", "app"}
+VALID_ACTION_KINDS  = {"notify", "os_notify", "tool", "prompt"}
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -71,12 +74,16 @@ def add_automation(
     action_value: str,
     max_retries: int = 2,
 ) -> Automation:
-    if trigger_kind not in {"interval", "once"}:
-        raise ValueError("trigger_kind must be 'interval' or 'once'")
-    if action_kind not in {"notify", "prompt"}:
-        raise ValueError("action_kind must be 'notify' or 'prompt'")
-    if trigger_kind == "interval" and int(trigger_value) < 1:
-        raise ValueError("interval must be at least 1 second")
+    if trigger_kind not in VALID_TRIGGER_KINDS:
+        raise ValueError(f"trigger_kind must be one of {sorted(VALID_TRIGGER_KINDS)}")
+    if action_kind not in VALID_ACTION_KINDS:
+        raise ValueError(f"action_kind must be one of {sorted(VALID_ACTION_KINDS)}")
+    if trigger_kind == "interval":
+        try:
+            if int(trigger_value) < 1:
+                raise ValueError("interval must be at least 1 second")
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"interval trigger_value must be an integer: {exc}") from exc
 
     item = Automation(
         uuid.uuid4().hex, name, trigger_kind, trigger_value, action_kind,

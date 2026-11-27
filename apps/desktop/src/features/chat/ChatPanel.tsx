@@ -95,12 +95,18 @@ export function ChatPanel({
   const [busy, setBusy] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
-  const [remember, setRemember] = useState(false);
+
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [context, setContext] = useState<ConversationContext | null>(null);
   const [taskId, setTaskId] = useState<string | null>(null);
+  const [steps, setSteps] = useState<
+    { title: string; status: string; detail: string | null }[]
+  >([]);
   const [googleConnected, setGoogleConnected] = useState(false);
+  const [seamlessMode, setSeamlessMode] = useState(
+    () => localStorage.getItem("seamless-mode") === "true",
+  );
   const [offlineVoice, setOfflineVoice] = useState(
     () => localStorage.getItem("voice-offline") === "true",
   );
@@ -145,6 +151,9 @@ export function ChatPanel({
       stopped = true;
       unlisten?.();
     };
+    // startOfflineRecording is a stable function declaration; the listener is
+    // registered once for the lifetime of the chat view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -228,6 +237,23 @@ export function ChatPanel({
       if (event.type === "task-started") {
         setTaskId(event.taskId);
         taskDescriptionRef.current = event.description;
+        setSteps([]);
+      }
+      if (event.type === "task-step") {
+        setSteps((current) => [
+          ...current.filter((item) => item.title !== event.title),
+          {
+            title: event.title,
+            status: event.status,
+            detail: event.detail ?? null,
+          },
+        ].slice(-6));
+      }
+      if (event.type === "memory-saved") {
+        setSteps((current) => [
+          ...current,
+          { title: "Memory saved", status: "succeeded", detail: event.content },
+        ].slice(-6));
       }
       if (event.type === "task-finished") {
         void notify(
@@ -259,15 +285,17 @@ export function ChatPanel({
     };
   }, []);
 
-  async function resolveApproval(approved: boolean) {
+  async function resolveApproval(
+    approved: boolean,
+    scope: "once" | "task" | "always" = "once",
+  ) {
     if (!approval) return;
     try {
-      await decideApproval(approval.id, approved, remember);
+      await decideApproval(approval.id, approved, scope === "always", scope);
     } catch (cause) {
       setError(String(cause));
     } finally {
       setApproval(null);
-      setRemember(false);
     }
   }
 
@@ -293,6 +321,14 @@ export function ChatPanel({
       const response: ChatResponse = await sendMessage({
         message: text,
         conversationId,
+        seamless: seamlessMode,
+        planSteps: seamlessMode
+          ? text
+              .split(/\s+then\s+|\s*;\s*|\n+/i)
+              .map((part) => part.trim())
+              .filter(Boolean)
+              .slice(0, 8)
+          : [],
       });
       setEntries((current) =>
         current.map((entry) =>
@@ -426,6 +462,12 @@ export function ChatPanel({
     if (recorderRef.current?.state === "recording") recorderRef.current.stop();
     else streamRef.current?.getTracks().forEach((track) => track.stop());
     setListening(false);
+  }
+
+  function toggleSeamlessMode() {
+    const next = !seamlessMode;
+    setSeamlessMode(next);
+    localStorage.setItem("seamless-mode", String(next));
   }
 
   function toggleOfflineVoice() {
@@ -588,6 +630,33 @@ export function ChatPanel({
               </div>
             </motion.article>
           ))}
+          {steps.length > 0 && (
+            <div className="mx-auto max-w-3xl rounded-lg border border-line/60 bg-black/40 px-3 py-2">
+              <p className="mb-1 text-[9px] uppercase tracking-wide text-muted/60">
+                Live steps
+              </p>
+              {steps.map((step) => (
+                <div key={step.title} className="flex items-center gap-2 text-[10px]">
+                  <span
+                    className={
+                      step.status === "succeeded"
+                        ? "text-success"
+                        : step.status === "failed"
+                          ? "text-danger"
+                          : "text-warning"
+                    }
+                  >
+                    ●
+                  </span>
+                  <span className="text-white/70">{step.title}</span>
+                  <span className="text-muted/50">{step.status}</span>
+                  {step.detail && (
+                    <span className="truncate text-muted/40">{step.detail}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
           <div ref={bottomRef} />
         </div>
 
@@ -638,20 +707,29 @@ export function ChatPanel({
             <p className="mt-1.5 break-all font-mono text-[10px] text-muted">
               {JSON.stringify(approval.args)}
             </p>
-            <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-[11px] text-muted">
-              <input
-                type="checkbox"
-                checked={remember}
-                onChange={(event) => setRemember(event.target.checked)}
-                className="accent-accent"
-              />
-              Remember this decision for the session
-            </label>
-            <div className="mt-3 flex gap-2">
-              <Button size="sm" onClick={() => void resolveApproval(true)}>
-                <Check size={13} /> Approve
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <Button size="xs" onClick={() => void resolveApproval(true, "once")}>
+                <Check size={12} /> Approve once
               </Button>
-              <Button size="sm" variant="outline" onClick={() => void resolveApproval(false)}>
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => void resolveApproval(true, "task")}
+              >
+                For this task
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => void resolveApproval(true, "always")}
+              >
+                Always
+              </Button>
+              <Button
+                size="xs"
+                variant="danger"
+                onClick={() => void resolveApproval(false, "once")}
+              >
                 Deny
               </Button>
             </div>
@@ -694,6 +772,18 @@ export function ChatPanel({
           }`}
         >
           <Volume2 size={14} />
+        </button>
+        <button
+          type="button"
+          aria-label="Toggle seamless automation"
+          aria-pressed={seamlessMode}
+          title="Seamless automation: verified steps, approvals once per task, resumable"
+          onClick={toggleSeamlessMode}
+          className={`rounded-md px-2 py-1 text-[10px] ${
+            seamlessMode ? "bg-accent/20 text-white" : "text-muted hover:text-white"
+          }`}
+        >
+          Seamless {seamlessMode ? "on" : "off"}
         </button>
         <button
           type="button"
