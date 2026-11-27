@@ -133,7 +133,9 @@ class GoogleGmailSearchTool(Tool):
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "Gmail search query (e.g. 'in:inbox', 'from:alice', 'is:unread').",
+                    "description": (
+                        "Gmail search query (e.g. 'in:inbox', 'from:alice', 'is:unread')."
+                    ),
                 },
                 "max_results": {"type": "integer", "minimum": 1, "maximum": 10},
             },

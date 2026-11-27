@@ -13,6 +13,9 @@ All notable changes are recorded here. Format follows
 - `window_control`: list/focus/minimize/maximize/close windows by name; closing
   requires approval.
 - Tool cards now display the risk class alongside arguments, duration and result.
+- `read_document` extracts PDF, DOCX, XLSX, CSV, JSON and text from allowed roots.
+- `browser` uses Playwright with the installed Chrome for page reading; form
+  filling and clicking require approval. Web content is treated as untrusted data.
 
 ### Added (Open URL tool)
 

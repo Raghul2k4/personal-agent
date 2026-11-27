@@ -82,13 +82,15 @@ look and behave like something you can confidently show a client.
 2. ✅ Screen capture + vision: pure-GDI PNG capture sent to the configured
    vision model (`nvidia/nemotron-3.5-super-vl:free`); capture is approval-gated.
    Verified live against the gateway.
-3. ⬜ Playwright browser automation: navigate, extract, fill forms; payments and
-   submissions always require approval.
-4. ⬜ File intelligence: PDF/DOCX/XLSX/CSV readers, summarisation, report generation.
+3. ✅ Browser automation: Playwright driving the installed Chrome; `read`
+   extracts page text, `fill`/`click` require approval. Verified live on
+   example.com.
+4. ✅ File intelligence: `read_document` extracts PDF, DOCX, XLSX, CSV, JSON and
+   text inside configured scopes, with the same allowance checks as `read_file`.
 5. ✅ Terminal/tool UX: risk badge, arguments, duration and result on every tool
    call; cancel on running tasks was added in P0.
-6. Acceptance: "check my screen" works; "find the invoice PDFs from last month
-   and summarise them" is still pending item 4.
+6. Acceptance: "check my screen" and "read this PDF/XLSX and summarize it" now
+   work; report generation/spreadsheets are not yet implemented.
 
 Note: free vision models can misread small text and occasionally hallucinate
 UI details. Screen descriptions should be treated as assistive, not authoritative.
