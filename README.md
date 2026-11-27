@@ -42,6 +42,12 @@ Pop-Location
 .\scripts\dev.ps1
 ```
 
+`dev.ps1` launches the **native Tauri desktop window** (not just a browser tab) via
+`npm run tauri dev`, with hot reload. It always uses port **8787** for the bridge;
+close the installed app first because only one process can own that port. No
+installer rebuild is needed for dev changes — rebuild only when you want to
+distribute a new `.exe`.
+
 `dev.ps1` reuses an already-running local bridge when its token still works;
 otherwise it starts one with a token saved in the gitignored `.dev-token` file.
 If the installed app's `agent.exe` owns port 8787, dev mode stops it (reopen the
