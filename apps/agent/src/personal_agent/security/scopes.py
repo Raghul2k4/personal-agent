@@ -15,7 +15,21 @@ EXCLUSIONS_ENV = "AGENT_EXCLUDED_PATHS"
 
 def _configured(env_name: str) -> list[Path]:
     raw = os.environ.get(env_name, "")
-    return [Path(part.strip()).resolve() for part in raw.split(",") if part.strip()]
+    values = [part.strip() for part in raw.split(",") if part.strip()]
+    if not values:
+        # Stored preferences are the normal path for the installed app; the
+        # environment variable remains an override for administrators.
+        from personal_agent import preferences
+
+        values = (
+            preferences.get_allowed_roots()
+            if env_name == ROOTS_ENV
+            else preferences.get_excluded_paths()
+        )
+    if not values and env_name == ROOTS_ENV:
+        home = Path.home()
+        values = [str(home / "Downloads"), str(home / "Documents"), str(home / "Desktop")]
+    return [Path(part).resolve() for part in values if part.strip()]
 
 
 def allowed_roots() -> list[Path]:

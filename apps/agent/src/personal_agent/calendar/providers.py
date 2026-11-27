@@ -12,6 +12,7 @@ from typing import Protocol
 import httpx
 
 from personal_agent.credentials import get_google_token
+from personal_agent.google_auth import access_token as google_access_token
 from personal_agent.storage.database import open_database
 
 from .store import CalendarEvent, add_event, list_events
@@ -113,15 +114,21 @@ class GoogleCalendarProvider:
 
 
 def calendar_provider() -> CalendarProvider:
-    name = os.environ.get(PROVIDER_ENV, "local").strip().lower()
+    name = os.environ.get(PROVIDER_ENV, "").strip().lower()
     if name == "local":
         return LocalCalendarProvider()
-    if name == "google":
-        token = get_google_token()
-        if not token:
-            raise CalendarError(
-                "No Google token stored. Run scripts/set-google-token.ps1 "
-                "or use the local provider."
-            )
-        return GoogleCalendarProvider(token)
+    if name in {"", "google"}:
+        # A connected Google account takes precedence unless the user forced
+        # the local provider explicitly.
+        try:
+            return GoogleCalendarProvider(google_access_token())
+        except Exception:
+            if name == "google":
+                token = get_google_token()
+                if token:
+                    return GoogleCalendarProvider(token)
+                raise CalendarError(
+                    "Google is not connected. Connect it in the Connectors tab."
+                ) from None
+            return LocalCalendarProvider()
     raise CalendarError(f"unknown calendar provider: {name}")

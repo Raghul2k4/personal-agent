@@ -95,15 +95,20 @@ look and behave like something you can confidently show a client.
 Note: free vision models can misread small text and occasionally hallucinate
 UI details. Screen descriptions should be treated as assistive, not authoritative.
 
-### P3 — Productivity that actually delivers (2–3 weeks)
-1. Scheduling engine: constraints (protected focus blocks, max daily load,
-   no-move meetings), conflict detection, suggest/controlled/read-only modes.
-2. Google write actions with approval: create/modify events, drafts, docs.
-3. Automations: file-change, app-event and cron triggers; run history, retries,
+### P3 — Productivity — **in progress**
+1. ✅ Scheduling engine: protected blocks, working hours, max daily load,
+   conflict detection, and suggest/controlled/read-only modes. `plan_schedule`
+   proposes; `apply_schedule` writes only after approval.
+2. ✅ Google Calendar write actions via `apply_schedule` (event creation).
+   Gmail drafts and Docs creation are still pending.
+3. ⬜ Automations: file-change, app-event and cron triggers; run history, retries,
    pause/resume, failure notifications.
-4. OS-level notifications via Tauri notification plugin.
-5. Acceptance: "plan my tomorrow around two focus blocks" produces real events
-   the user can inspect and approve.
+4. ⬜ OS-level notifications via Tauri notification plugin.
+5. Acceptance: propose a plan and create the events after approval — planning
+   verified live; event creation covered by tests, not run against a real calendar.
+
+Also in this slice: file access is configurable in Settings and now defaults to
+Downloads/Documents/Desktop, so file tools work without an environment variable.
 
 ### P4 — Mobile and cloud (3–4 weeks)
 1. Supabase Auth + Postgres + Realtime for device sync and remote task state.

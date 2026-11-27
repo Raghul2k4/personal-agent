@@ -963,6 +963,80 @@ pub struct PersonalityWire {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RootsWire {
+    pub allowed_roots: Vec<String>,
+    pub excluded_paths: Vec<String>,
+}
+
+pub async fn get_roots_impl() -> Result<RootsWire, String> {
+    api_request::<RootsWire>(reqwest::Method::GET, "/settings/roots", None).await
+}
+
+pub async fn set_roots_impl(value: RootsWire) -> Result<RootsWire, String> {
+    let token = session_token()?;
+    reqwest::Client::new()
+        .put(format!("{}/settings/roots", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&value)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?
+        .json::<RootsWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn get_roots() -> Result<RootsWire, String> {
+    get_roots_impl().await
+}
+
+#[tauri::command]
+async fn set_roots(value: RootsWire) -> Result<RootsWire, String> {
+    set_roots_impl(value).await
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchedulingWire {
+    pub mode: String,
+    pub work_start: String,
+    pub work_end: String,
+    pub max_daily_hours: f64,
+    pub protected_blocks: String,
+    pub allow_moving_meetings: bool,
+}
+
+pub async fn get_scheduling_impl() -> Result<SchedulingWire, String> {
+    api_request::<SchedulingWire>(reqwest::Method::GET, "/settings/scheduling", None).await
+}
+
+pub async fn set_scheduling_impl(value: SchedulingWire) -> Result<SchedulingWire, String> {
+    let token = session_token()?;
+    reqwest::Client::new()
+        .put(format!("{}/settings/scheduling", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&value)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?
+        .json::<SchedulingWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn get_scheduling() -> Result<SchedulingWire, String> {
+    get_scheduling_impl().await
+}
+
+#[tauri::command]
+async fn set_scheduling(value: SchedulingWire) -> Result<SchedulingWire, String> {
+    set_scheduling_impl(value).await
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ModelRoutingWire {
     pub conversation: String,
     pub planning: String,
@@ -1364,6 +1438,10 @@ pub fn run() {
             get_conversation_context,
             get_personality,
             set_personality,
+            get_scheduling,
+            set_scheduling,
+            get_roots,
+            set_roots,
             get_model_routing,
             set_model_routing,
             list_available_models,

@@ -13,6 +13,8 @@ import type {
   AvailableModel,
   ModelRouting,
   Personality,
+  SchedulingSettings,
+  RootsSettings,
   AutomationRecord,
   AutomationRunRecord,
   CalendarEventRecord,
@@ -138,6 +140,20 @@ async function bridge<T>(
       return http<T>("/settings/personality");
     case "set_personality":
       return http<T>("/settings/personality", {
+        method: "PUT",
+        body: JSON.stringify(args.value),
+      });
+    case "get_scheduling":
+      return http<T>("/settings/scheduling");
+    case "set_scheduling":
+      return http<T>("/settings/scheduling", {
+        method: "PUT",
+        body: JSON.stringify(args.value),
+      });
+    case "get_roots":
+      return http<T>("/settings/roots");
+    case "set_roots":
+      return http<T>("/settings/roots", {
         method: "PUT",
         body: JSON.stringify(args.value),
       });
@@ -345,6 +361,22 @@ export function setModelRouting(value: ModelRouting): Promise<ModelRouting> {
 
 export function listAvailableModels(): Promise<AvailableModel[]> {
   return bridge<AvailableModel[]>("list_available_models");
+}
+
+export function getScheduling(): Promise<SchedulingSettings> {
+  return bridge<SchedulingSettings>("get_scheduling");
+}
+
+export function setScheduling(value: SchedulingSettings): Promise<SchedulingSettings> {
+  return bridge<SchedulingSettings>("set_scheduling", { value });
+}
+
+export function getRoots(): Promise<RootsSettings> {
+  return bridge<RootsSettings>("get_roots");
+}
+
+export function setRoots(value: RootsSettings): Promise<RootsSettings> {
+  return bridge<RootsSettings>("set_roots", { value });
 }
 
 export function getConversationContext(conversationId: string): Promise<ConversationContext> {

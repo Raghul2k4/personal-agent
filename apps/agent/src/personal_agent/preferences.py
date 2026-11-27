@@ -10,6 +10,9 @@ from personal_agent.storage.database import open_database
 
 PERSONALITY_KEY = "personality"
 MODELS_KEY = "models"
+SCHEDULING_KEY = "scheduling"
+ROOTS_KEY = "allowed_roots"
+EXCLUDED_KEY = "excluded_paths"
 
 # The gateway's free vision model (zero prompt/completion pricing). Kept as a
 # constant so the UI, defaults and tests cannot drift from the real model id.
@@ -30,6 +33,18 @@ class Personality:
     verbosity: str = "concise"
     boundaries: str = "Ask before risky actions; never pretend to have done something."
     instructions: str = ""
+
+
+@dataclass(frozen=True)
+class SchedulingSettings:
+    """Boundaries the planner must respect when allocating work."""
+
+    mode: str = "suggest"  # suggest | controlled | read_only
+    work_start: str = "09:00"
+    work_end: str = "18:00"
+    max_daily_hours: float = 6.0
+    protected_blocks: str = "12:00-13:00"
+    allow_moving_meetings: bool = False
 
 
 @dataclass(frozen=True)
@@ -99,6 +114,43 @@ def save_models(value: ModelRouting) -> ModelRouting:
     )
     _write(MODELS_KEY, asdict(normalized))
     return normalized
+
+
+def get_allowed_roots() -> list[str]:
+    raw = _read(ROOTS_KEY).get("paths", [])
+    return [str(item) for item in raw] if isinstance(raw, list) else []
+
+
+def save_allowed_roots(paths: list[str]) -> list[str]:
+    cleaned = [str(path).strip() for path in paths if str(path).strip()]
+    _write(ROOTS_KEY, {"paths": cleaned})
+    return cleaned
+
+
+def get_excluded_paths() -> list[str]:
+    raw = _read(EXCLUDED_KEY).get("paths", [])
+    return [str(item) for item in raw] if isinstance(raw, list) else []
+
+
+def save_excluded_paths(paths: list[str]) -> list[str]:
+    cleaned = [str(path).strip() for path in paths if str(path).strip()]
+    _write(EXCLUDED_KEY, {"paths": cleaned})
+    return cleaned
+
+
+def get_scheduling() -> SchedulingSettings:
+    raw = _read(SCHEDULING_KEY)
+    fields = {
+        k: v
+        for k, v in raw.items()
+        if k in SchedulingSettings.__dataclass_fields__  # type: ignore[attr-defined]
+    }
+    return SchedulingSettings(**fields)  # type: ignore[arg-type]
+
+
+def save_scheduling(value: SchedulingSettings) -> SchedulingSettings:
+    _write(SCHEDULING_KEY, asdict(value))
+    return value
 
 
 def system_prompt(personality: Personality | None = None) -> str:

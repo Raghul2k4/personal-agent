@@ -4,17 +4,23 @@ import type {
   AvailableModel,
   ModelRouting,
   Personality,
+  RootsSettings,
+  SchedulingSettings,
 } from "@personal-agent/contracts";
 
 import { Button } from "@/components/ui/button";
 import {
   getModelRouting,
   getPersonality,
+  getRoots,
+  getScheduling,
   getSettings,
   listAvailableModels,
   setKiloKey,
   setModelRouting,
   setPersonality,
+  setRoots,
+  setScheduling,
 } from "@/lib/bridge";
 
 function Section({
@@ -59,6 +65,10 @@ export function SettingsPanel() {
   const [personality, setPersonalityState] = useState<Personality | null>(null);
   const [routing, setRouting] = useState<ModelRouting | null>(null);
   const [models, setModels] = useState<AvailableModel[]>([]);
+  const [scheduling, setSchedulingState] = useState<SchedulingSettings | null>(null);
+  const [roots, setRootsState] = useState<RootsSettings | null>(null);
+  const [rootsDraft, setRootsDraft] = useState("");
+  const [excludedDraft, setExcludedDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
@@ -72,6 +82,16 @@ export function SettingsPanel() {
       .then(setRouting)
       .catch((cause: unknown) => setError(String(cause)));
     listAvailableModels().then(setModels).catch(() => setModels([]));
+    getScheduling()
+      .then(setSchedulingState)
+      .catch((cause: unknown) => setError(String(cause)));
+    getRoots()
+      .then((value) => {
+        setRootsState(value);
+        setRootsDraft(value.allowedRoots.join("\n"));
+        setExcludedDraft(value.excludedPaths.join("\n"));
+      })
+      .catch((cause: unknown) => setError(String(cause)));
   }, []);
 
   async function saveKey(event: FormEvent) {
@@ -98,6 +118,44 @@ export function SettingsPanel() {
     try {
       setPersonalityState(await setPersonality(personality));
       setSaved("Personality saved.");
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveSchedulingSettings() {
+    if (!scheduling || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setSchedulingState(await setScheduling(scheduling));
+      setSaved("Scheduling rules saved.");
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveRoots() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const value = await setRoots({
+        allowedRoots: rootsDraft
+          .split(/[\n,]/)
+          .map((item) => item.trim())
+          .filter(Boolean),
+        excludedPaths: excludedDraft
+          .split(/[\n,]/)
+          .map((item) => item.trim())
+          .filter(Boolean),
+      });
+      setRootsState(value);
+      setSaved("File access updated.");
     } catch (cause) {
       setError(String(cause));
     } finally {
@@ -277,6 +335,131 @@ export function SettingsPanel() {
             </label>
             <Button size="xs" onClick={() => void saveRouting()} disabled={busy}>
               Save routing
+            </Button>
+          </div>
+        ) : (
+          <p className="text-[11px] text-muted">Loading…</p>
+        )}
+      </Section>
+
+      <Section
+        title="File access"
+        hint="Folders the agent may read from. Downloads, Documents and Desktop are included by default."
+      >
+        <div className="space-y-2">
+          <Field label="Allowed roots (one per line)">
+            <textarea
+              rows={3}
+              value={rootsDraft}
+              onChange={(event) => setRootsDraft(event.target.value)}
+              className={`${inputClass} h-auto resize-none py-1.5 font-mono`}
+            />
+          </Field>
+          <Field label="Excluded paths (optional)">
+            <textarea
+              rows={2}
+              value={excludedDraft}
+              onChange={(event) => setExcludedDraft(event.target.value)}
+              className={`${inputClass} h-auto resize-none py-1.5 font-mono`}
+            />
+          </Field>
+          <Button size="xs" onClick={() => void saveRoots()} disabled={busy}>
+            Save file access
+          </Button>
+          {roots && (
+            <p className="text-[10px] text-white/40">
+              {roots.allowedRoots.length} allowed · {roots.excludedPaths.length} excluded
+            </p>
+          )}
+        </div>
+      </Section>
+
+      <Section
+        title="Scheduling"
+        hint="Rules the planner follows. Suggest never writes; Controlled creates events after approval."
+      >
+        {scheduling ? (
+          <div className="space-y-2">
+            <Field label="Mode">
+              <select
+                value={scheduling.mode}
+                onChange={(event) =>
+                  setSchedulingState({
+                    ...scheduling,
+                    mode: event.target.value as SchedulingSettings["mode"],
+                  })
+                }
+                className={inputClass}
+              >
+                <option value="suggest">Suggest (no writes)</option>
+                <option value="controlled">Controlled (approval to write)</option>
+                <option value="read_only">Read only</option>
+              </select>
+            </Field>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Work starts">
+                <input
+                  value={scheduling.workStart}
+                  onChange={(event) =>
+                    setSchedulingState({ ...scheduling, workStart: event.target.value })
+                  }
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Work ends">
+                <input
+                  value={scheduling.workEnd}
+                  onChange={(event) =>
+                    setSchedulingState({ ...scheduling, workEnd: event.target.value })
+                  }
+                  className={inputClass}
+                />
+              </Field>
+            </div>
+            <Field label="Max work hours per day">
+              <input
+                type="number"
+                min={1}
+                max={16}
+                step={0.5}
+                value={scheduling.maxDailyHours}
+                onChange={(event) =>
+                  setSchedulingState({
+                    ...scheduling,
+                    maxDailyHours: Number(event.target.value),
+                  })
+                }
+                className={inputClass}
+              />
+            </Field>
+            <Field label="Protected blocks (HH:MM-HH:MM, comma separated)">
+              <input
+                value={scheduling.protectedBlocks}
+                onChange={(event) =>
+                  setSchedulingState({
+                    ...scheduling,
+                    protectedBlocks: event.target.value,
+                  })
+                }
+                className={inputClass}
+              />
+            </Field>
+            <label className="flex items-center gap-2 text-[10px] text-white/50">
+              <input
+                type="checkbox"
+                checked={scheduling.allowMovingMeetings}
+                onChange={(event) =>
+                  setSchedulingState({
+                    ...scheduling,
+                    allowMovingMeetings: event.target.checked,
+                  })
+                }
+                className="accent-white"
+              />
+              Allow scheduling over existing meetings
+            </label>
+            <Button size="xs" onClick={() => void saveSchedulingSettings()} disabled={busy}>
+              Save scheduling
             </Button>
           </div>
         ) : (

@@ -5,6 +5,15 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (P3 — productivity, part 1)
+
+- Scheduling engine with working hours, protected blocks, max daily load,
+  conflict detection and suggest/controlled/read-only modes. `plan_schedule`
+  proposes; `apply_schedule` writes events only after approval.
+- Google Calendar is selected automatically when the connector is connected.
+- File access is configurable in Settings and now defaults to Downloads,
+  Documents and Desktop, so file tools work without environment variables.
+
 ### Added (P2 — operator capability, part 1)
 
 - `screen_capture`: dependency-free Windows GDI screenshot encoded as PNG and

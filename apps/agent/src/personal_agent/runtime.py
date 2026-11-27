@@ -19,6 +19,7 @@ from personal_agent.tools.google import (
 )
 from personal_agent.tools.launch_app import LaunchApplicationTool
 from personal_agent.tools.open_url import OpenUrlTool
+from personal_agent.tools.planner import ApplyScheduleTool, PlanScheduleTool
 from personal_agent.tools.read_file import ReadFileTool
 from personal_agent.tools.registry import ToolRegistry
 from personal_agent.tools.screen import ScreenCaptureTool
@@ -112,6 +113,8 @@ registry.register(ScreenCaptureTool())
 registry.register(WindowControlTool())
 registry.register(ReadDocumentTool())
 registry.register(BrowserTool())
+registry.register(PlanScheduleTool())
+registry.register(ApplyScheduleTool())
 registry.register(ReadFileTool())
 registry.register(TerminalTool())
 registry.register(SystemStatusTool())

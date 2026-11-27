@@ -197,6 +197,20 @@ class KiloKeyRequest(ContractModel):
     key: str = Field(min_length=1)
 
 
+class RootsSettingsRecord(ContractModel):
+    allowed_roots: list[str]
+    excluded_paths: list[str]
+
+
+class SchedulingRecord(ContractModel):
+    mode: str
+    work_start: str
+    work_end: str
+    max_daily_hours: float
+    protected_blocks: str
+    allow_moving_meetings: bool
+
+
 class PersonalityRecord(ContractModel):
     name: str
     tone: str

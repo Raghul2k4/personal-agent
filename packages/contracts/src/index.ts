@@ -149,6 +149,22 @@ export interface Personality {
   instructions: string;
 }
 
+/** Filesystem boundaries for file tools. */
+export interface RootsSettings {
+  allowedRoots: string[];
+  excludedPaths: string[];
+}
+
+/** Boundaries the scheduler respects. */
+export interface SchedulingSettings {
+  mode: "suggest" | "controlled" | "read_only";
+  workStart: string;
+  workEnd: string;
+  maxDailyHours: number;
+  protectedBlocks: string;
+  allowMovingMeetings: boolean;
+}
+
 /** Per-workload model selection. */
 export interface ModelRouting {
   conversation: string;

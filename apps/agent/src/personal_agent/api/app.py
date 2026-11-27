@@ -67,10 +67,16 @@ from personal_agent.mobile.store import (
 from personal_agent.preferences import (
     ModelRouting,
     Personality,
+    get_allowed_roots,
+    get_excluded_paths,
     get_models,
     get_personality,
+    get_scheduling,
+    save_allowed_roots,
+    save_excluded_paths,
     save_models,
     save_personality,
+    save_scheduling,
 )
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import PROVIDER_ENV, get_provider
@@ -134,6 +140,8 @@ from .schemas import (
     MonitoringSettingsRecord,
     NotificationRecord,
     PersonalityRecord,
+    RootsSettingsRecord,
+    SchedulingRecord,
     SettingsRecord,
     TaskDetail,
     TaskRecord,
@@ -230,6 +238,31 @@ def create_app() -> FastAPI:
     def put_personality_settings(payload: PersonalityRecord) -> PersonalityRecord:
         save_personality(Personality(**payload.model_dump()))
         return PersonalityRecord(**vars(get_personality()))
+
+    @app.get("/settings/roots", dependencies=[Depends(verify_token)])
+    def get_roots_settings() -> RootsSettingsRecord:
+        return RootsSettingsRecord(
+            allowed_roots=get_allowed_roots(), excluded_paths=get_excluded_paths()
+        )
+
+    @app.put("/settings/roots", dependencies=[Depends(verify_token)])
+    def put_roots_settings(payload: RootsSettingsRecord) -> RootsSettingsRecord:
+        save_allowed_roots(payload.allowed_roots)
+        save_excluded_paths(payload.excluded_paths)
+        return RootsSettingsRecord(
+            allowed_roots=get_allowed_roots(), excluded_paths=get_excluded_paths()
+        )
+
+    @app.get("/settings/scheduling", dependencies=[Depends(verify_token)])
+    def get_scheduling_settings() -> SchedulingRecord:
+        return SchedulingRecord(**vars(get_scheduling()))
+
+    @app.put("/settings/scheduling", dependencies=[Depends(verify_token)])
+    def put_scheduling_settings(payload: SchedulingRecord) -> SchedulingRecord:
+        from personal_agent.preferences import SchedulingSettings
+
+        save_scheduling(SchedulingSettings(**payload.model_dump()))
+        return SchedulingRecord(**vars(get_scheduling()))
 
     @app.get("/settings/models", dependencies=[Depends(verify_token)])
     def get_model_settings() -> ModelRoutingRecord:

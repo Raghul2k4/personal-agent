@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from datetime import time as dt_time
 
 from .store import CalendarEvent
@@ -82,6 +82,105 @@ def parse_schedule(text: str, now: datetime | None = None) -> Proposal | None:
         return None
 
     return Proposal(title, start.isoformat(), end.isoformat(), ())
+
+
+@dataclass(frozen=True)
+class PlannedBlock:
+    title: str
+    start_at: str
+    end_at: str
+    duration_minutes: int
+
+
+def _clock(value: str) -> dt_time | None:
+    try:
+        hour, minute = value.strip().split(":")
+        return dt_time(int(hour), int(minute))
+    except (ValueError, AttributeError):
+        return None
+
+
+def _protected_intervals(spec: str, day: date) -> list[tuple[datetime, datetime]]:
+    intervals: list[tuple[datetime, datetime]] = []
+    for part in spec.split(","):
+        try:
+            start_text, end_text = part.strip().split("-")
+        except ValueError:
+            continue
+        start_time, end_time = _clock(start_text), _clock(end_text)
+        if start_time and end_time and end_time > start_time:
+            intervals.append(
+                (
+                    datetime.combine(day, start_time),
+                    datetime.combine(day, end_time),
+                )
+            )
+    return intervals
+
+
+def build_plan(
+    events: list[CalendarEvent],
+    tasks: list[dict[str, object]],
+    settings: object,
+    target_date: str,
+) -> list[PlannedBlock]:
+    """Allocate tasks into free slots within the user's working boundaries."""
+    day = date.fromisoformat(target_date)
+    start_time = _clock(str(getattr(settings, "work_start", "09:00")))
+    end_time = _clock(str(getattr(settings, "work_end", "18:00")))
+    if not start_time or not end_time:
+        return []
+
+    window_start = datetime.combine(day, start_time)
+    window_end = datetime.combine(day, end_time)
+    busy: list[tuple[datetime, datetime]] = _protected_intervals(
+        str(getattr(settings, "protected_blocks", "")), day
+    )
+    for event in events:
+        try:
+            event_start = datetime.fromisoformat(event.start_at).replace(tzinfo=None)
+            event_end = datetime.fromisoformat(event.end_at).replace(tzinfo=None)
+        except ValueError:
+            continue
+        if event_start.date() == day:
+            busy.append((event_start, event_end))
+
+    max_minutes = float(getattr(settings, "max_daily_hours", 6.0)) * 60
+    used = 0.0
+    plan: list[PlannedBlock] = []
+    ordered = sorted(
+        tasks,
+        key=lambda item: int(item.get("priority", 0)) if isinstance(item, dict) else 0,
+        reverse=True,
+    )
+    for task in ordered:
+        if not isinstance(task, dict):
+            continue
+        title = str(task.get("title", "")).strip()
+        duration = int(task.get("durationMinutes", 60) or 60)
+        if not title or duration <= 0 or used + duration > max_minutes:
+            continue
+        cursor = window_start
+        placed = False
+        while cursor + timedelta(minutes=duration) <= window_end:
+            candidate_end = cursor + timedelta(minutes=duration)
+            if not any(cursor < end and start < candidate_end for start, end in busy):
+                plan.append(
+                    PlannedBlock(
+                        title=title,
+                        start_at=cursor.isoformat(),
+                        end_at=candidate_end.isoformat(),
+                        duration_minutes=duration,
+                    )
+                )
+                busy.append((cursor, candidate_end))
+                used += duration
+                placed = True
+                break
+            cursor += timedelta(minutes=15)
+        if not placed:
+            continue
+    return plan
 
 
 def detect_conflicts(
