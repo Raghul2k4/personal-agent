@@ -37,3 +37,4 @@ apps/agent/*.spec
 .DS_Store
 Thumbs.db
 *.log
+@AutomationLog.txt
