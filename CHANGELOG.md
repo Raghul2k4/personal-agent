@@ -17,6 +17,8 @@ All notable changes are recorded here. Format follows
 - Personality editor and per-workload model routing stored in SQLite
   (migration `011_preferences`), with gateway model discovery and free-by-default
   enforcement.
+- Vision routing defaults to the gateway's free `nvidia/nemotron-3.5-super-vl:free`
+  model, with friendly aliases normalized to that id.
 - Rich tool call cards in chat showing arguments, duration and result.
 - Approval prompts explain why a tool needs permission.
 - Context-aware suggestions when the Google connector is connected.

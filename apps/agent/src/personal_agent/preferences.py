@@ -11,6 +11,17 @@ from personal_agent.storage.database import open_database
 PERSONALITY_KEY = "personality"
 MODELS_KEY = "models"
 
+# The gateway's free vision model (zero prompt/completion pricing). Kept as a
+# constant so the UI, defaults and tests cannot drift from the real model id.
+VISION_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+VISION_ALIASES = {
+    "nvidia/nemotron3.5 super vl",
+    "nvidia/nemotron-3.5-super-vl",
+    "nvidia/nemotron3.5supervl",
+    "nemotron-3.5-super-vl",
+    "nemotron3.5 super vl",
+}
+
 
 @dataclass(frozen=True)
 class Personality:
@@ -26,7 +37,7 @@ class ModelRouting:
     conversation: str = "kilo-auto/free"
     planning: str = "kilo-auto/free"
     coding: str = "kilo-auto/free"
-    vision: str = "kilo-auto/free"
+    vision: str = VISION_MODEL
     allow_paid: bool = False
 
 
@@ -74,8 +85,20 @@ def get_models() -> ModelRouting:
 
 
 def save_models(value: ModelRouting) -> ModelRouting:
-    _write(MODELS_KEY, asdict(value))
-    return value
+    vision = value.vision.strip()
+    if vision.lower().replace("-", "") in {
+        alias.lower().replace("-", "") for alias in VISION_ALIASES
+    }:
+        vision = VISION_MODEL
+    normalized = ModelRouting(
+        conversation=value.conversation,
+        planning=value.planning,
+        coding=value.coding,
+        vision=vision,
+        allow_paid=value.allow_paid,
+    )
+    _write(MODELS_KEY, asdict(normalized))
+    return normalized
 
 
 def system_prompt(personality: Personality | None = None) -> str:

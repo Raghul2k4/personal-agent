@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from personal_agent.preferences import (
+    VISION_MODEL,
     ModelRouting,
     Personality,
     get_models,
@@ -44,6 +45,7 @@ def test_personality_roundtrip_and_prompt() -> None:
 
 def test_model_routing_roundtrip() -> None:
     assert get_models().conversation == "kilo-auto/free"
+    assert get_models().vision == VISION_MODEL
     routing = ModelRouting(
         conversation="kilo-auto/efficient",
         planning="kilo-auto/free",
@@ -53,3 +55,16 @@ def test_model_routing_roundtrip() -> None:
     )
     save_models(routing)
     assert get_models() == routing
+
+
+def test_vision_alias_normalizes_to_gateway_id() -> None:
+    save_models(
+        ModelRouting(
+            conversation="kilo-auto/free",
+            planning="kilo-auto/free",
+            coding="kilo-auto/free",
+            vision="nvidia/nemotron3.5 super vl",
+            allow_paid=False,
+        )
+    )
+    assert get_models().vision == VISION_MODEL
