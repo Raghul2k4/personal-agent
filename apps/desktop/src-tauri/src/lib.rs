@@ -60,8 +60,13 @@ fn free_stale_agent() {
             .output();
         let Ok(listing) = listing else { continue };
         let name = String::from_utf8_lossy(&listing.stdout).to_lowercase();
-        // Only ever stop our own bundled agent, never an unrelated application.
-        if name.contains("agent.exe") {
+        // Port 8787 is this app's private bridge. Reclaim it from a bundled
+        // agent left by an older install or a dev `python -m personal_agent`
+        // process; never touch an unrelated application.
+        if name.contains("agent.exe")
+          || name.contains("\"python.exe\"")
+          || name.contains("\"pythonw.exe\"")
+        {
             let _ = Command::new("taskkill")
                 .args(["/PID", &pid, "/F"])
                 .output();

@@ -15,7 +15,7 @@ Write-Host "== Bundling Python agent =="
 Remove-Item -Recurse -Force $dist -ErrorAction SilentlyContinue
 Push-Location $agentDir
 try {
-  & $python -m PyInstaller --noconfirm --clean --onedir --name agent `
+  & $python -m PyInstaller --noconfirm --clean --onedir --windowed --name agent `
     --distpath $dist --workpath $work --specpath $work `
     --paths (Join-Path $agentDir "src") (Join-Path $agentDir "agent_entry.py")
   if ($LASTEXITCODE -ne 0) {
