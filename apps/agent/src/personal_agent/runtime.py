@@ -29,6 +29,7 @@ from personal_agent.tools.screen import ScreenCaptureTool
 from personal_agent.tools.search_files import SearchFilesTool
 from personal_agent.tools.system import SystemStatusTool
 from personal_agent.tools.terminal import TerminalTool
+from personal_agent.tools.ui_automation import UIAutomationTool
 from personal_agent.tools.windows import WindowControlTool
 
 
@@ -114,6 +115,7 @@ registry.register(LaunchApplicationTool())
 registry.register(SearchFilesTool())
 registry.register(ScreenCaptureTool())
 registry.register(WindowControlTool())
+registry.register(UIAutomationTool())
 registry.register(DesktopInputTool())
 registry.register(ReadDocumentTool())
 registry.register(BrowserTool())

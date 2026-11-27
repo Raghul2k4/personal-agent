@@ -1,0 +1,205 @@
+"""Windows UI Automation: find and control elements by name/role, not coordinates.
+
+Uses the accessibility tree via uiautomation. InvokePattern and ValuePattern let
+the agent click buttons and fill fields without guessing pixel positions. Falls
+back to UIA's clickable point only for controls with no invoke pattern.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+import traceback
+from typing import Any
+
+from .base import Tool, ToolDefinition, ToolResult
+
+MAX_ELEMENTS = 800
+
+# Natural role names the model uses, mapped to the UIA control types Windows
+# actually exposes. Modern Notepad, for example, calls its text box a
+# DocumentControl rather than an EditControl.
+ROLE_ALIASES: dict[str, tuple[str, ...]] = {
+    "edit": ("EditControl", "DocumentControl", "TextControl"),
+    "text": ("TextControl", "DocumentControl"),
+    "button": ("ButtonControl",),
+    "menu": ("MenuItemControl", "MenuBarControl"),
+    "window": ("WindowControl",),
+    "list": ("ListControl", "ListItemControl"),
+    "check": ("CheckBoxControl",),
+    "combo": ("ComboBoxControl",),
+}
+
+
+def _safe_int(value: object, default: int) -> int:
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+
+
+def _automation() -> Any:
+    try:
+        import uiautomation as auto
+    except ImportError as exc:
+        raise RuntimeError("UI Automation is only available on Windows") from exc
+    return auto
+
+
+def _windows(auto: Any) -> list[Any]:
+    return [
+        item
+        for item in auto.GetRootControl().GetChildren()
+        if item.ControlTypeName == "WindowControl"
+    ]
+
+
+def _find_window(auto: Any, title: str) -> Any | None:
+    wanted = title.strip().lower()
+    # A freshly launched app may not be in the UIA tree for a moment.
+    for attempt in range(8):
+        for window in _windows(auto):
+            try:
+                if wanted in (window.Name or "").lower():
+                    return window
+            except Exception:
+                continue
+        if attempt < 7:
+            time.sleep(0.5)
+    return None
+
+
+def _collect(root: Any, name: str = "", role: str = "") -> list[Any]:
+    matches: list[Any] = []
+    seen = 0
+    stack: list[tuple[Any, int]] = [(root, 0)]
+    wanted_roles = ROLE_ALIASES.get(role.strip().lower())
+    while stack and seen < MAX_ELEMENTS:
+        element, depth = stack.pop()
+        seen += 1
+        element_name = element.Name or ""
+        role_match = (
+            not role
+            or (wanted_roles is not None and element.ControlTypeName in wanted_roles)
+            or (wanted_roles is None and role.lower() in element.ControlTypeName.lower())
+        )
+        if (not name or name.lower() in element_name.lower()) and role_match:
+            matches.append(element)
+        if depth < 7:
+            try:
+                children = element.GetChildren()
+            except Exception:
+                children = []
+            for child in reversed(children):
+                stack.append((child, depth + 1))
+    return matches
+
+
+def _describe(element: Any) -> dict[str, object]:
+    rect = element.BoundingRectangle
+    return {
+        "name": element.Name,
+        "role": element.ControlTypeName,
+        "automation_id": element.AutomationId,
+        "bounds": [
+            _safe_int(getattr(rect, "left", 0), 0),
+            _safe_int(getattr(rect, "top", 0), 0),
+            _safe_int(getattr(rect, "width", 0), 0),
+            _safe_int(getattr(rect, "height", 0), 0),
+        ],
+    }
+
+
+def _run(action: str, args: dict[str, object]) -> str:
+    auto = _automation()
+    window_title = str(args.get("window", "")).strip()
+    root = _find_window(auto, window_title) if window_title else auto.GetForegroundControl()
+    if root is None:
+        raise ValueError(f"No window matches '{window_title}'")
+
+    if action == "windows":
+        return "\n".join(
+            f"- {window.Name}" for window in _windows(auto)[:80]
+        ) or "No windows."
+
+    if action == "list":
+        role = str(args.get("role", "")).strip()
+        limit = min(_safe_int(args.get("limit"), 60), 120)
+        elements = _collect(root, str(args.get("name", "")), role)[:limit]
+        if not elements:
+            return "No matching UI elements."
+        return "\n".join(
+            f"- {item['role']}: {item['name']!r} {item['bounds']}"
+            for item in map(_describe, elements)
+        )
+
+    name = str(args.get("name", "")).strip()
+    if not name:
+        raise ValueError("An element name is required")
+    role = str(args.get("role", "")).strip()
+    matches = _collect(root, name, role)
+    if not matches:
+        raise ValueError(f"No UI element matches '{name}'")
+    element = matches[0]
+
+    if action == "click":
+        invoke = element.GetPattern(auto.PatternId.InvokePattern)
+        if invoke:
+            invoke.Invoke()
+            return f"Invoked {element.ControlTypeName} '{element.Name}'."
+        element.Click()
+        return f"Clicked {element.ControlTypeName} '{element.Name}' via UIA point."
+
+    if action == "set_value":
+        value_pattern = element.GetPattern(auto.PatternId.ValuePattern)
+        if not value_pattern:
+            raise ValueError(f"Element '{element.Name}' does not support ValuePattern")
+        value_pattern.SetValue(str(args.get("value", "")))
+        return f"Set value of '{element.Name}'."
+
+    if action == "focus":
+        element.SetFocus()
+        return f"Focused {element.ControlTypeName} '{element.Name}'."
+
+    raise ValueError(f"Unknown UI action: {action}")
+
+
+class UIAutomationTool(Tool):
+    definition = ToolDefinition(
+        name="ui_automation",
+        description=(
+            "Inspect and control Windows apps through accessibility elements. "
+            "Actions: windows, list, click, set_value, focus. Prefer this over "
+            "coordinate clicks: pass the element name (e.g. 'Save', 'Search') "
+            "and optional role ('button', 'edit', 'text' or a full UIA type)."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["windows", "list", "click", "set_value", "focus"],
+                },
+                "window": {"type": "string", "description": "Window title or part of it."},
+                "name": {"type": "string", "description": "Element name or part of it."},
+                "role": {"type": "string", "description": "UIA control type filter."},
+                "value": {"type": "string", "description": "Value for set_value."},
+                "limit": {"type": "integer"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+        action_class="execute",
+    )
+
+    def risk_for(self, args: dict[str, object]) -> str:
+        return "low" if args.get("action") in {"windows", "list"} else "sensitive"
+
+    async def execute(self, args: dict[str, object], **kwargs: object) -> ToolResult:
+        action = str(args.get("action", "")).strip().lower()
+        try:
+            result = await asyncio.to_thread(_run, action, args)
+        except Exception as exc:
+            detail = traceback.format_exc().strip().splitlines()[-1]
+            return ToolResult(False, f"UI Automation failed: {exc} ({detail})")
+        return ToolResult(True, result)

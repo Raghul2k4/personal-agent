@@ -1,0 +1,106 @@
+"""UI Automation tool tests using a fake accessibility tree."""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+import types
+
+import pytest
+
+from personal_agent.tools import ui_automation as uia_tool
+
+
+class FakeRect:
+    left, top, width, height = 10, 20, 100, 30
+
+
+class FakePattern:
+    def __init__(self, kind: str) -> None:
+        self.kind = kind
+        self.calls: list[object] = []
+
+    def Invoke(self) -> None:
+        self.calls.append("invoke")
+
+    def SetValue(self, value: str) -> None:
+        self.calls.append(value)
+
+
+class FakeElement:
+    def __init__(self, name: str, role: str) -> None:
+        self.Name = name
+        self.ControlTypeName = role
+        self.AutomationId = name.lower()
+        self.BoundingRectangle = FakeRect()
+        self.patterns: dict[int, FakePattern] = {}
+
+    def GetChildren(self) -> list[FakeElement]:
+        return []
+
+    def GetPattern(self, pattern_id: int) -> FakePattern | None:
+        return self.patterns.get(pattern_id)
+
+    def SetFocus(self) -> None:
+        self.patterns[-1] = FakePattern("focus")
+
+    def Click(self) -> None:
+        self.patterns[-2] = FakePattern("click")
+
+
+@pytest.fixture(autouse=True)
+def fake_uia(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = types.ModuleType("uiautomation")
+    module.PatternId = types.SimpleNamespace(InvokePattern=10000, ValuePattern=10002)
+    root = FakeElement("Desktop 1", "PaneControl")
+    window = FakeElement("Notepad", "WindowControl")
+    children = [
+        FakeElement("Save", "ButtonControl"),
+        FakeElement("Text Editor", "EditControl"),
+    ]
+    window.GetChildren = lambda: children  # type: ignore[method-assign]
+    root.GetChildren = lambda: [window]  # type: ignore[method-assign]
+    module.GetRootControl = lambda: root
+    module.GetForegroundControl = lambda: window
+    monkeypatch.setitem(sys.modules, "uiautomation", module)
+
+
+def test_list_elements() -> None:
+    result = asyncio.run(
+        uia_tool.UIAutomationTool().execute({"action": "list", "window": "Note"})
+    )
+    assert result.ok is True
+    assert "Save" in result.message
+    assert "Text Editor" in result.message
+
+
+def test_click_uses_invoke_pattern() -> None:
+    auto = sys.modules["uiautomation"]
+    window = auto.GetForegroundControl()
+    save = window.GetChildren()[0]
+    pattern = FakePattern("invoke")
+    save.patterns[auto.PatternId.InvokePattern] = pattern
+    result = asyncio.run(uia_tool.UIAutomationTool().execute({"action": "click", "name": "Save"}))
+    assert result.ok is True
+    assert pattern.calls == ["invoke"]
+
+
+def test_set_value_uses_value_pattern() -> None:
+    auto = sys.modules["uiautomation"]
+    window = auto.GetForegroundControl()
+    editor = window.GetChildren()[1]
+    pattern = FakePattern("value")
+    editor.patterns[auto.PatternId.ValuePattern] = pattern
+    result = asyncio.run(
+        uia_tool.UIAutomationTool().execute(
+            {"action": "set_value", "name": "Text Editor", "value": "hello"}
+        )
+    )
+    assert result.ok is True
+    assert pattern.calls == ["hello"]
+
+
+def test_risk_levels() -> None:
+    tool = uia_tool.UIAutomationTool()
+    assert tool.risk_for({"action": "list"}) == "low"
+    assert tool.risk_for({"action": "click", "name": "Save"}) == "sensitive"

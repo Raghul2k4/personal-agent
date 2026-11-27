@@ -35,6 +35,10 @@ SYNONYMS: dict[str, tuple[str, ...]] = {
     ).split(),
     "screen_capture": "screen screenshot see look visual error dialog".split(),
     "window_control": "window focus minimize maximize close switch".split(),
+    "ui_automation": (
+        "uia accessibility element control button edit field click invoke type "
+        "fill value focus control by name dialog app"
+    ).split(),
 }
 
 

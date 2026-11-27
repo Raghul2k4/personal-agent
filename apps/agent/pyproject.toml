@@ -17,6 +17,7 @@ dependencies = [
   "openpyxl>=3.1",
   "pydantic>=2.9",
   "uvicorn>=0.30",
+  "uiautomation>=2.0",
 ]
 
 [project.optional-dependencies]
