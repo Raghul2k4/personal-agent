@@ -48,6 +48,8 @@ from personal_agent.google_auth import (
     status as google_status,
 )
 from personal_agent.health import probe
+from personal_agent.local_models import catalog as model_catalog
+from personal_agent.local_models import delete_model, installed_models, pull_model
 from personal_agent.mcp.manager import manager as mcp_manager
 from personal_agent.memory.store import (
     delete_memory,
@@ -70,11 +72,13 @@ from personal_agent.preferences import (
     Personality,
     get_allowed_roots,
     get_excluded_paths,
+    get_local_model,
     get_models,
     get_personality,
     get_scheduling,
     save_allowed_roots,
     save_excluded_paths,
+    save_local_model,
     save_models,
     save_personality,
     save_scheduling,
@@ -128,6 +132,7 @@ from .schemas import (
     GoogleConnectRequest,
     GoogleConnectResponse,
     KiloKeyRequest,
+    LocalModelRecord,
     MCPServerCreateRequest,
     MCPServerRecord,
     MCPToolRecordSchema,
@@ -138,6 +143,9 @@ from .schemas import (
     MobileApprovalRequest,
     MobilePairRequest,
     MobileTaskRequest,
+    ModelActionRequest,
+    ModelActionResponse,
+    ModelCatalogItemRecord,
     ModelRoutingRecord,
     MonitoringSettingsRecord,
     NotificationRecord,
@@ -265,6 +273,37 @@ def create_app() -> FastAPI:
 
         save_scheduling(SchedulingSettings(**payload.model_dump()))
         return SchedulingRecord(**vars(get_scheduling()))
+
+    @app.get("/settings/local-model", dependencies=[Depends(verify_token)])
+    def get_local_model_settings() -> LocalModelRecord:
+        return LocalModelRecord(**vars(get_local_model()))
+
+    @app.put("/settings/local-model", dependencies=[Depends(verify_token)])
+    def put_local_model_settings(payload: LocalModelRecord) -> LocalModelRecord:
+        from personal_agent.preferences import LocalModelSettings
+
+        save_local_model(LocalModelSettings(**payload.model_dump()))
+        return LocalModelRecord(**vars(get_local_model()))
+
+    @app.get("/models/catalog", dependencies=[Depends(verify_token)])
+    def model_library() -> list[ModelCatalogItemRecord]:
+        installed = set(installed_models())
+        records: list[ModelCatalogItemRecord] = []
+        for item in model_catalog():
+            data = dict(item)
+            data["installed"] = str(item["name"]) in installed
+            records.append(ModelCatalogItemRecord(**data))
+        return records
+
+    @app.post("/models/pull", dependencies=[Depends(verify_token)])
+    def pull_model_endpoint(payload: ModelActionRequest) -> ModelActionResponse:
+        result = pull_model(payload.name, install_runtime=True)
+        return ModelActionResponse(**result)
+
+    @app.delete("/models/{name:path}", dependencies=[Depends(verify_token)])
+    def delete_model_endpoint(name: str) -> ModelActionResponse:
+        result = delete_model(name)
+        return ModelActionResponse(**result)
 
     @app.get("/settings/models", dependencies=[Depends(verify_token)])
     def get_model_settings() -> ModelRoutingRecord:

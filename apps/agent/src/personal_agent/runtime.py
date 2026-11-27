@@ -25,6 +25,7 @@ from personal_agent.tools.open_url import OpenUrlTool
 from personal_agent.tools.planner import ApplyScheduleTool, PlanScheduleTool
 from personal_agent.tools.read_file import ReadFileTool
 from personal_agent.tools.registry import ToolRegistry
+from personal_agent.tools.reports import CreateReportTool
 from personal_agent.tools.screen import ScreenCaptureTool
 from personal_agent.tools.search_files import SearchFilesTool
 from personal_agent.tools.system import SystemStatusTool
@@ -122,6 +123,7 @@ registry.register(BrowserTool())
 registry.register(PlanScheduleTool())
 registry.register(ApplyScheduleTool())
 registry.register(ReadFileTool())
+registry.register(CreateReportTool())
 registry.register(TerminalTool())
 registry.register(SystemStatusTool())
 registry.register(CalendarListTool())

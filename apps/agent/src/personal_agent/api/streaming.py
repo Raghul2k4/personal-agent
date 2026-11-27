@@ -143,7 +143,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             + "\n".join(f"- {item[0].content}" for item in recalled)
         )
     provider = get_provider(
-        model=routing.conversation, allow_paid=routing.allow_paid
+        model=routing.conversation, allow_paid=routing.allow_paid, workload="conversation"
     )
     # Compact older turns once enough new messages have accumulated. The
     # summary is stored in SQLite so it survives restarts and is inspectable.
@@ -156,7 +156,9 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
         older = all_messages[:cut]
         if older:
             planning_provider = get_provider(
-                model=routing.planning, allow_paid=routing.allow_paid
+                model=routing.planning,
+                allow_paid=routing.allow_paid,
+                workload="planning",
             )
             summary_text = await _make_summary(older, planning_provider)
             with open_database() as connection:

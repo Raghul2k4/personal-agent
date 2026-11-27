@@ -11,6 +11,7 @@ from personal_agent.storage.database import open_database
 PERSONALITY_KEY = "personality"
 MODELS_KEY = "models"
 SCHEDULING_KEY = "scheduling"
+LOCAL_MODEL_KEY = "local_model"
 ROOTS_KEY = "allowed_roots"
 EXCLUDED_KEY = "excluded_paths"
 
@@ -33,6 +34,20 @@ class Personality:
     verbosity: str = "concise"
     boundaries: str = "Ask before risky actions; never pretend to have done something."
     instructions: str = ""
+
+
+@dataclass(frozen=True)
+class LocalModelSettings:
+    """Optional local OpenAI-compatible endpoint (Ollama / LM Studio)."""
+
+    enabled: bool = False
+    base_url: str = "http://127.0.0.1:11434/v1"
+    conversation: str = "llama3.2"
+    planning: str = "llama3.2"
+    coding: str = "qwen2.5-coder"
+    vision: str = "llava"
+    stt: str = "faster-whisper-small"
+    tts: str = "piper-en"
 
 
 @dataclass(frozen=True)
@@ -114,6 +129,21 @@ def save_models(value: ModelRouting) -> ModelRouting:
     )
     _write(MODELS_KEY, asdict(normalized))
     return normalized
+
+
+def get_local_model() -> LocalModelSettings:
+    raw = _read(LOCAL_MODEL_KEY)
+    fields = {
+        k: v
+        for k, v in raw.items()
+        if k in LocalModelSettings.__dataclass_fields__  # type: ignore[attr-defined]
+    }
+    return LocalModelSettings(**fields)  # type: ignore[arg-type]
+
+
+def save_local_model(value: LocalModelSettings) -> LocalModelSettings:
+    _write(LOCAL_MODEL_KEY, asdict(value))
+    return value
 
 
 def get_allowed_roots() -> list[str]:

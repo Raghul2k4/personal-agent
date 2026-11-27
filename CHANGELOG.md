@@ -5,6 +5,14 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (P3 completion + P6.5 local models)
+
+- App-event automation triggers (process start), and `create_report` for
+  TXT/MD/CSV/XLSX output inside allowed roots.
+- Local Ollama/LM Studio provider with per-workload model selection including
+  STT/TTS, an in-app model library with sub-2B mobile-friendly picks, and
+  download/remove controls.
+
 ### Added (P6.1 — global hotkey overlay)
 
 - `Alt+Space` toggles a frameless always-on-top Tauri overlay with active window,

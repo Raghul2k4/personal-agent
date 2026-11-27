@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type {
   AgentSettings,
   AvailableModel,
+  LocalModelSettings,
+  ModelCatalogItem,
   ModelRouting,
   Personality,
   RootsSettings,
@@ -10,13 +12,18 @@ import type {
 
 import { Button } from "@/components/ui/button";
 import {
+  getLocalModel,
   getModelRouting,
   getPersonality,
   getRoots,
   getScheduling,
   getSettings,
   listAvailableModels,
+  listModelCatalog,
+  pullModel,
+  removeModel,
   setKiloKey,
+  setLocalModel,
   setModelRouting,
   setPersonality,
   setRoots,
@@ -67,6 +74,10 @@ export function SettingsPanel() {
   const [models, setModels] = useState<AvailableModel[]>([]);
   const [scheduling, setSchedulingState] = useState<SchedulingSettings | null>(null);
   const [roots, setRootsState] = useState<RootsSettings | null>(null);
+  const [localModel, setLocalModelState] = useState<LocalModelSettings | null>(null);
+  const [catalog, setCatalog] = useState<ModelCatalogItem[]>([]);
+  const [catalogKind, setCatalogKind] = useState("all");
+  const [catalogBusy, setCatalogBusy] = useState("");
   const [rootsDraft, setRootsDraft] = useState("");
   const [excludedDraft, setExcludedDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -85,6 +96,10 @@ export function SettingsPanel() {
     getScheduling()
       .then(setSchedulingState)
       .catch((cause: unknown) => setError(String(cause)));
+    getLocalModel()
+      .then(setLocalModelState)
+      .catch((cause: unknown) => setError(String(cause)));
+    listModelCatalog().then(setCatalog).catch(() => setCatalog([]));
     getRoots()
       .then((value) => {
         setRootsState(value);
@@ -122,6 +137,53 @@ export function SettingsPanel() {
       setError(String(cause));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveLocalSettings() {
+    if (!localModel || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setLocalModelState(await setLocalModel(localModel));
+      setSaved("Local model settings saved.");
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function refreshCatalog() {
+    setCatalog(await listModelCatalog());
+  }
+
+  async function downloadModel(name: string) {
+    setCatalogBusy(name);
+    setError(null);
+    try {
+      const result = await pullModel(name);
+      if (!result.ok) setError(result.message);
+      else setSaved(result.message);
+      await refreshCatalog();
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setCatalogBusy("");
+    }
+  }
+
+  async function deleteModelFile(name: string) {
+    setCatalogBusy(name);
+    try {
+      const result = await removeModel(name);
+      if (!result.ok) setError(result.message);
+      else setSaved(result.message);
+      await refreshCatalog();
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setCatalogBusy("");
     }
   }
 
@@ -461,6 +523,124 @@ export function SettingsPanel() {
             <Button size="xs" onClick={() => void saveSchedulingSettings()} disabled={busy}>
               Save scheduling
             </Button>
+          </div>
+        ) : (
+          <p className="text-[11px] text-muted">Loading…</p>
+        )}
+      </Section>
+
+      <Section
+        title="Local models"
+        hint="Use Ollama/LM Studio offline. Pick a model per workload, then download from the library. Sub-2B models are marked mobile-friendly."
+      >
+        {localModel ? (
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-[10px] text-white/50">
+              <input
+                type="checkbox"
+                checked={localModel.enabled}
+                onChange={(event) =>
+                  setLocalModelState({ ...localModel, enabled: event.target.checked })
+                }
+                className="accent-white"
+              />
+              Use local models instead of the cloud gateway
+            </label>
+            <Field label="Endpoint (Ollama default)">
+              <input
+                value={localModel.baseUrl}
+                onChange={(event) =>
+                  setLocalModelState({ ...localModel, baseUrl: event.target.value })
+                }
+                className={inputClass}
+              />
+            </Field>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["conversation", "Chat"],
+                  ["planning", "Planning"],
+                  ["coding", "Coding"],
+                  ["vision", "Vision"],
+                  ["stt", "Speech to text"],
+                  ["tts", "Text to speech"],
+                ] as const
+              ).map(([key, label]) => (
+                <Field key={key} label={label}>
+                  <input
+                    value={localModel[key]}
+                    onChange={(event) =>
+                      setLocalModelState({ ...localModel, [key]: event.target.value })
+                    }
+                    className={inputClass}
+                  />
+                </Field>
+              ))}
+            </div>
+            <Button size="xs" onClick={() => void saveLocalSettings()} disabled={busy}>
+              Save local models
+            </Button>
+
+            <div className="border-t border-line/60 pt-2">
+              <div className="mb-2 flex items-center gap-1.5">
+                <span className="text-[10px] text-white/50">Library</span>
+                {["all", "chat", "coding", "vision", "stt", "tts"].map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => setCatalogKind(kind)}
+                    className={`rounded-full border px-1.5 py-0.5 text-[9px] ${
+                      catalogKind === kind
+                        ? "border-white/30 bg-white/10 text-white"
+                        : "border-line text-white/40"
+                    }`}
+                  >
+                    {kind}
+                  </button>
+                ))}
+              </div>
+              <div className="max-h-56 space-y-1.5 overflow-y-auto">
+                {catalog
+                  .filter((item) => catalogKind === "all" || item.kind === catalogKind)
+                  .map((item) => (
+                    <div
+                      key={item.name}
+                      className="flex items-center gap-2 rounded-md border border-line/60 p-1.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[10px] text-white/80">
+                          {item.label}
+                          {item.mobileOk && (
+                            <span className="ml-1 text-[9px] text-success">mobile</span>
+                          )}
+                        </p>
+                        <p className="truncate text-[9px] text-white/35">
+                          {item.description} · {item.sizeB}B
+                        </p>
+                      </div>
+                      {item.installed ? (
+                        <button
+                          type="button"
+                          onClick={() => void deleteModelFile(item.name)}
+                          disabled={catalogBusy === item.name}
+                          className="text-[9px] text-white/40 hover:text-danger"
+                        >
+                          remove
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void downloadModel(item.name)}
+                          disabled={catalogBusy === item.name}
+                          className="text-[9px] text-accent hover:text-white"
+                        >
+                          {catalogBusy === item.name ? "..." : "download"}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            </div>
           </div>
         ) : (
           <p className="text-[11px] text-muted">Loading…</p>

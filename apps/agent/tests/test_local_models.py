@@ -1,0 +1,63 @@
+"""Local model catalog and download guard tests."""
+
+from __future__ import annotations
+
+import pytest
+
+from personal_agent.local_models import catalog, delete_model, pull_model
+from personal_agent.preferences import (
+    LocalModelSettings,
+    get_local_model,
+    save_local_model,
+)
+from personal_agent.storage import database
+
+
+@pytest.fixture(autouse=True)
+def fresh_db(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGENT_DB_PATH", str(tmp_path / "agent.db"))
+    database.initialize()
+
+
+def test_catalog_has_small_models_for_each_use() -> None:
+    items = catalog()
+    assert any(item["kind"] == "chat" and item["mobile_ok"] for item in items)
+    assert any(item["kind"] == "vision" and item["mobile_ok"] for item in items)
+    assert any(item["kind"] == "stt" and item["mobile_ok"] for item in items)
+    assert any(item["kind"] == "tts" and item["mobile_ok"] for item in items)
+
+
+def test_local_settings_roundtrip() -> None:
+    assert get_local_model().enabled is False
+    save_local_model(
+        LocalModelSettings(
+            enabled=True,
+            base_url="http://127.0.0.1:1234/v1",
+            conversation="qwen2.5:0.5b",
+            planning="qwen2.5:1.5b",
+            coding="qwen2.5-coder:1.5b",
+            vision="moondream",
+            stt="faster-whisper-small",
+            tts="piper-en",
+        )
+    )
+    loaded = get_local_model()
+    assert loaded.enabled is True
+    assert loaded.base_url == "http://127.0.0.1:1234/v1"
+    assert loaded.stt == "faster-whisper-small"
+
+
+def test_pull_rejects_unknown_and_runtime_only_models() -> None:
+    assert pull_model("does-not-exist")["ok"] is False
+    result = pull_model("piper-en")
+    assert result["ok"] is False
+    assert "runtime" in result["message"]
+
+
+def test_delete_without_ollama_returns_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "personal_agent.local_models.get_local_model",
+        lambda: LocalModelSettings(base_url="http://127.0.0.1:1/v1"),
+    )
+    result = delete_model("qwen2.5:0.5b")
+    assert result["ok"] is False

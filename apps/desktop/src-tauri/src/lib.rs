@@ -975,6 +975,101 @@ pub struct PersonalityWire {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct LocalModelWire {
+    pub enabled: bool,
+    pub base_url: String,
+    pub conversation: String,
+    pub planning: String,
+    pub coding: String,
+    pub vision: String,
+    pub stt: String,
+    pub tts: String,
+}
+
+pub async fn get_local_model_impl() -> Result<LocalModelWire, String> {
+    api_request::<LocalModelWire>(reqwest::Method::GET, "/settings/local-model", None).await
+}
+
+pub async fn set_local_model_impl(value: LocalModelWire) -> Result<LocalModelWire, String> {
+    let token = session_token()?;
+    reqwest::Client::new()
+        .put(format!("{}/settings/local-model", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&value)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?
+        .json::<LocalModelWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn get_local_model() -> Result<LocalModelWire, String> {
+    get_local_model_impl().await
+}
+
+#[tauri::command]
+async fn set_local_model(value: LocalModelWire) -> Result<LocalModelWire, String> {
+    set_local_model_impl(value).await
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelCatalogWire {
+    pub name: String,
+    pub label: String,
+    pub kind: String,
+    pub size_b: f64,
+    pub mobile_ok: bool,
+    pub description: String,
+    pub ollama: bool,
+    pub installed: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelActionWire {
+    pub ok: bool,
+    pub message: String,
+}
+
+#[tauri::command]
+async fn list_model_catalog() -> Result<Vec<ModelCatalogWire>, String> {
+    api_request::<Vec<ModelCatalogWire>>(reqwest::Method::GET, "/models/catalog", None).await
+}
+
+#[tauri::command]
+async fn pull_model(name: String) -> Result<ModelActionWire, String> {
+    let token = session_token()?;
+    reqwest::Client::new()
+        .post(format!("{}/models/pull", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "name": name }))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?
+        .json::<ModelActionWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn remove_model(name: String) -> Result<ModelActionWire, String> {
+    let token = session_token()?;
+    reqwest::Client::new()
+        .delete(format!("{}/models/{}", bridge_base_url(), name))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?
+        .json::<ModelActionWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DesktopContextWire {
     pub window_title: String,
     pub clipboard_text: String,
@@ -1501,6 +1596,11 @@ pub fn run() {
             get_roots,
             set_roots,
             get_desktop_context,
+            get_local_model,
+            set_local_model,
+            list_model_catalog,
+            pull_model,
+            remove_model,
             get_model_routing,
             set_model_routing,
             list_available_models,

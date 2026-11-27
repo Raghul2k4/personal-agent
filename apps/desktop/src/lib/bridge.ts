@@ -11,6 +11,9 @@ import { listen } from "@tauri-apps/api/event";
 import type {
   AgentSettings,
   AvailableModel,
+  LocalModelSettings,
+  ModelActionResult,
+  ModelCatalogItem,
   ModelRouting,
   Personality,
   SchedulingSettings,
@@ -91,6 +94,24 @@ async function bridge<T>(
       return http<T>("/conversations");
     case "get_conversation_messages":
       return http<T>(`/conversations/${args.conversationId}/messages`);
+    case "list_model_catalog":
+      return http<T>("/models/catalog");
+    case "pull_model":
+      return http<T>("/models/pull", {
+        method: "POST",
+        body: JSON.stringify({ name: args.name }),
+      });
+    case "remove_model":
+      return http<T>(`/models/${encodeURIComponent(args.name as string)}`, {
+        method: "DELETE",
+      });
+    case "get_local_model":
+      return http<T>("/settings/local-model");
+    case "set_local_model":
+      return http<T>("/settings/local-model", {
+        method: "PUT",
+        body: JSON.stringify(args.value),
+      });
     case "get_desktop_context":
       return http<T>("/desktop/context");
     case "get_conversation_context":
@@ -355,6 +376,26 @@ export async function notify(title: string, body: string): Promise<void> {
   if ("Notification" in window && Notification.permission === "granted") {
     new Notification(title, { body });
   }
+}
+
+export function getLocalModel(): Promise<LocalModelSettings> {
+  return bridge<LocalModelSettings>("get_local_model");
+}
+
+export function setLocalModel(value: LocalModelSettings): Promise<LocalModelSettings> {
+  return bridge<LocalModelSettings>("set_local_model", { value });
+}
+
+export function listModelCatalog(): Promise<ModelCatalogItem[]> {
+  return bridge<ModelCatalogItem[]>("list_model_catalog");
+}
+
+export function pullModel(name: string): Promise<ModelActionResult> {
+  return bridge<ModelActionResult>("pull_model", { name });
+}
+
+export function removeModel(name: string): Promise<ModelActionResult> {
+  return bridge<ModelActionResult>("remove_model", { name });
 }
 
 export function getDesktopContext(): Promise<DesktopContext> {

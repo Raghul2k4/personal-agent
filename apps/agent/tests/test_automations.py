@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import types
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import psutil
 import pytest
 from fastapi.testclient import TestClient
 
@@ -131,6 +133,15 @@ def test_cron_trigger_rules(tmp_path: Path) -> None:
     assert cron_due("30 9 * * *", now, None) is False
     assert cron_due("15 9 * * *", now, None) is True
     assert cron_due("bad spec", now, None) is False
+
+
+def test_app_trigger_detects_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    from personal_agent.automation.engine import process_running
+
+    fake = types.SimpleNamespace(info={"name": "Notepad.exe"})
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs=None: [fake])
+    assert process_running("notepad.exe") is True
+    assert process_running("chrome.exe") is False
 
 
 def test_file_trigger_signature(tmp_path: Path) -> None:

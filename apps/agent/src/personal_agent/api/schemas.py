@@ -197,6 +197,37 @@ class KiloKeyRequest(ContractModel):
     key: str = Field(min_length=1)
 
 
+class ModelCatalogItemRecord(ContractModel):
+    name: str
+    label: str
+    kind: str
+    size_b: float
+    mobile_ok: bool
+    description: str
+    ollama: bool
+    installed: bool
+
+
+class ModelActionRequest(ContractModel):
+    name: str = Field(min_length=1)
+
+
+class ModelActionResponse(ContractModel):
+    ok: bool
+    message: str
+
+
+class LocalModelRecord(ContractModel):
+    enabled: bool
+    base_url: str
+    conversation: str
+    planning: str
+    coding: str
+    vision: str
+    stt: str
+    tts: str
+
+
 class DesktopContextRecord(ContractModel):
     window_title: str
     clipboard_text: str

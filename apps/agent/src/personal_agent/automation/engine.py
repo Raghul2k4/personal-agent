@@ -8,6 +8,8 @@ import os
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 
+import psutil
+
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import get_provider
 
@@ -62,6 +64,19 @@ def cron_due(spec: str, now: datetime, last_run_at: str | None) -> bool:
     return True
 
 
+def process_running(name: str) -> bool:
+    wanted = name.strip().lower()
+    if not wanted:
+        return False
+    for process in psutil.process_iter(["name"]):
+        try:
+            if (process.info.get("name") or "").lower() == wanted:
+                return True
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+    return False
+
+
 def file_signature(pattern: str) -> tuple[float, int, int]:
     paths = glob.glob(pattern)
     latest = 0.0
@@ -81,6 +96,7 @@ class AutomationEngine:
         self._prompt_runner = prompt_runner or run_prompt
         self._task: asyncio.Task[None] | None = None
         self._file_state: dict[str, tuple[float, int, int]] = {}
+        self._app_state: dict[str, bool] = {}
 
     async def start(self) -> None:
         if os.environ.get("AGENT_AUTOMATIONS_ENABLED", "true").lower() not in {"1", "true", "yes"}:
@@ -122,6 +138,13 @@ class AutomationEngine:
                 previous = self._file_state.get(item.id)
                 self._file_state[item.id] = signature
                 if previous is not None and signature != previous:
+                    await self.run_now(item)
+                continue
+            if item.trigger_kind == "app":
+                running = process_running(item.trigger_value)
+                previous = self._app_state.get(item.id)
+                self._app_state[item.id] = running
+                if previous is not None and running and not previous:
                     await self.run_now(item)
                 continue
             if item.next_run_at is None:

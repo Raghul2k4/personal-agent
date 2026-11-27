@@ -107,7 +107,8 @@ UI details. Screen descriptions should be treated as assistive, not authoritativ
 5. Acceptance: planning verified live; event creation, drafts and Docs are
    covered by tests and approval paths, not run against real user data here.
 
-App-event triggers and report/spreadsheet generation are not implemented.
+App-event triggers (process start) and report generation (TXT/MD/CSV/XLSX)
+were added in the same slice.
 
 Also in this slice: file access is configurable in Settings and now defaults to
 Downloads/Documents/Desktop, so file tools work without an environment variable.
@@ -141,9 +142,9 @@ Downloads/Documents/Desktop, so file tools work without an environment variable.
 4. **Proactive event-driven briefs:** folder/clipboard watchers (e.g., auto-sort
    or summarize new `Downloads` PDFs), pre-meeting briefs combining Calendar +
    Gmail + Drive 15 minutes before events, and long-task completion alerts.
-5. **Local-first AI (Ollama / LM Studio):** offline local model support alongside
-   cloud gateways, with a UI Model Router for per-workload selection (chat,
-   planning, coding, vision).
+5. ✅ **Local-first AI (Ollama / LM Studio):** offline local provider with a
+   settings library for per-workload selection (chat, planning, coding, vision,
+   STT, TTS), in-app model browsing/download/removal and sub-2B mobile picks.
 6. **Semantic local knowledge (Approved-Folder RAG):** index user-approved
    folders (Docs, Notes, Projects) into a local vector store for instant
    natural-language document recall without brute-force scanning.

@@ -149,6 +149,35 @@ export interface Personality {
   instructions: string;
 }
 
+/** Local Ollama / LM Studio configuration. */
+export interface LocalModelSettings {
+  enabled: boolean;
+  baseUrl: string;
+  conversation: string;
+  planning: string;
+  coding: string;
+  vision: string;
+  stt: string;
+  tts: string;
+}
+
+/** A model offered by the local model library. */
+export interface ModelCatalogItem {
+  name: string;
+  label: string;
+  kind: "chat" | "coding" | "vision" | "stt" | "tts";
+  sizeB: number;
+  mobileOk: boolean;
+  description: string;
+  ollama: boolean;
+  installed: boolean;
+}
+
+export interface ModelActionResult {
+  ok: boolean;
+  message: string;
+}
+
 /** Best-effort snapshot of what is on screen for the overlay. */
 export interface DesktopContext {
   windowTitle: string;
