@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from personal_agent.api.app import create_app
+from personal_agent.api.app import _friendly_title, create_app
 from personal_agent.api.config import (
     TOKEN_ENV,
     ConfigurationError,
@@ -17,6 +17,7 @@ from personal_agent.api.config import (
     token_matches,
 )
 from personal_agent.api.schemas import ChatRequest, ChatResponse
+from personal_agent.api.streaming import _approval_reason, derive_plan
 from personal_agent.providers.base import StreamChunk
 
 TOKEN = "test-session-token"
@@ -63,6 +64,36 @@ def test_chat_echoes_with_camel_case_contract(client: TestClient) -> None:
         reply="echo: hello", conversation_id=conversation_id
     )
     assert set(body) == {"reply", "conversationId"}
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Use ui_automation with action click on button", "Automation task"),
+        ("launch notepad", "Notepad"),
+        ("Read C:\\Users\\Raven\\Downloads\\pa-demo.csv and tell me the rows", "Pa-demo.csv"),
+        ("   ", "New conversation"),
+        (
+            "my project codename is velvet and we should keep it that way",
+            "My project codename is velvet and we should…",
+        ),
+    ],
+)
+def test_friendly_conversation_title(raw: str, expected: str) -> None:
+    assert _friendly_title(raw) == expected
+
+
+def test_seamless_plan_and_approval_reason_are_readable() -> None:
+    assert derive_plan("Check my calendar then draft a summary") == [
+        "Check my calendar",
+        "Draft a summary",
+    ]
+    reason = _approval_reason(
+        "desktop_input", "execute", {"action": "type", "window": "Notepad"}, "sensitive"
+    )
+    assert "desktop input" in reason
+    assert "Notepad" in reason
+    assert "sensitive-risk" in reason
 
 
 def test_chat_creates_a_conversation_when_none_is_given(client: TestClient) -> None:

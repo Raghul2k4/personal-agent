@@ -243,6 +243,34 @@ once the loop is trustworthy and observable.
 - No coordinate-first automation; UIA first, image location second, hardened
   `desktop_input` for the actual input.
 - No new agent framework; enrich the existing LangGraph state.
+
+---
+
+## 7. Hardening pass (2026-11-28)
+
+After live use, three problems remained: plan steps stayed `pending`, identical
+tool calls on retry failed instead of replaying, and desktop input frequently
+landed in the wrong window or dropped characters.
+
+- **Plan reaches the model.** `derive_plan()` splits the request into ordered
+  steps, `graph.py` passes the plan into the model's system prompt, and step rows
+  are moved `pending → running → succeeded/failed` in place (real `stepId`s).
+- **Safe retries.** `IdempotencyGuard` now remembers successful results and
+  replays them; failures are released so a retry can actually run.
+- **Reliable input.** `desktop_input` focuses the target window using the
+  attach-to-foreground-thread technique, paces click/key/wheel events, emits
+  UTF-16 code units (emoji included), and accepts a `window` argument.
+  `ui_automation.set_text` verifies through ValuePattern and falls back to
+  focused typing for Electron/Chromium fields.
+- **WhatsApp without browser conflicts.** `send_whatsapp_message` uses a
+  dedicated automation profile and a reusable session, so an existing Chrome
+  window is never blocked. The first run opens a visible window for one QR scan.
+- **Clearer approvals.** Approval cards explain what will happen, which app is
+  involved, the risk, and what Once/Task/Always mean.
+
+**Verification:** `pytest -q` (178 tests), Ruff, `tsc --noEmit`, ESLint, a live
+seamless `/chat/stream` run showing step transitions and tool verification, and
+scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 - No replacing in-progress user work in `automation/engine.py`, `automation/store.py`,
   `runtime.py`, or `AutomationPanel.tsx`. Extend through the registry.
 - No fake "done" states to make the UI look calm.

@@ -74,6 +74,29 @@ class StepStore:
             )
         return step.id
 
+    def update(
+        self,
+        task_id: str,
+        step_id: int,
+        title: str,
+        status: str,
+        detail: str | None = None,
+    ) -> None:
+        """Move an existing step to a new status without creating a duplicate row."""
+        with open_database() as connection:
+            set_step_status(connection, step_id, status, detail)
+        if self._sink is not None:
+            self._sink(
+                {
+                    "type": "task-step",
+                    "taskId": task_id,
+                    "stepId": step_id,
+                    "title": title,
+                    "status": status,
+                    "detail": detail,
+                }
+            )
+
 
 @dataclass(frozen=True)
 class TaskGrant:
@@ -126,19 +149,27 @@ class TaskGrantStore:
 
 
 class IdempotencyGuard:
-    """Prevents the same side effect from running twice on retry."""
+    """Prevents the same successful side effect from running twice on retry.
+
+    A failed call is released so it can be retried. A successful call is
+    remembered and replayed on duplicates, which is what makes resume safe
+    without turning an already-finished action into a new failure.
+    """
 
     def __init__(self) -> None:
-        self._keys: set[str] = set()
+        self._results: dict[str, tuple[bool, str]] = {}
 
     def claim(self, key: str) -> bool:
-        if key in self._keys:
-            return False
-        self._keys.add(key)
-        return True
+        return key not in self._results
+
+    def remember(self, key: str, ok: bool, message: str) -> None:
+        self._results[key] = (ok, message)
+
+    def result(self, key: str) -> tuple[bool, str] | None:
+        return self._results.get(key)
 
     def release(self, key: str) -> None:
-        self._keys.discard(key)
+        self._results.pop(key, None)
 
 
 class GraphCheckpoint:

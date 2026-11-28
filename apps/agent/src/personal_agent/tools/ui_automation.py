@@ -193,6 +193,37 @@ def _run(action: str, args: dict[str, object]) -> str:
             f"(expected {expected[:40]!r}, observed {last[:40]!r})"
         )
 
+    if action == "set_text":
+        expected = str(args.get("value", ""))
+        if not expected:
+            raise ValueError("A non-empty value is required for set_text")
+        pattern = element.GetPattern(auto.PatternId.ValuePattern)
+        if pattern:
+            for attempt in range(3):
+                pattern.SetValue(expected)
+                observed = str(pattern.Value or "")
+                if observed == expected:
+                    return (
+                        f"Set text of '{element.Name}'. "
+                        f"Verified after {attempt + 1} attempt(s): {observed[:80]!r}."
+                    )
+                time.sleep(0.15 * (attempt + 1))
+            return (
+                f"ValuePattern on '{element.Name}' did not accept the text "
+                f"(observed {observed[:60]!r}, expected {expected[:60]!r})."
+            )
+        # Electron and Chromium apps often expose an editable field without
+        # ValuePattern. Focus it and type through the same paced input path.
+        from personal_agent.tools.desktop_input import _type_text
+
+        element.SetFocus()
+        time.sleep(0.2)
+        typed = _type_text(expected)
+        return (
+            f"Typed into '{element.Name}' using focus because ValuePattern is "
+            f"unavailable ({typed}). Text could not be read back for verification."
+        )
+
     if action == "focus":
         element.SetFocus()
         return f"Focused {element.ControlTypeName} '{element.Name}'."
@@ -205,16 +236,18 @@ class UIAutomationTool(Tool):
         name="ui_automation",
         description=(
             "Inspect and control Windows apps through accessibility elements. "
-            "Actions: windows, list, click, set_value, focus. Prefer this over "
-            "coordinate clicks: pass the element name (e.g. 'Save', 'Search') "
-            "and optional role ('button', 'edit', 'text' or a full UIA type)."
+            "Actions: windows, list, click, set_value, set_text, focus. Prefer this "
+            "over coordinate clicks: pass the element name (e.g. 'Save', 'Search') "
+            "and optional role ('button', 'edit', 'text' or a full UIA type). Use "
+            "set_text for message boxes and other edit fields: it verifies via "
+            "ValuePattern when available and falls back to focused typing."
         ),
         parameters={
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["windows", "list", "click", "set_value", "focus"],
+                    "enum": ["windows", "list", "click", "set_value", "set_text", "focus"],
                 },
                 "window": {"type": "string", "description": "Window title or part of it."},
                 "name": {"type": "string", "description": "Element name or part of it."},

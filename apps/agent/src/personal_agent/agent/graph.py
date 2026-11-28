@@ -43,6 +43,7 @@ class AgentState(TypedDict, total=False):
     expected_states: dict[str, str]
     context: dict[str, object]
     idempotency_keys: list[str]
+    step_ids: list[int]
 
 
 def _step(
@@ -69,6 +70,34 @@ def _step(
     return step_id
 
 
+def _update_steps(
+    sink: EventSink,
+    step_store: StepStore | None,
+    task_id: str,
+    state: AgentState,
+    status: str,
+    detail: str | None = None,
+) -> None:
+    """Advance plan steps in place so the UI never shows stuck 'pending' rows."""
+    ids = list(state.get("step_ids", []))
+    titles = list(state.get("plan", []))
+    for index, step_id in enumerate(ids):
+        title = titles[index] if index < len(titles) else "Step"
+        if step_store is not None:
+            step_store.update(task_id, step_id, title, status, detail)
+        else:
+            sink(
+                {
+                    "type": "task-step",
+                    "taskId": task_id,
+                    "stepId": step_id,
+                    "title": title,
+                    "status": status,
+                    "detail": detail,
+                }
+            )
+
+
 def _validated_plan(state: AgentState) -> list[str]:
     requested = state.get("plan_steps") or []
     if isinstance(requested, list) and requested:
@@ -85,18 +114,30 @@ def build_graph(
 
     def plan_node(state: AgentState) -> dict[str, object]:
         plan = _validated_plan(state)
+        resuming = bool(state.get("plan") and state.get("step_ids"))
         _step(emit, state["task_id"], "Plan", "succeeded", store=step_store)
+        step_ids: list[int] = []
+        context_payload = state.get("context")
         if state.get("seamless"):
-            for title in plan:
-                _step(emit, state["task_id"], title, "pending", store=step_store)
-            context = ExecutionContext(
-                task_id=str(state["task_id"]),
-                goal=str(state.get("message", "")),
-                expected_states={"execute": "tool outcome recorded"},
-            )
+            if resuming:
+                step_ids = list(state.get("step_ids", []))
+            else:
+                for title in plan:
+                    step_ids.append(
+                        _step(emit, state["task_id"], title, "pending", store=step_store)
+                    )
+            try:
+                context = ExecutionContext.from_dict(context_payload)  # type: ignore[arg-type]
+            except (ValueError, TypeError):
+                context = ExecutionContext(
+                    task_id=str(state["task_id"]),
+                    goal=str(state.get("message", "")),
+                    expected_states={"execute": "tool outcome recorded"},
+                )
             return {
                 "plan": plan,
-                "attempts": 0,
+                "step_ids": step_ids,
+                "attempts": int(state.get("attempts", 0)) if resuming else 0,
                 "max_attempts": MAX_ATTEMPTS,
                 "reply": "",
                 "error": None,
@@ -119,6 +160,8 @@ def build_graph(
         }
 
     async def execute_node(state: AgentState) -> dict[str, object]:
+        if state.get("seamless") and state.get("step_ids"):
+            _update_steps(emit, step_store, state["task_id"], state, "running", "Executing…")
         result = await run_turn(dict(state), emit)
         observations = list(result.get("observations", []))
         if state.get("seamless") and observations:
@@ -147,6 +190,15 @@ def build_graph(
             and not state.get("cancelled")
             and (bool(str(state.get("reply", "")).strip()) or bool(state.get("observations")))
         )
+        if state.get("seamless") and state.get("step_ids"):
+            _update_steps(
+                emit,
+                step_store,
+                state["task_id"],
+                state,
+                "succeeded" if verified else "failed",
+                "Verified" if verified else "Result could not be verified",
+            )
         _step(
             emit,
             state["task_id"],

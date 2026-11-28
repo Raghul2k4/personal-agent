@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from collections.abc import AsyncIterator, Callable
 
@@ -43,6 +44,43 @@ MAX_CONTEXT_CHARS = 4000
 SUMMARY_AFTER = 16
 KEEP_RECENT = 8
 MAX_TOOL_ROUNDS = 5
+SEAMLESS_TOOL_ROUNDS = 12
+_PLAN_SPLIT = re.compile(r"\s+then\s+|\s+and\s+then\s+|\s*;\s*|\n+", re.IGNORECASE)
+_ACTION_WORDS = {
+    "read": "read",
+    "write": "change",
+    "execute": "run",
+    "delete": "delete",
+    "send": "send",
+    "share": "share",
+    "admin": "change system settings",
+}
+
+
+def derive_plan(message: str) -> list[str]:
+    """Break a natural-language request into visible, ordered steps."""
+    parts = [
+        part.strip(" .,;:!?")
+        for part in _PLAN_SPLIT.split(message)
+        if part.strip(" .,;:!?")
+    ]
+    cleaned = [part[0].upper() + part[1:] for part in parts if len(part) > 2]
+    return (cleaned or [message.strip()[:120]])[:8]
+
+
+def _approval_reason(tool: str, action_class: str, args: dict[str, object], risk: str) -> str:
+    target = ""
+    for key in ("app", "window", "target", "contact", "path", "url", "command", "name"):
+        value = args.get(key)
+        if value:
+            target = str(value)[:80]
+            break
+    detail = f" on {target!r}" if target else ""
+    verb = _ACTION_WORDS.get(action_class, action_class)
+    return (
+        f"Allow {tool.replace('_', ' ')}{detail}? This is a {risk}-risk {verb} action. "
+        "Choose how long the permission should last."
+    )
 
 
 def frame(payload: dict[str, object]) -> str:
@@ -160,10 +198,24 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             "Relevant memories:\n"
             + "\n".join(f"- {item[0].content}" for item in recalled)
         )
-    if seamless and observations:
+    if seamless:
+        plan = [str(item).strip() for item in state.get("plan", []) if str(item).strip()]
+        if plan:
+            system_parts.append(
+                "Task plan (work through every step in order, not just the first):\n"
+                + "\n".join(f"{index}. {title}" for index, title in enumerate(plan, 1))
+                + "\nAfter each step, check its observable result before continuing."
+            )
         system_parts.append(
-            "Observations from this task:\n" + "\n".join(f"- {item}" for item in observations[-6:])
+            "Desktop guidance: prefer ui_automation by element name over coordinate "
+            "clicks. Pass the 'window' argument to desktop_input so keystrokes land "
+            "in the intended app. Verify an action before reporting it as done."
         )
+        if observations:
+            system_parts.append(
+                "Observations from this task:\n"
+                + "\n".join(f"- {item}" for item in observations[-6:])
+            )
     provider = get_provider(
         model=routing.conversation, allow_paid=routing.allow_paid, workload="conversation"
     )
@@ -207,7 +259,8 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
 
     selected_tools = select_tools(message, registry.definitions())
     last_tool_output = ""
-    for _round in range(MAX_TOOL_ROUNDS):
+    max_rounds = SEAMLESS_TOOL_ROUNDS if seamless else MAX_TOOL_ROUNDS
+    for _round in range(max_rounds):
         model_id, model_event = _begin_step(task_id, "Call model")
         emit(model_event)
         tool_calls = []
@@ -266,9 +319,11 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                         "approvalId": approval.id,
                         "tool": approval.tool,
                         "args": approval.args,
-                        "reason": (
-                            f"{approval.tool} is a {approval.action_class} action. "
-                            "Approve only if you intended this operation."
+                        "reason": _approval_reason(
+                            approval.tool,
+                            approval.action_class,
+                            approval.args,
+                            prepared.risk,
                         ),
                     }
                 )
@@ -400,7 +455,7 @@ async def chat_events(
         "conversation_id": conversation_id,
         "task_id": task_id,
         "seamless": request.seamless,
-        "plan_steps": request.plan_steps,
+        "plan_steps": request.plan_steps or derive_plan(request.message),
     }
 
     async def produce() -> None:

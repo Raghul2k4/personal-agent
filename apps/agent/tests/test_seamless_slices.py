@@ -15,12 +15,14 @@ from personal_agent.runtime import broker, cancellations, registry
 from personal_agent.seamless import (
     GraphCheckpoint,
     IdempotencyGuard,
+    StepStore,
     idempotency_key,
     new_grant,
     task_grants,
 )
 from personal_agent.security.audit import list_audit
 from personal_agent.storage.database import open_database
+from personal_agent.storage.tasks import create_task, get_steps
 from personal_agent.tools.base import Tool, ToolDefinition, ToolResult
 
 TOKEN = "seamless-token"
@@ -104,7 +106,27 @@ def test_slice4_task_grant_covers_repeated_calls_and_expires() -> None:
     guard = IdempotencyGuard()
     key = idempotency_key("task-1", "launch_application", {"app": "notepad"})
     assert guard.claim(key) is True
+    assert guard.claim(key) is True  # claimed but not yet completed: retry allowed
+    guard.remember(key, True, "launched")
     assert guard.claim(key) is False
+    assert guard.result(key) == (True, "launched")
+    guard.release(key)
+    assert guard.result(key) is None
+
+
+def test_seamless_step_updates_in_place() -> None:
+    task = create_task("update steps")
+    events: list[dict[str, object]] = []
+    store = StepStore(events.append)
+    step_id = store.emit(task.id, "Step 1", "pending")
+    store.update(task.id, step_id, "Step 1", "succeeded", "done")
+
+    with open_database() as connection:
+        steps = get_steps(connection, task.id)
+    assert len(steps) == 1
+    assert steps[0].status == "succeeded"
+    assert events[-1]["stepId"] == step_id
+    assert events[-1]["status"] == "succeeded"
 
 
 def test_slice4_cancellation_cleanup() -> None:

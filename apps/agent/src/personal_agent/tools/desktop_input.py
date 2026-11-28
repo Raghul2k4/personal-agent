@@ -11,6 +11,7 @@ import asyncio
 import ctypes
 import ctypes.wintypes as wintypes
 import sys
+import time
 from typing import Any
 
 from .base import Tool, ToolDefinition, ToolResult
@@ -188,6 +189,65 @@ def _check_bounds(x: int, y: int) -> None:
         )
 
 
+def _focus_window(title: str) -> str:
+    """Bring a matching window to the foreground before sending input.
+
+    Simulated keystrokes go to the focused window. Without this step the agent
+    can type the right text into the wrong app, which is the most common cause
+    of "typing did not work" reports.
+    """
+    u32 = _user32()
+    wanted = title.strip().lower()
+    if not wanted:
+        raise ValueError("A window title is required to focus a window")
+
+    found: list[int] = []
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    @callback_type
+    def enumerate(hwnd: int, _param: int) -> bool:  # type: ignore[arg-type]
+        length = int(u32.GetWindowTextLengthW(hwnd))
+        if length <= 0:
+            return True
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        u32.GetWindowTextW(hwnd, buffer, length + 1)
+        if wanted in buffer.value.lower():
+            found.append(int(hwnd))
+            return False
+        return True
+
+    u32.EnumWindows(enumerate, 0)
+    if not found:
+        raise ValueError(f"No window matches '{title}'")
+    hwnd = found[0]
+    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    u32.ShowWindow(hwnd, 9)  # SW_RESTORE
+
+    # Windows blocks SetForegroundWindow from background processes. Attaching
+    # to the foreground thread (then detaching) is the documented workaround.
+    current_thread = int(kernel32.GetCurrentThreadId())
+    foreground = int(u32.GetForegroundWindow() or 0)
+    foreground_thread = int(u32.GetWindowThreadProcessId(foreground, None) or 0)
+    attached = False
+    if foreground_thread and foreground_thread != current_thread:
+        attached = bool(u32.AttachThreadInput(current_thread, foreground_thread, True))
+    try:
+        u32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0003)  # HWND_TOPMOST
+        u32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0043)  # HWND_NOTOPMOST | SHOWWINDOW
+        u32.BringWindowToTop(hwnd)
+        u32.SetForegroundWindow(hwnd)
+    finally:
+        if attached:
+            u32.AttachThreadInput(current_thread, foreground_thread, False)
+
+    time.sleep(0.15)
+    if int(u32.GetForegroundWindow() or 0) != hwnd:
+        raise OSError(
+            f"Windows refused to focus '{title}'. Bring the app forward, then retry."
+        )
+    return f"Focused window '{title}'."
+
+
 def _get_cursor_and_screen() -> tuple[int, int, int, int]:
     u32 = _user32()
     pt = wintypes.POINT()
@@ -223,11 +283,14 @@ def _mouse_click(button: str, x: int | None, y: int | None) -> str:
     else:
         raise ValueError(f"Unsupported mouse button: {button!r}")
 
-    inputs = [
-        _INPUT(type=_INPUT_MOUSE, union=_INPUT_UNION(mi=_MOUSEINPUT(dwFlags=flag)))
-        for flag in events
-    ]
-    _send_inputs(inputs)
+    # Apps that poll mouse state (Electron, browsers) miss back-to-back
+    # down/up events. A short pause makes the click reliably register.
+    for index, flag in enumerate(events):
+        _send_inputs(
+            [_INPUT(type=_INPUT_MOUSE, union=_INPUT_UNION(mi=_MOUSEINPUT(dwFlags=flag)))]
+        )
+        if index < len(events) - 1:
+            time.sleep(0.08 if button == "double" else 0.04)
     pos = f" at ({x}, {y})" if x is not None and y is not None else ""
     return f"Clicked {button}{pos}."
 
@@ -235,58 +298,79 @@ def _mouse_click(button: str, x: int | None, y: int | None) -> str:
 def _mouse_scroll(amount: int, x: int | None, y: int | None) -> str:
     if x is not None and y is not None:
         _move_cursor(x, y)
-    delta = int(amount) * _WHEEL_DELTA
-    event = _INPUT(
-        type=_INPUT_MOUSE,
-        union=_INPUT_UNION(
-            mi=_MOUSEINPUT(mouseData=wintypes.DWORD(delta).value, dwFlags=_MOUSEEVENTF_WHEEL)
-        ),
-    )
-    _send_inputs([event])
+    delta = _WHEEL_DELTA if amount > 0 else -_WHEEL_DELTA
+    for index in range(abs(amount)):
+        _send_inputs(
+            [
+                _INPUT(
+                    type=_INPUT_MOUSE,
+                    union=_INPUT_UNION(
+                        mi=_MOUSEINPUT(
+                            mouseData=wintypes.DWORD(delta).value, dwFlags=_MOUSEEVENTF_WHEEL
+                        )
+                    ),
+                )
+            ]
+        )
+        if index < abs(amount) - 1:
+            time.sleep(0.03)
     return f"Scrolled {amount} notches."
 
 
 def _type_text(text: str) -> str:
-    inputs: list[_INPUT] = []
-    for ch in text:
-        if ch == "\n":
-            vk = _VK_MAP["enter"]
-            inputs.append(_INPUT(type=_INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk))))
-            inputs.append(
-                _INPUT(
-                    type=_INPUT_KEYBOARD,
-                    union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, dwFlags=_KEYEVENTF_KEYUP)),
-                )
-            )
-            continue
-        if ch == "\t":
-            vk = _VK_MAP["tab"]
-            inputs.append(_INPUT(type=_INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk))))
-            inputs.append(
-                _INPUT(
-                    type=_INPUT_KEYBOARD,
-                    union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, dwFlags=_KEYEVENTF_KEYUP)),
-                )
-            )
-            continue
-        code = ord(ch)
-        if code < 32:
-            raise ValueError(f"Disallowed control character in text: {code:#x}")
-        inputs.append(
+    """Type text with paced UTF-16 events so fast apps register every character."""
+
+    def vk_events(vk: int) -> list[_INPUT]:
+        return [
+            _INPUT(type=_INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk))),
             _INPUT(
                 type=_INPUT_KEYBOARD,
-                union=_INPUT_UNION(ki=_KEYBDINPUT(wScan=code, dwFlags=_KEYEVENTF_UNICODE)),
+                union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, dwFlags=_KEYEVENTF_KEYUP)),
+            ),
+        ]
+
+    encoded = text.encode("utf-16-le")
+    units = [
+        int.from_bytes(encoded[index : index + 2], "little")
+        for index in range(0, len(encoded), 2)
+    ]
+    pending: list[_INPUT] = []
+    for index, unit in enumerate(units):
+        ch = chr(unit)
+        if ch in {"\n", "\r"}:
+            pending.extend(vk_events(_VK_MAP["enter"]))
+        elif ch == "\t":
+            pending.extend(vk_events(_VK_MAP["tab"]))
+        elif unit < 32:
+            raise ValueError(f"Disallowed control character in text: {unit:#x}")
+        else:
+            pending.extend(
+                [
+                    _INPUT(
+                        type=_INPUT_KEYBOARD,
+                        union=_INPUT_UNION(
+                            ki=_KEYBDINPUT(wScan=unit, dwFlags=_KEYEVENTF_UNICODE)
+                        ),
+                    ),
+                    _INPUT(
+                        type=_INPUT_KEYBOARD,
+                        union=_INPUT_UNION(
+                            ki=_KEYBDINPUT(
+                                wScan=unit, dwFlags=_KEYEVENTF_UNICODE | _KEYEVENTF_KEYUP
+                            )
+                        ),
+                    ),
+                ]
             )
-        )
-        inputs.append(
-            _INPUT(
-                type=_INPUT_KEYBOARD,
-                union=_INPUT_UNION(
-                    ki=_KEYBDINPUT(wScan=code, dwFlags=_KEYEVENTF_UNICODE | _KEYEVENTF_KEYUP)
-                ),
-            )
-        )
-    _send_inputs(inputs)
+        # Send in small batches with a pause. Without this, Chromium/Electron
+        # input fields silently drop characters from long strings.
+        if (index + 1) % 32 == 0:
+            _send_inputs(pending)
+            pending = []
+            time.sleep(0.03)
+        else:
+            time.sleep(0.004)
+    _send_inputs(pending)
     return f"Typed {len(text)} characters."
 
 
@@ -303,7 +387,9 @@ def _press_keys(keys: list[str]) -> str:
         )
         for vk in reversed(vks)
     ]
-    _send_inputs(down + up)
+    _send_inputs(down)
+    time.sleep(0.03)
+    _send_inputs(up)
     return f"Pressed {' + '.join(keys)}."
 
 
@@ -313,8 +399,10 @@ class DesktopInputTool(Tool):
         description=(
             "Control the Windows mouse and keyboard: move cursor, click/double-click/"
             "right-click, scroll, type text, press keys or hotkeys (e.g. ['ctrl', 'c'], "
-            "['alt', 'tab'], ['enter']), or read cursor_position. Use screen_capture "
-            "first if you need to see coordinates on screen."
+            "['alt', 'tab'], ['enter']), or read cursor_position. Prefer ui_automation "
+            "for controls with names. For coordinate clicks, call screen_capture first "
+            "and verify with cursor_position. Pass 'window' (part of the app's title) "
+            "on click/type/key to focus the right app before sending input."
         ),
         parameters={
             "type": "object",
@@ -332,6 +420,13 @@ class DesktopInputTool(Tool):
                     "description": "Scroll notches for 'scroll' (positive=up, negative=down).",
                 },
                 "text": {"type": "string", "description": "Text to type for 'type'."},
+                "window": {
+                    "type": "string",
+                    "description": (
+                        "Optional window title or part of it. The window is brought "
+                        "to the foreground before input is sent."
+                    ),
+                },
                 "keys": {
                     "type": "array",
                     "items": {"type": "string"},
@@ -375,6 +470,10 @@ class DesktopInputTool(Tool):
         if action not in ACTIONS:
             return ToolResult(False, f"Unknown desktop_input action: {action}")
         try:
+            window = str(args.get("window") or "").strip()
+            if window:
+                await asyncio.to_thread(_focus_window, window)
+
             if action == "cursor_position":
                 x, y, w, h = await asyncio.to_thread(_get_cursor_and_screen)
                 return ToolResult(True, f"Cursor at ({x}, {y}); screen size {w}x{h}.")

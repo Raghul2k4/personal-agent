@@ -1,9 +1,8 @@
 """WhatsApp Web messaging tool using Playwright.
 
-Requirements:
-- Chrome must be installed.
-- WhatsApp Web must already be logged in inside the default Chrome profile.
-  (The tool reuses that session — no QR scan needed.)
+Uses a dedicated automation profile so it never fights with an already-open
+Chrome window. The first run opens a visible window for a one-time QR scan;
+later runs reuse that logged-in session.
 
 Supported actions:
   - send_whatsapp_message(contact, message)
@@ -16,133 +15,177 @@ import os
 
 from .base import Tool, ToolDefinition, ToolResult
 
-# Chrome user-data dir — reuses the profile that already has WA logged in.
-# Override with AGENT_CHROME_PROFILE env var if yours is elsewhere.
-_DEFAULT_CHROME_PROFILES = [
-    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Google", "Chrome", "User Data"),
-    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Edge", "User Data"),
-]
+_DEFAULT_PROFILE = os.path.join(
+    os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
+    "PersonalAgent",
+    "whatsapp-profile",
+)
+
+# A Playwright context must stay alive across calls to reuse the login.
+_session: dict[str, object] = {}
 
 
 def _chrome_user_data() -> str:
-    override = os.environ.get("AGENT_CHROME_PROFILE", "").strip()
+    override = os.environ.get("AGENT_WHATSAPP_PROFILE", "").strip()
     if override:
         return override
-    for path in _DEFAULT_CHROME_PROFILES:
-        if path and os.path.isdir(path):
-            return path
-    return ""
+    return _DEFAULT_PROFILE
+
+
+def _chrome_installed() -> bool:
+    override = os.environ.get("AGENT_CHROME_CHANNEL", "").strip()
+    if override:
+        return True
+    for program_files in (
+        os.environ.get("PROGRAMFILES", r"C:\Program Files"),
+        os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"),
+        os.environ.get("LOCALAPPDATA", ""),
+    ):
+        for relative in (
+            r"Google\Chrome\Application\chrome.exe",
+            r"Microsoft\Edge\Application\msedge.exe",
+        ):
+            if os.path.isfile(os.path.join(program_files, relative)):
+                return True
+    return False
+
+
+async def _open_browser(user_data: str) -> tuple[object, object, object]:
+    """Open (or reuse) a visible Chrome window with the automation profile."""
+    from playwright.async_api import async_playwright
+
+    if "context" in _session:
+        return _session["playwright"], _session["context"], _session["page"]
+
+    channel = os.environ.get("AGENT_CHROME_CHANNEL", "").strip() or None
+    playwright = await async_playwright().start()
+    try:
+        context = await playwright.chromium.launch_persistent_context(
+            user_data_dir=user_data,
+            channel=channel,
+            headless=False,
+            args=["--no-first-run", "--no-default-browser-check"],
+            timeout=30_000,
+        )
+    except Exception:
+        await playwright.stop()
+        raise
+    page = context.pages[0] if context.pages else await context.new_page()
+    _session.update(playwright=playwright, context=context, page=page)
+    return playwright, context, page
+
+
+async def _close_browser() -> None:
+    context = _session.pop("context", None)
+    if context is not None:
+        try:
+            await context.close()  # type: ignore[attr-defined]
+        except Exception:
+            pass
+    playwright = _session.pop("playwright", None)
+    if playwright is not None:
+        try:
+            await playwright.stop()  # type: ignore[attr-defined]
+        except Exception:
+            pass
+    _session.pop("page", None)
 
 
 async def _send_whatsapp(contact: str, message: str) -> str:
-    """
-    Open WhatsApp Web in the user's existing Chrome session and send a message.
-    Returns a status string.
-    """
+    """Send a message through a dedicated, reusable WhatsApp Web session."""
     from playwright.async_api import TimeoutError as PWTimeout
-    from playwright.async_api import async_playwright
 
-    user_data = _chrome_user_data()
-    if not user_data:
+    if not _chrome_installed():
         return (
-            "Could not find a Chrome or Edge profile. Install Chrome and log in "
-            "to WhatsApp Web first."
+            "Chrome or Edge was not found. Install one of them to use WhatsApp Web."
         )
 
-    async with async_playwright() as pw:
-        # Launch Chrome with the existing profile so WA Web is already logged in
+    user_data = _chrome_user_data()
+    try:
+        _, _, page = await _open_browser(user_data)
+    except Exception as exc:
+        return (
+            f"Could not launch the WhatsApp browser: {exc}. The dedicated profile "
+            f"is at {user_data}."
+        )
+
+    try:
+        await page.goto(  # type: ignore[attr-defined]
+            "https://web.whatsapp.com", wait_until="domcontentloaded", timeout=30_000
+        )
         try:
-            browser = await pw.chromium.launch_persistent_context(
-                user_data_dir=user_data,
-                channel="chrome",          # uses installed Chrome, not Chromium
-                headless=False,            # must be visible for WA Web to work
-                args=["--no-first-run", "--no-default-browser-check"],
-                timeout=30_000,
+            await page.wait_for_selector(  # type: ignore[attr-defined]
+                'div[contenteditable="true"][data-tab="3"], '
+                'canvas[aria-label="Scan this QR code"]',
+                timeout=20_000,
             )
-        except Exception as exc:
+        except PWTimeout:
+            await _close_browser()
+            return "WhatsApp Web took too long to load. Try again."
+
+        qr = await page.query_selector(  # type: ignore[attr-defined]
+            'canvas[aria-label="Scan this QR code"]'
+        )
+        if qr:
+            # Leave the window open so the user can scan once. The next call
+            # reuses this context and the now-logged-in profile.
             return (
-                f"Could not launch Chrome: {exc}. Make sure Chrome is installed "
-                "and not already open with --remote-debugging-port."
+                "A dedicated Chrome window is open at web.whatsapp.com. Scan its "
+                "QR code once, then repeat your request. Your normal Chrome "
+                "session was not touched."
             )
 
-        page = browser.pages[0] if browser.pages else await browser.new_page()
+        search = await page.wait_for_selector(  # type: ignore[attr-defined]
+            'div[contenteditable="true"][data-tab="3"]', timeout=10_000
+        )
+        await search.click()
+        await asyncio.sleep(0.3)
+        await search.type(contact, delay=50)
+        await asyncio.sleep(1.5)
 
-        try:
-            # Navigate to WhatsApp Web
-            await page.goto(
-                "https://web.whatsapp.com",
-                wait_until="domcontentloaded",
-                timeout=30_000,
+        result = await page.query_selector(  # type: ignore[attr-defined]
+            f'span[title="{contact}"]'
+        )
+        if result is None:
+            result = await page.query_selector(  # type: ignore[attr-defined]
+                'div[role="listitem"] span[dir="auto"]'
+            )
+        if result is None:
+            return (
+                f"Contact '{contact}' was not found in WhatsApp. Check the exact "
+                "name as it appears in the app."
             )
 
-            # Wait for WA to load — either the search box (logged in) or QR code
-            try:
-                await page.wait_for_selector(
-                    'div[contenteditable="true"][data-tab="3"], '
-                    'canvas[aria-label="Scan this QR code"]',
-                    timeout=20_000,
-                )
-            except PWTimeout:
-                return "WhatsApp Web took too long to load. Try opening it manually first."
+        await result.click()
+        await asyncio.sleep(0.5)
 
-            # Check if QR code is showing (not logged in)
-            qr = await page.query_selector('canvas[aria-label="Scan this QR code"]')
-            if qr:
-                return (
-                    "WhatsApp Web is not logged in. Please open Chrome, go to "
-                    "web.whatsapp.com, scan the QR code, then try again."
-                )
+        msg_box = await page.wait_for_selector(  # type: ignore[attr-defined]
+            'div[contenteditable="true"][data-tab="10"]', timeout=10_000
+        )
+        await msg_box.click()
+        await asyncio.sleep(0.2)
+        await msg_box.type(message, delay=30)
+        await asyncio.sleep(0.3)
+        await msg_box.press("Enter")
+        await asyncio.sleep(0.5)
 
-            # Click the search box and search for the contact
-            search = await page.wait_for_selector(
-                'div[contenteditable="true"][data-tab="3"]', timeout=10_000
-            )
-            await search.click()
-            await asyncio.sleep(0.3)
-            await search.type(contact, delay=50)
-            await asyncio.sleep(1.5)  # let results load
+        return f"Message sent to {contact} on WhatsApp."
 
-            # Click the first matching contact result
-            result = await page.query_selector(f'span[title="{contact}"]')
-            if result is None:
-                # fuzzy fallback: first search result
-                result = await page.query_selector('div[role="listitem"] span[dir="auto"]')
-            if result is None:
-                return f"Contact '{contact}' not found in WhatsApp. Check the name and try again."
-
-            await result.click()
-            await asyncio.sleep(0.5)
-
-            # Find the message input box in the open chat
-            msg_box = await page.wait_for_selector(
-                'div[contenteditable="true"][data-tab="10"]',
-                timeout=10_000,
-            )
-            await msg_box.click()
-            await asyncio.sleep(0.2)
-            await msg_box.type(message, delay=30)
-            await asyncio.sleep(0.3)
-
-            # Press Enter to send
-            await msg_box.press("Enter")
-            await asyncio.sleep(0.5)
-
-            return f"Message sent to {contact} on WhatsApp."
-
-        except PWTimeout as exc:
-            return f"Timed out waiting for WhatsApp Web: {exc}"
-        except Exception as exc:
-            return f"WhatsApp error: {exc}"
-        finally:
-            await browser.close()
+    except PWTimeout as exc:
+        await _close_browser()
+        return f"Timed out waiting for WhatsApp Web: {exc}"
+    except Exception as exc:
+        await _close_browser()
+        return f"WhatsApp error: {exc}"
 
 
 class WhatsAppMessageTool(Tool):
     definition = ToolDefinition(
         name="send_whatsapp_message",
         description=(
-            "Send a WhatsApp message to a contact using WhatsApp Web. "
-            "Requires Chrome to be installed and WhatsApp Web already logged in. "
+            "Send a WhatsApp message to a contact using WhatsApp Web in a dedicated "
+            "browser profile, so an already-open Chrome is never disturbed. The first "
+            "run opens a visible window for a one-time QR scan. "
             "Examples: 'message John on WhatsApp: hey!', "
             "'send a WhatsApp to Priya saying I'm on my way', "
             "'WhatsApp mom that dinner is ready'."

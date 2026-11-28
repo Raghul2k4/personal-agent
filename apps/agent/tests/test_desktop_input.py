@@ -65,6 +65,24 @@ def test_desktop_input_actions_dispatch(monkeypatch: pytest.MonkeyPatch) -> None
     ]
 
 
+def test_input_focuses_requested_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    focused: list[str] = []
+    monkeypatch.setattr(
+        "personal_agent.tools.desktop_input._focus_window",
+        lambda title: focused.append(title) or f"Focused {title}",
+    )
+    monkeypatch.setattr(
+        "personal_agent.tools.desktop_input._type_text",
+        lambda text: f"Typed {len(text)}",
+    )
+
+    result = asyncio.run(
+        DesktopInputTool().execute({"action": "type", "text": "hi", "window": "Notepad"})
+    )
+    assert result.ok
+    assert focused == ["Notepad"]
+
+
 def test_desktop_input_validation() -> None:
     tool = DesktopInputTool()
     assert not asyncio.run(tool.execute({"action": "move", "x": 10})).ok

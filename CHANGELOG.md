@@ -5,6 +5,21 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Changed (UX and reliability pass)
+
+- Simplified navigation into labelled groups, added searchable conversation
+  history with readable titles, larger type, clear "New chat" and labelled
+  composer controls, and a plain-language approval card with scope explanations.
+- Collapsed Settings into scannable sections; added filters, status and a step
+  timeline to Activity Center; labelled the MCP and Automation forms.
+- Seamless tasks now pass a real ordered plan to the model, move plan steps
+  through `pending → running → verified/failed`, and replay successful side
+  effects instead of failing on retry.
+- Desktop input focuses the intended window, paces events, and types full
+  Unicode text; UI Automation gained a verified `set_text` fallback.
+- WhatsApp messaging uses a dedicated browser profile and reusable session, so
+  it no longer fails when Chrome is already open.
+
 ### Added (Seamless automation)
 
 - Chat composer toggle for verified, resumable step execution.

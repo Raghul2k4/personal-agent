@@ -146,6 +146,11 @@ class ToolRegistry:
         key = ""
         if task_id and action_class in {"write", "execute", "delete", "send", "share", "admin"}:
             key = idempotency_key(task_id, name, prepared.args)
+            previous = idempotency.result(key)
+            if previous is not None:
+                return ToolResult(
+                    previous[0], f"{previous[1]} (already completed; replayed, not run again)"
+                )
             if not idempotency.claim(key):
                 return ToolResult(False, "duplicate tool call skipped (idempotency)")
 
@@ -159,6 +164,11 @@ class ToolRegistry:
             record_decision(name, action_class, "error", detail=str(exc))
             return ToolResult(False, f"tool failed: {exc}")
 
+        if key:
+            if result.ok:
+                idempotency.remember(key, True, result.message)
+            else:
+                idempotency.release(key)
         record_decision(
             name,
             action_class,

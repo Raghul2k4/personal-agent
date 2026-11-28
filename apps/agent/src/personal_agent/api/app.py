@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import time
 from contextlib import asynccontextmanager
@@ -180,14 +181,43 @@ def verify_token(credentials: Credentials = None) -> None:
         )
 
 
+_AUTOMATION_TITLE = re.compile(
+    r"^(?:use|call|run|please\s+use)\s+"
+    r"(?:ui_automation|plan_schedule|terminal|desktop_input|browser_\w+|file_\w+|google_\w+|memory_\w+)\b",
+    re.IGNORECASE,
+)
+_ACTION_PREFIX = re.compile(r"^(?:use|call|run|launch|open|read|please\s+)\s+", re.IGNORECASE)
+_WINDOWS_PATH = re.compile(r"^[A-Za-z]:\\(?:.*\\)?([^\\\s]+)")
+
+
+def _friendly_title(text: str) -> str:
+    """Turn a first message into a short title a human wants to scan."""
+    normalized = " ".join(text.split())
+    if not normalized:
+        return "New conversation"
+    if _AUTOMATION_TITLE.match(normalized):
+        return "Automation task"
+    normalized = _ACTION_PREFIX.sub("", normalized)
+    path = _WINDOWS_PATH.match(normalized)
+    if path:
+        normalized = path.group(1)
+    normalized = normalized.strip(" \"'`")
+    if not normalized:
+        return "Automation task"
+    if len(normalized) > 44:
+        head = normalized[:44]
+        boundary = head.rfind(" ")
+        normalized = f"{(head[:boundary] if boundary > 20 else head).rstrip()}…"
+    return normalized[0].upper() + normalized[1:]
+
+
 def _resolve_conversation(
     connection: sqlite3.Connection, requested: str | None, first_message: str = ""
 ) -> str:
     """Reuse an existing conversation or create one titled from its first message."""
     if requested and get_conversation(connection, requested) is not None:
         return requested
-    title = " ".join(first_message.split())[:60] or "New conversation"
-    return create_conversation(connection, title=title).id
+    return create_conversation(connection, title=_friendly_title(first_message)).id
 
 
 def create_app() -> FastAPI:
