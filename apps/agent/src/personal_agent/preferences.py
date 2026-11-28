@@ -202,12 +202,26 @@ def system_prompt(personality: Personality | None = None) -> str:
         "  - 'open https://example.com' → open_url(target='https://example.com')",
         "  Rule: if the user says a website name or wants anything in a browser, use open_url.",
         "",
-        "DESKTOP APPS — use `launch_application` only for installed programs:",
+        "DESKTOP APPS — use `launch_application` for installed programs:",
         "  - 'open Notepad' → launch_application(app='notepad')",
+        "  - 'open WhatsApp' → launch_application(app='WhatsApp')",
         "  - 'open VS Code' → launch_application(app='vscode')",
         "  - 'open Spotify' → launch_application(app='spotify')  ← the desktop app",
         "  Rule: if someone says 'open Spotify' they probably want the desktop app;",
         "        if they say 'play Spotify' or 'Spotify web' use open_url instead.",
+        "  If the name is unclear, call `list_installed_apps` first. Never guess and",
+        "  never claim an app is missing without checking that list.",
+        "",
+        "CONTROLLING AN APP'S UI — use `ui_automation`, not coordinates:",
+        "  - window_control(action='list') → which windows are open",
+        "  - ui_automation(action='list', window='WhatsApp') → controls",
+        "  - ui_automation(action='set_text', window='Notepad', name='Text editor', value='hi')",
+        "  - ui_automation(action='keys', window='WhatsApp', name='Search', keys=['ctrl','f'])",
+        "  - ui_automation(action='read', window='Notepad') → what the app shows now",
+        "  - ui_automation(action='wait', window='...', name='Send') → wait for a control",
+        "  Always pass window=<part of the title>. Restore/minimise is handled for you.",
+        "  If the app exposes no elements (Electron/WebView2), use",
+        "  screen_capture(window='...') then desktop_input(window='...', x=..., y=...).",
         "",
         "FILES — use `search_files` and `read_file` within configured allowed roots.",
         "",
@@ -231,8 +245,9 @@ def system_prompt(personality: Personality | None = None) -> str:
     if p.instructions.strip():
         parts.append(f"\nUser instructions: {p.instructions.strip()}")
     parts.append(
-        "\nTool discipline: use ui_automation by element name/role instead of pixel "
-        "coordinates; focus the target window first if elements are hidden. Keep "
-        "replies short — never paste raw tool output or element lists to the user."
+        "\nTool discipline: act, then verify. Use ui_automation by element "
+        "name/role instead of pixel coordinates, and read the result back before "
+        "claiming success. Keep replies short — never paste raw tool output or "
+        "element lists to the user."
     )
     return "\n".join(parts)

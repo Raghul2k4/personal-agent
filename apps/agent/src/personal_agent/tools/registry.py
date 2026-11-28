@@ -76,10 +76,7 @@ class ToolRegistry:
 
         action_class = tool.definition.action_class
         risk = tool.risk_for(parsed)
-        resource = " ".join(
-            str(parsed.get(key, ""))
-            for key in ("path", "app", "target", "name", "command", "url")
-        )
+        resource = tool.resource_for(parsed)
         granted = bool(
             task_id
             and task_grants.has(task_id, name, action_class, resource)
@@ -135,16 +132,17 @@ class ToolRegistry:
             if approved and scope == "always":
                 self.memory.remember(name, action_class, True)
             if approved and scope == "task" and task_id:
-                resource = " ".join(
-                    str(prepared.args.get(key, ""))
-                    for key in ("path", "app", "target", "name", "command", "url")
-                )
+                resource = prepared.tool.resource_for(prepared.args)
                 task_grants.grant(new_grant(task_id, name, action_class, resource))
             if not approved:
                 return ToolResult(False, "user denied the tool call")
 
         key = ""
-        if task_id and action_class in {"write", "execute", "delete", "send", "share", "admin"}:
+        if (
+            task_id
+            and action_class in {"write", "execute", "delete", "send", "share", "admin"}
+            and prepared.tool.is_mutating(prepared.args)
+        ):
             key = idempotency_key(task_id, name, prepared.args)
             previous = idempotency.result(key)
             if previous is not None:

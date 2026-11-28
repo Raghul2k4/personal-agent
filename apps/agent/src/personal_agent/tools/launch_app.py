@@ -1,17 +1,19 @@
 """Permission-controlled application launcher.
 
 The model supplies an application *name* only — never a path, arguments, or a
-shell command. Names are resolved from a small built-in map, then from Windows
-registered App Paths and PATH. Dangerous host utilities are denied. Every launch
-is a sensitive action and still goes through the approval gate.
+shell command. Names are resolved from the installed-application catalog
+(Start Menu + Store apps), then from Windows registered App Paths and PATH.
+Dangerous host utilities are denied. Every launch is a sensitive action and
+still goes through the approval gate.
 """
 
 from __future__ import annotations
 
 import os
 import shutil
-import subprocess
+import time
 
+from .app_catalog import InstalledApp, find_app, launch_app
 from .base import Tool, ToolDefinition, ToolResult
 
 ALLOWED_APPS = {
@@ -63,7 +65,7 @@ BUILTIN_DIRS = [
 
 
 def _safe_name(app: str) -> str:
-    return app.strip().lower().replace(".exe", "")
+    return app.strip().lower().removesuffix(".exe")
 
 
 def _from_registry(name: str) -> str | None:
@@ -139,18 +141,34 @@ def _locate(candidate: str) -> str:
     return candidate
 
 
-def resolve_app(app: str) -> str | None:
-    """Resolve a friendly app name to an executable, or None if not allowed."""
+def _reject_reason(app: str) -> str | None:
+    """Return why a name is unsafe to resolve, or None when it is fine."""
     name = _safe_name(app)
-    if not name or name in DENIED:
-        return None
-    # Never accept paths, flags, or shell metacharacters from the model.
-    if any(part in name for part in ("\\", "/", "..", "-", "&", "|", ";", ":", '"', "'")):
-        return None
-    # Reject multi-word inputs that contain any denied token (e.g. "cmd prompt").
+    if not name:
+        return "empty application name"
+    if name in DENIED:
+        return "that application is blocked"
+    # Never accept paths, flags, or shell metacharacters from the model. A name
+    # is only a lookup key, but rejecting these keeps the boundary explicit.
+    if any(part in name for part in ("\\", "/", "..", "&", "|", ";", ":", '"', "'")):
+        return "paths and shell characters are not accepted"
+    # "whatsapp --evil" or "notepad.exe /x" are argument injection attempts, not
+    # friendly names. A plain hyphen inside a name (7-Zip) is still fine.
+    if any(word.startswith("-") or "=" in word for word in name.split()):
+        return "arguments are not accepted"
+    if ".exe" in name and not name.endswith(".exe"):
+        return "arguments are not accepted"
     words = name.split()
     if any(word in DENIED for word in words):
+        return "that application is blocked"
+    return None
+
+
+def resolve_app_entry(app: str) -> InstalledApp | None:
+    """Resolve a friendly app name to something launchable, or None."""
+    if _reject_reason(app) is not None:
         return None
+    name = _safe_name(app)
 
     executable = ALLOWED_APPS.get(name)
     if executable is None:
@@ -158,20 +176,69 @@ def resolve_app(app: str) -> str | None:
     if executable is None:
         compact = name.replace(" ", "")
         executable = shutil.which(f"{compact}.exe") or shutil.which(f"{name}.exe")
-    if not executable:
-        return None
-    # A resolved result must be an executable, not an arbitrary string.
-    if not executable.lower().endswith(".exe"):
-        return None
-    return _locate(executable)
+    if executable:
+        if not executable.lower().endswith(".exe"):
+            return None
+        return InstalledApp(app.strip(), _locate(executable), "exe")
+
+    # Finally consult the real installed-app catalog (Start Menu + Store apps).
+    return find_app(app)
+
+
+def resolve_app(app: str) -> str | None:
+    """Resolve a friendly app name to a launch target, or None if not allowed."""
+    entry = resolve_app_entry(app)
+    return entry.target if entry is not None else None
+
+
+def _current_titles() -> set[str]:
+    try:
+        from .windows import _windows
+
+        return {title for _, title in _windows()}
+    except Exception:
+        return set()
+
+
+def _wait_for_window(name: str, before: set[str], timeout: float = 10.0) -> str:
+    """Wait for a launched app to show a window and return its current title.
+
+    The model needs the real title to pass as ``window`` on later UI calls.
+    Resolution is delegated to the shared Win32 resolver so an app that was
+    already running, or one whose window keeps a generic title, still resolves.
+    """
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            from .windows import resolve_window
+
+            match = resolve_window(name)
+        except Exception:
+            match = None
+        if match is not None:
+            return match[1]
+        time.sleep(0.4)
+    # Fall back to "a window that did not exist before" so the caller still gets
+    # something usable when the title does not contain the app name at all.
+    try:
+        from .windows import _windows
+
+        for _, title in _windows():
+            if title not in before:
+                return title
+    except Exception:
+        pass
+    return ""
 
 
 class LaunchApplicationTool(Tool):
     definition = ToolDefinition(
         name="launch_application",
         description=(
-            "Launch an installed Windows application by name (for example "
-            "'chrome', 'notepad', 'vscode', 'spotify'). No paths or arguments."
+            "Launch an installed Windows application by name. This includes "
+            "classic desktop apps and Microsoft Store apps (WhatsApp, Notion, "
+            "Slack, Telegram, Spotify, OBS, ...). Call list_installed_apps first "
+            "when you are not sure of the exact name. No paths or arguments."
         ),
         parameters={
             "type": "object",
@@ -189,21 +256,39 @@ class LaunchApplicationTool(Tool):
 
     def scope_allowed(self, args: dict[str, object]) -> bool:
         app = args.get("app")
-        return isinstance(app, str) and resolve_app(app) is not None
+        return isinstance(app, str) and resolve_app_entry(app) is not None
 
     def risk_for(self, args: dict[str, object]) -> str:
         return "sensitive"
 
+    def resource_for(self, args: dict[str, object]) -> str:
+        return str(args.get("app", "")).strip()
+
     async def execute(self, args: dict[str, object], **kwargs: object) -> ToolResult:
-        executable = resolve_app(str(args.get("app", "")))
-        if executable is None:
+        requested = str(args.get("app", ""))
+        entry = resolve_app_entry(requested)
+        if entry is None:
+            reason = _reject_reason(requested)
+            detail = f" ({reason})" if reason else ""
             return ToolResult(
                 False,
-                "That application is not available or is not allowed. "
-                "Use a simple app name such as 'chrome' or 'notepad'.",
+                f"No installed application matches {requested!r}{detail}. "
+                "Call list_installed_apps to see the exact names available.",
             )
+        before = _current_titles()
         try:
-            subprocess.Popen([executable], shell=False)
+            message = launch_app(entry)
         except OSError as exc:
-            return ToolResult(False, f"could not launch {executable}: {exc}")
-        return ToolResult(True, f"launched {os.path.basename(executable)}")
+            return ToolResult(False, f"could not launch {entry.name}: {exc}")
+        title = _wait_for_window(entry.name, before)
+        if title:
+            return ToolResult(
+                True,
+                f"{message}. Window: {title!r}. Use ui_automation with "
+                f"window={title!r} to control it.",
+            )
+        return ToolResult(
+            True,
+            f"{message}. No window appeared within 10s — call window_control "
+            "action='list' to see whether it opened.",
+        )

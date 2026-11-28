@@ -5,6 +5,26 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Fixed (desktop control, 2026-11-28)
+
+- Installed-app catalog (`Get-StartApps` + Start Menu shortcuts) with a new
+  `list_installed_apps` tool. Store apps such as WhatsApp, Telegram, VLC and
+  Office now launch by friendly name; dangerous host utilities remain denied.
+- UI Automation now actually returns controls: COM is initialised on the worker
+  thread, geometry uses the real `Rect` edges, zero-sized container panes are
+  traversed, and names are matched exact-first instead of by loose substring.
+  Added `read`, `wait`, `right_click`, `double_click`, `keys`, `scroll`,
+  `toggle`, `expand` and `select` actions with honest verification.
+- Window lookup survives title changes (editors put content in the title) and
+  prefers the on-screen window over minimised/phantom duplicates. Restoring a
+  minimised window before reading now works.
+- `set_text`/`set_value` verify after normalising Windows line endings; repeated
+  verification reads are never replayed from idempotency cache.
+- Window-scoped screen capture with a coordinate grid, fixed 64-bit HDC
+  argument types, and a retry when a vision model returns empty content.
+- One failed optional tool call no longer fails an otherwise verified task;
+  unresolved action failures still do.
+
 ### Changed (UX and reliability pass)
 
 - Simplified navigation into labelled groups, added searchable conversation

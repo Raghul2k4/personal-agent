@@ -21,6 +21,7 @@ from personal_agent.tools.google import (
     GoogleGmailSearchTool,
 )
 from personal_agent.tools.launch_app import LaunchApplicationTool
+from personal_agent.tools.list_apps import ListInstalledAppsTool
 from personal_agent.tools.open_url import OpenUrlTool
 from personal_agent.tools.planner import ApplyScheduleTool, PlanScheduleTool
 from personal_agent.tools.pyautogui_fallback import PyAutoGUIFallbackTool
@@ -120,6 +121,7 @@ def rotate_pairing_code() -> str:
 registry = ToolRegistry()
 registry.register(OpenUrlTool())          # web/URL first — most common need
 registry.register(LaunchApplicationTool())
+registry.register(ListInstalledAppsTool())  # so the model never guesses app names
 registry.register(SearchFilesTool())
 registry.register(ScreenCaptureTool())
 registry.register(WindowControlTool())

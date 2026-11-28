@@ -82,7 +82,6 @@ def test_window_control(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_gui.GetWindowText = lambda h: "Notepad"
     fake_gui.EnumWindows = lambda cb, _: cb(1, None)
     fake_gui.ShowWindow = lambda h, c: calls.append(("show", c))
-    fake_gui.SetForegroundWindow = lambda h: calls.append(("focus", h))
     fake_gui.PostMessage = lambda h, m, w, low: calls.append(("close", h))
     fake_con = types.ModuleType("win32con")
     fake_con.SW_RESTORE = 9
@@ -91,6 +90,10 @@ def test_window_control(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_con.WM_CLOSE = 0x0010
     monkeypatch.setitem(sys.modules, "win32gui", fake_gui)
     monkeypatch.setitem(sys.modules, "win32con", fake_con)
+    monkeypatch.setattr(
+        "personal_agent.tools.windows._focus_window",
+        lambda title: calls.append(("focus", title)) or f"Focused {title}",
+    )
 
     tool = WindowControlTool()
     assert tool.risk_for({"action": "close", "name": "Notepad"}) == "sensitive"
@@ -98,6 +101,7 @@ def test_window_control(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Notepad" in listed.message
     focused = asyncio.run(tool.execute({"action": "focus", "name": "note"}))
     assert focused.ok is True
+    assert ("focus", "Notepad") in calls
     closed = asyncio.run(tool.execute({"action": "close", "name": "Notepad"}))
     assert closed.ok is True
     assert any(item[0] == "close" for item in calls)

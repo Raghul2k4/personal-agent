@@ -1,20 +1,24 @@
 """Windows UI Automation: find and control elements by name/role, not coordinates.
 
-Uses the accessibility tree via uiautomation. InvokePattern and ValuePattern let
-the agent click buttons and fill fields without guessing pixel positions. Falls
-back to UIA's clickable point only for controls with no invoke pattern.
+Uses the accessibility tree via uiautomation. Invoke/Value/Toggle/Expand/Select
+patterns let the agent act on controls without guessing pixel positions, and
+``read`` returns the real text of a control so results can be verified. Windows
+that are minimised are restored and focused first, because a minimised app
+exposes an empty accessibility tree (the cause of "the agent sees nothing").
 """
 
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 import traceback
 from typing import Any
 
 from .base import Tool, ToolDefinition, ToolResult
 
-MAX_ELEMENTS = 800
+MAX_ELEMENTS = 1500
+MAX_DEPTH = 12
 
 # Natural role names the model uses, mapped to the UIA control types Windows
 # actually exposes. Modern Notepad, for example, calls its text box a
@@ -28,7 +32,31 @@ ROLE_ALIASES: dict[str, tuple[str, ...]] = {
     "list": ("ListControl", "ListItemControl"),
     "check": ("CheckBoxControl",),
     "combo": ("ComboBoxControl",),
+    "tab": ("TabItemControl", "TabControl"),
+    "link": ("HyperlinkControl",),
+    "image": ("ImageControl",),
+    "slider": ("SliderControl",),
+    "tree": ("TreeItemControl", "TreeControl"),
 }
+
+ACTIONS = (
+    "windows",
+    "list",
+    "read",
+    "click",
+    "right_click",
+    "double_click",
+    "invoke",
+    "set_value",
+    "set_text",
+    "focus",
+    "keys",
+    "scroll",
+    "toggle",
+    "expand",
+    "select",
+    "wait",
+)
 
 
 def _safe_int(value: object, default: int) -> int:
@@ -36,6 +64,24 @@ def _safe_int(value: object, default: int) -> int:
         return int(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return default
+
+
+# Icon fonts expose glyphs from the Unicode private-use area (U+E000-U+F8FF).
+# They are meaningless to the model and break console/JSON round-trips, so they
+# are removed from every name and value we report.
+_GLYPH = re.compile(r"[\ue000-\uf8ff]")
+
+
+def _clean(text: str) -> str:
+    return _GLYPH.sub("", text).strip()
+
+
+def _name_of(element: Any) -> str:
+    """Cleaned accessible name; never raises for stale/removed elements."""
+    try:
+        return _clean(element.Name or "")
+    except Exception:
+        return ""
 
 
 def _automation() -> Any:
@@ -46,6 +92,10 @@ def _automation() -> Any:
     return auto
 
 
+def _pattern_id(auto: Any, name: str) -> int | None:
+    return getattr(auto.PatternId, name, None)
+
+
 def _windows(auto: Any) -> list[Any]:
     return [
         item
@@ -54,126 +104,466 @@ def _windows(auto: Any) -> list[Any]:
     ]
 
 
+def _matches(window: Any, wanted: str) -> bool:
+    return wanted in _name_of(window).lower()
+
+
+def rect_bounds(element: Any) -> tuple[int, int, int, int]:
+    """Return (left, top, width, height) for a control.
+
+    ``uiautomation`` exposes ``Rect`` with ``left/top/right/bottom`` attributes
+    and ``width()``/``height()`` *methods*. Reading ``rect.width`` therefore
+    yields a bound method, which silently made every element look zero-sized
+    and emptied the whole accessibility tree. Always derive size from the edges.
+    """
+    try:
+        rect = element.BoundingRectangle
+    except Exception:
+        return (0, 0, 0, 0)
+    if rect is None:
+        return (0, 0, 0, 0)
+    left = _safe_int(getattr(rect, "left", 0), 0)
+    top = _safe_int(getattr(rect, "top", 0), 0)
+    right = _safe_int(getattr(rect, "right", left), left)
+    bottom = _safe_int(getattr(rect, "bottom", top), top)
+    return (left, top, max(0, right - left), max(0, bottom - top))
+
+
+def _is_hidden(element: Any) -> bool:
+    """A control is unclickable when it has no area or Windows says it is offscreen."""
+    _, _, width, height = rect_bounds(element)
+    if width <= 0 or height <= 0:
+        return True
+    try:
+        return bool(element.IsOffscreen)
+    except Exception:
+        return False
+
+
+def _is_minimized(window: Any) -> bool:
+    """True when a top-level window is minimised (Win32 is authoritative)."""
+    handle = _safe_int(getattr(window, "NativeWindowHandle", 0), 0)
+    if handle:
+        try:
+            import win32gui
+
+            return bool(win32gui.IsIconic(handle))
+        except Exception:
+            pass
+    left, top, _, _ = rect_bounds(window)
+    # Minimised windows report a large negative origin.
+    return left <= -30000 or top <= -30000
+
+
 def _find_window(auto: Any, title: str) -> Any | None:
-    wanted = title.strip().lower()
-    # A freshly launched app may not be in the UIA tree for a moment.
-    for attempt in range(8):
-        for window in _windows(auto):
+    """Locate a top-level window by title, preferring Win32 enumeration.
+
+    The UIA root's child cache misses freshly created and minimised windows, so
+    the real HWND list is checked first and converted into a UIA control. The
+    shared Win32 resolver also survives titles that change while an app is being
+    edited ("Untitled - Notepad" becomes "line one - Notepad").
+    """
+    for attempt in range(16):
+        try:
+            from personal_agent.tools.windows import resolve_window
+
+            match = resolve_window(title)
+        except Exception:
+            match = None
+        if match is not None:
+            handle, _real_title = match
             try:
-                if wanted in (window.Name or "").lower():
-                    return window
+                control = auto.ControlFromHandle(handle)
             except Exception:
-                continue
-        if attempt < 7:
+                control = None
+            if control is not None:
+                return control
+        wanted = title.strip().lower()
+        for window in _windows(auto):
+            if _matches(window, wanted):
+                return window
+            # Some packaged apps nest their real window one level down.
+            try:
+                children = window.GetChildren()
+            except Exception:
+                children = []
+            for child in children:
+                if child.ControlTypeName == "WindowControl" and _matches(child, wanted):
+                    return child
+        if attempt < 15:
             time.sleep(0.5)
     return None
 
 
+def _prepare_window(auto: Any, window: Any, title: str) -> Any:
+    """Restore and focus a window so its accessibility tree is populated."""
+    if _is_minimized(window) or _is_hidden(window):
+        # Restoring through Win32 is more reliable than the UIA Window pattern
+        # for Electron/WebView2 shells, and it also brings the app forward.
+        from personal_agent.tools.desktop_input import _focus_window
+
+        _focus_window(title)
+        time.sleep(0.5)
+        refreshed = _find_window(auto, title)
+        if refreshed is not None:
+            window = refreshed
+    else:
+        try:
+            window.SetFocus()
+        except Exception:
+            pass
+    return window
+
+
+def _match_score(name: str, query: str) -> int:
+    """Rank how well a control name matches the requested name.
+
+    0 exact, 1 prefix, 2 whole word, 3 substring, 9 no match.
+    """
+    if not query:
+        return 0
+    lowered = name.lower()
+    if lowered == query:
+        return 0
+    if lowered.startswith(query):
+        return 1
+    if re.search(rf"\b{re.escape(query)}\b", lowered):
+        return 2
+    if query in lowered:
+        return 3
+    return 9
+
+
 def _collect(root: Any, name: str = "", role: str = "") -> list[Any]:
-    matches: list[Any] = []
-    seen = 0
-    stack: list[tuple[Any, int]] = [(root, 0)]
+    """Depth-first search for matching controls, best match first.
+
+    Zero-sized containers are still traversed: many apps (and every UWP shell)
+    wrap real controls in panes that report no bounding rectangle, so pruning
+    them would hide the controls underneath.
+
+    Matches are ranked so that ``Edit`` selects the menu item named exactly
+    "Edit" instead of the text box named "Text editor".
+    """
+    query = name.strip().lower()
     wanted_roles = ROLE_ALIASES.get(role.strip().lower())
+    found: list[tuple[int, int, Any]] = []
+    seen = 0
+    order = 0
+    stack: list[tuple[Any, int]] = [(root, 0)]
     while stack and seen < MAX_ELEMENTS:
         element, depth = stack.pop()
         seen += 1
-        # Zero-sized rectangles usually mean a hidden/minimised element.
-        try:
-            rect = element.BoundingRectangle
-            if _safe_int(getattr(rect, "width", 0), 0) <= 0 or _safe_int(
-                getattr(rect, "height", 0), 0
-            ) <= 0:
-                continue
-        except Exception:
-            continue
-        element_name = element.Name or ""
-        role_match = (
-            not role
-            or (wanted_roles is not None and element.ControlTypeName in wanted_roles)
-            or (wanted_roles is None and role.lower() in element.ControlTypeName.lower())
-        )
-        if (not name or name.lower() in element_name.lower()) and role_match:
-            matches.append(element)
-        if depth < 7:
+        if not _is_hidden(element):
+            element_name = _name_of(element)
+            role_match = (
+                not role
+                or (wanted_roles is not None and element.ControlTypeName in wanted_roles)
+                or (wanted_roles is None and role.lower() in element.ControlTypeName.lower())
+            )
+            if role_match:
+                score = _match_score(element_name, query)
+                if score < 9:
+                    found.append((score, order, element))
+            order += 1
+        if depth < MAX_DEPTH:
             try:
                 children = element.GetChildren()
             except Exception:
                 children = []
             for child in reversed(children):
                 stack.append((child, depth + 1))
-    return matches
+    found.sort(key=lambda item: (item[0], item[1]))
+    return [element for _, _, element in found]
 
 
-def _describe(element: Any) -> dict[str, object]:
-    rect = element.BoundingRectangle
+def _element_value(auto: Any, element: Any) -> str:
+    """Best-effort readable text for one control."""
+    value_id = _pattern_id(auto, "ValuePattern")
+    if value_id is not None:
+        try:
+            pattern = element.GetPattern(value_id)
+            if pattern:
+                value = _clean(str(pattern.Value or ""))
+                if value:
+                    return value
+        except Exception:
+            pass
+    # Documents (Notepad, Word, browser views) expose their whole text through
+    # the TextPattern's document range, not through the current selection.
+    text_id = _pattern_id(auto, "TextPattern")
+    if text_id is not None:
+        try:
+            pattern = element.GetPattern(text_id)
+            if pattern:
+                document = _clean(str(pattern.DocumentRange.GetText(-1) or ""))
+                if document:
+                    return document
+        except Exception:
+            pass
+        try:
+            pattern = element.GetPattern(text_id)
+            if pattern:
+                parts = [
+                    _clean(str(item.GetText(-1) or ""))
+                    for item in pattern.GetSelection()[:20]
+                ]
+                joined = "\n".join(part for part in parts if part)
+                if joined:
+                    return joined
+        except Exception:
+            pass
+    return _name_of(element)
+
+
+def _describe(auto: Any, element: Any) -> dict[str, object]:
+    left, top, width, height = rect_bounds(element)
+    name = _name_of(element)
+    try:
+        automation_id = element.AutomationId
+    except Exception:
+        automation_id = ""
+    preview = ""
+    if element.ControlTypeName in {"EditControl", "DocumentControl", "TextControl"}:
+        preview = _element_value(auto, element)[:80]
     return {
-        "name": element.Name,
+        "name": name,
         "role": element.ControlTypeName,
-        "automation_id": element.AutomationId,
-        "bounds": [
-            _safe_int(getattr(rect, "left", 0), 0),
-            _safe_int(getattr(rect, "top", 0), 0),
-            _safe_int(getattr(rect, "width", 0), 0),
-            _safe_int(getattr(rect, "height", 0), 0),
-        ],
+        "automation_id": automation_id,
+        "bounds": [left, top, width, height],
+        "value": preview,
     }
+
+
+def _centre(element: Any) -> tuple[int, int]:
+    left, top, width, height = rect_bounds(element)
+    return (left + width // 2, top + height // 2)
+
+
+def _same_text(observed: str, expected: str) -> bool:
+    """Compare text after normalising the line endings Windows rewrites.
+
+    ValuePattern stores ``\r`` for newlines in some controls, so a raw string
+    comparison would report a false failure after a perfectly good write.
+    """
+
+    def normalize(value: str) -> str:
+        return value.replace("\r\n", "\n").replace("\r", "\n").rstrip()
+
+    return normalize(observed) == normalize(expected)
+
+
+def _call_pattern(auto: Any, element: Any, pattern: str, method: str, *args: object) -> bool:
+    pattern_id = _pattern_id(auto, pattern)
+    if pattern_id is None:
+        return False
+    try:
+        handler = element.GetPattern(pattern_id)
+    except Exception:
+        return False
+    if not handler:
+        return False
+    try:
+        getattr(handler, method)(*args)
+        return True
+    except Exception:
+        return False
+
+
+def _foreground_title(auto: Any) -> str:
+    try:
+        return _name_of(auto.GetForegroundControl())
+    except Exception:
+        return ""
 
 
 def _run(action: str, args: dict[str, object]) -> str:
     auto = _automation()
     window_title = str(args.get("window", "")).strip()
+
+    if action == "windows":
+        lines: list[str] = []
+        for window in _windows(auto)[:80]:
+            try:
+                pid = _safe_int(getattr(window, "ProcessId", 0), 0)
+                title = _name_of(window) or "(untitled)"
+                lines.append(f"- {title} [pid {pid}]" if pid else f"- {title}")
+            except Exception:
+                continue
+        return "\n".join(lines) or "No windows."
+
     root = _find_window(auto, window_title) if window_title else auto.GetForegroundControl()
     if root is None:
         raise ValueError(f"No window matches '{window_title}'")
-
-    if action == "windows":
-        return "\n".join(
-            f"- {window.Name}" for window in _windows(auto)[:80]
-        ) or "No windows."
+    if window_title:
+        root = _prepare_window(auto, root, window_title)
 
     if action == "list":
         role = str(args.get("role", "")).strip()
-        limit = min(_safe_int(args.get("limit"), 60), 120)
+        limit = min(_safe_int(args.get("limit"), 60), 200)
         elements = _collect(root, str(args.get("name", "")), role)[:limit]
         if not elements:
             return (
-                "No visible UI elements. The window may be minimized — use "
-                "window_control with action 'focus' first."
+                "No visible UI elements. The window may still be loading, or it "
+                "may be a canvas app with no accessibility tree — use "
+                "screen_capture with this window title to see it instead."
             )
         return "\n".join(
             f"- {item['role']}: {item['name']!r} {item['bounds']}"
-            for item in map(_describe, elements)
+            + (f" value={item['value']!r}" if item["value"] else "")
+            for item in (_describe(auto, element) for element in elements)
         )
 
     name = str(args.get("name", "")).strip()
+    role = str(args.get("role", "")).strip()
+
+    if action == "read":
+        if name:
+            matches = _collect(root, name, role)
+            if not matches:
+                raise ValueError(f"No UI element matches '{name}'")
+            element = matches[0]
+            text = _element_value(auto, element)
+            return (
+                f"{element.ControlTypeName} '{_name_of(element)}': "
+                f"{text[:2000] if text else '(no readable text)'}"
+            )
+        # No name: read the window's text-bearing controls in tree order.
+        texts: list[str] = []
+        for element in _collect(root, "", ""):
+            if element.ControlTypeName not in {
+                "TextControl",
+                "EditControl",
+                "DocumentControl",
+                "ListItemControl",
+            }:
+                continue
+            text = _element_value(auto, element)
+            if text and text not in texts:
+                texts.append(text)
+            if len(texts) >= 60:
+                break
+        return "\n".join(texts) or "No readable text in this window."
+
+    if action == "wait":
+        if not name:
+            raise ValueError("'wait' requires an element name")
+        timeout = min(max(_safe_int(args.get("timeout"), 10), 1), 120)
+        started = time.time()
+        deadline = started + timeout
+        while time.time() < deadline:
+            if _collect(root, name, role):
+                waited = time.time() - started
+                return f"'{name}' appeared after {waited:.1f}s."
+            time.sleep(0.4)
+        raise ValueError(f"'{name}' did not appear within {timeout}s")
+
     if not name:
         raise ValueError("An element name is required")
-    role = str(args.get("role", "")).strip()
     matches = _collect(root, name, role)
     if not matches:
         raise ValueError(f"No UI element matches '{name}'")
     element = matches[0]
+    label = _name_of(element)
 
-    if action == "click":
-        invoke = element.GetPattern(auto.PatternId.InvokePattern)
-        if invoke:
-            invoke.Invoke()
-            method = "Invoked"
+    if action in {"click", "right_click", "double_click", "invoke"}:
+        before = _foreground_title(auto)
+        used = ""
+        if action in {"click", "invoke"} and _call_pattern(
+            auto, element, "InvokePattern", "Invoke"
+        ):
+            used = "Invoked"
         else:
-            element.Click()
-            method = "Clicked"
-        # Post-action observation: the target must still be a real element.
-        still_there = _collect(root, name, role)
-        verified = any(item is element for item in still_there) or bool(element.Name)
+            try:
+                if action == "right_click":
+                    element.RightClick()
+                    used = "Right-clicked"
+                elif action == "double_click":
+                    element.DoubleClick()
+                    used = "Double-clicked"
+                else:
+                    element.Click()
+                    used = "Clicked"
+            except Exception:
+                x, y = _centre(element)
+                from personal_agent.tools.desktop_input import _mouse_click
+
+                if action == "right_click":
+                    _mouse_click("right", x, y)
+                    used = f"right-clicked at ({x}, {y})"
+                elif action == "double_click":
+                    _mouse_click("double", x, y)
+                    used = f"double-clicked at ({x}, {y})"
+                else:
+                    _mouse_click("left", x, y)
+                    used = f"clicked at ({x}, {y})"
+        time.sleep(0.35)
+        after = _foreground_title(auto)
+        if after and before and after != before:
+            change = f"foreground changed from '{before}' to '{after}'"
+        else:
+            change = "no foreground change observed"
         return (
-            f"{method} {element.ControlTypeName} '{element.Name}'. "
-            f"Verified: {'element still present' if verified else 'element missing'}."
+            f"{used} {element.ControlTypeName} '{label}'. "
+            f"Verification: {change}. If the result is not visible, call read "
+            "or screen_capture to confirm before continuing."
         )
 
+    if action == "toggle":
+        if not _call_pattern(auto, element, "TogglePattern", "Toggle"):
+            raise ValueError(f"Element '{label}' does not support toggle")
+        return f"Toggled '{label}'."
+
+    if action == "expand":
+        if not _call_pattern(auto, element, "ExpandCollapsePattern", "Expand"):
+            raise ValueError(f"Element '{label}' cannot be expanded")
+        return f"Expanded '{label}'."
+
+    if action == "select":
+        if not _call_pattern(auto, element, "SelectionItemPattern", "Select"):
+            raise ValueError(f"Element '{label}' cannot be selected")
+        return f"Selected '{label}'."
+
+    if action == "focus":
+        element.SetFocus()
+        return f"Focused {element.ControlTypeName} '{label}'."
+
+    if action == "keys":
+        raw_keys = args.get("keys")
+        if not isinstance(raw_keys, list) or not raw_keys:
+            raise ValueError("'keys' requires a non-empty list of key names")
+        keys = [str(key).strip() for key in raw_keys if str(key).strip()]
+        if not keys:
+            raise ValueError("'keys' requires valid key names")
+        from personal_agent.tools.desktop_input import _focus_window, _press_keys
+
+        if window_title:
+            _focus_window(window_title)
+        else:
+            try:
+                element.SetFocus()
+            except Exception:
+                pass
+        time.sleep(0.1)
+        return f"{_press_keys(keys)} (sent to '{label or window_title}')"
+
+    if action == "scroll":
+        amount = _safe_int(args.get("amount"), 3)
+        if amount == 0:
+            raise ValueError("'scroll' requires a non-zero amount")
+        if _call_pattern(auto, element, "ScrollPattern", "Scroll", 0, amount):
+            return f"Scrolled '{label}' by {amount}."
+        x, y = _centre(element)
+        from personal_agent.tools.desktop_input import _mouse_scroll
+
+        return _mouse_scroll(max(-50, min(amount, 50)), x, y)
+
     if action == "set_value":
-        value_pattern = element.GetPattern(auto.PatternId.ValuePattern)
+        value_pattern_id = _pattern_id(auto, "ValuePattern")
+        value_pattern = (
+            element.GetPattern(value_pattern_id) if value_pattern_id is not None else None
+        )
         if not value_pattern:
-            raise ValueError(f"Element '{element.Name}' does not support ValuePattern")
+            raise ValueError(f"Element '{label}' does not support ValuePattern")
         expected = str(args.get("value", ""))
         last = ""
         for attempt in range(3):
@@ -182,14 +572,14 @@ def _run(action: str, args: dict[str, object]) -> str:
                 last = str(value_pattern.Value or "")
             except Exception:
                 last = ""
-            if last == expected:
+            if _same_text(last, expected):
                 return (
-                    f"Set value of '{element.Name}'. "
+                    f"Set value of '{label}'. "
                     f"Verified after {attempt + 1} attempt(s): {last[:80]!r}."
                 )
             time.sleep(0.15 * (attempt + 1))
         raise RuntimeError(
-            f"Set value of '{element.Name}' was not verified "
+            f"Set value of '{label}' was not verified "
             f"(expected {expected[:40]!r}, observed {last[:40]!r})"
         )
 
@@ -197,19 +587,23 @@ def _run(action: str, args: dict[str, object]) -> str:
         expected = str(args.get("value", ""))
         if not expected:
             raise ValueError("A non-empty value is required for set_text")
-        pattern = element.GetPattern(auto.PatternId.ValuePattern)
+        value_pattern_id = _pattern_id(auto, "ValuePattern")
+        pattern = (
+            element.GetPattern(value_pattern_id) if value_pattern_id is not None else None
+        )
         if pattern:
+            observed = ""
             for attempt in range(3):
                 pattern.SetValue(expected)
                 observed = str(pattern.Value or "")
-                if observed == expected:
+                if _same_text(observed, expected):
                     return (
-                        f"Set text of '{element.Name}'. "
+                        f"Set text of '{label}'. "
                         f"Verified after {attempt + 1} attempt(s): {observed[:80]!r}."
                     )
                 time.sleep(0.15 * (attempt + 1))
             return (
-                f"ValuePattern on '{element.Name}' did not accept the text "
+                f"ValuePattern on '{label}' did not accept the text "
                 f"(observed {observed[:60]!r}, expected {expected[:60]!r})."
             )
         # Electron and Chromium apps often expose an editable field without
@@ -220,15 +614,30 @@ def _run(action: str, args: dict[str, object]) -> str:
         time.sleep(0.2)
         typed = _type_text(expected)
         return (
-            f"Typed into '{element.Name}' using focus because ValuePattern is "
+            f"Typed into '{label}' using focus because ValuePattern is "
             f"unavailable ({typed}). Text could not be read back for verification."
         )
 
-    if action == "focus":
-        element.SetFocus()
-        return f"Focused {element.ControlTypeName} '{element.Name}'."
-
     raise ValueError(f"Unknown UI action: {action}")
+
+
+def _run_on_com_thread(action: str, args: dict[str, object]) -> str:
+    """Run one UI Automation call on a thread with COM initialised.
+
+    ``uiautomation`` is a COM client. A worker thread without ``CoInitialize``
+    silently fails to load UIAutomationCore and returns an empty tree, which is
+    indistinguishable from "the app exposes nothing". Every call therefore runs
+    with COM set up, and the COM state is torn down again afterwards.
+    """
+    try:
+        import pythoncom
+    except ImportError:
+        return _run(action, args)
+    pythoncom.CoInitialize()
+    try:
+        return _run(action, args)
+    finally:
+        pythoncom.CoUninitialize()
 
 
 class UIAutomationTool(Tool):
@@ -236,23 +645,28 @@ class UIAutomationTool(Tool):
         name="ui_automation",
         description=(
             "Inspect and control Windows apps through accessibility elements. "
-            "Actions: windows, list, click, set_value, set_text, focus. Prefer this "
-            "over coordinate clicks: pass the element name (e.g. 'Save', 'Search') "
-            "and optional role ('button', 'edit', 'text' or a full UIA type). Use "
-            "set_text for message boxes and other edit fields: it verifies via "
-            "ValuePattern when available and falls back to focused typing."
+            "Actions: windows, list, read, click, right_click, double_click, "
+            "invoke, set_value, set_text, focus, keys, scroll, toggle, expand, "
+            "select, wait. Always pass 'window' (part of the app's title) so the "
+            "right app is restored and focused. Use 'list' to discover element "
+            "names, 'read' to read what a control says, 'wait' for a control to "
+            "appear, and 'keys' for shortcuts. Prefer this over coordinate clicks."
         ),
         parameters={
             "type": "object",
             "properties": {
-                "action": {
-                    "type": "string",
-                    "enum": ["windows", "list", "click", "set_value", "set_text", "focus"],
-                },
+                "action": {"type": "string", "enum": list(ACTIONS)},
                 "window": {"type": "string", "description": "Window title or part of it."},
                 "name": {"type": "string", "description": "Element name or part of it."},
                 "role": {"type": "string", "description": "UIA control type filter."},
-                "value": {"type": "string", "description": "Value for set_value."},
+                "value": {"type": "string", "description": "Value for set_value/set_text."},
+                "keys": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Key chord for 'keys', e.g. ['ctrl', 's'].",
+                },
+                "amount": {"type": "integer", "description": "Scroll notches for 'scroll'."},
+                "timeout": {"type": "integer", "description": "Seconds for 'wait'."},
                 "limit": {"type": "integer"},
             },
             "required": ["action"],
@@ -262,12 +676,26 @@ class UIAutomationTool(Tool):
     )
 
     def risk_for(self, args: dict[str, object]) -> str:
-        return "low" if args.get("action") in {"windows", "list"} else "sensitive"
+        return "low" if args.get("action") in {"windows", "list", "read", "wait"} else "sensitive"
+
+    def resource_for(self, args: dict[str, object]) -> str:
+        # Scope approvals to the app, not the individual control. Otherwise a
+        # single task would ask for permission again for every button it clicks.
+        return str(args.get("window", "")).strip()
+
+    def is_mutating(self, args: dict[str, object]) -> bool:
+        # A read must always observe current state; replaying an earlier result
+        # would make verification report stale text after an edit.
+        return str(args.get("action", "")).strip().lower() not in {
+            "windows", "list", "read", "wait"
+        }
 
     async def execute(self, args: dict[str, object], **kwargs: object) -> ToolResult:
         action = str(args.get("action", "")).strip().lower()
+        if action not in ACTIONS:
+            return ToolResult(False, f"Unknown UI action: {action}")
         try:
-            result = await asyncio.to_thread(_run, action, args)
+            result = await asyncio.to_thread(_run_on_com_thread, action, args)
         except Exception as exc:
             detail = traceback.format_exc().strip().splitlines()[-1]
             return ToolResult(False, f"UI Automation failed: {exc} ({detail})")

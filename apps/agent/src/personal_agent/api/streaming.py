@@ -43,9 +43,18 @@ CONTEXT_MESSAGES = 24
 MAX_CONTEXT_CHARS = 4000
 SUMMARY_AFTER = 16
 KEEP_RECENT = 8
-MAX_TOOL_ROUNDS = 5
-SEAMLESS_TOOL_ROUNDS = 12
-_PLAN_SPLIT = re.compile(r"\s+then\s+|\s+and\s+then\s+|\s*;\s*|\n+", re.IGNORECASE)
+MAX_TOOL_ROUNDS = 8
+SEAMLESS_TOOL_ROUNDS = 16
+_PLAN_SPLIT = re.compile(
+    r"\s+then\s+|\s+and\s+then\s+|\s+and\s+|;\s*|,\s*|\n+", re.IGNORECASE
+)
+_PLAN_PREFIX = re.compile(r"^(then|and)\s+", re.IGNORECASE)
+_DESKTOP_INTENT = re.compile(
+    r"\b(open|launch|start|click|double|right-click|type|press|app|application|"
+    r"desktop|window|screen|ui|button|whatsapp|notepad|browser|spotify|telegram|"
+    r"discord|slack|notion|excel|word|explorer|settings)\b",
+    re.IGNORECASE,
+)
 _ACTION_WORDS = {
     "read": "read",
     "write": "change",
@@ -59,13 +68,34 @@ _ACTION_WORDS = {
 
 def derive_plan(message: str) -> list[str]:
     """Break a natural-language request into visible, ordered steps."""
-    parts = [
-        part.strip(" .,;:!?")
-        for part in _PLAN_SPLIT.split(message)
-        if part.strip(" .,;:!?")
-    ]
-    cleaned = [part[0].upper() + part[1:] for part in parts if len(part) > 2]
-    return (cleaned or [message.strip()[:120]])[:8]
+    parts = []
+    for raw in _PLAN_SPLIT.split(message):
+        part = _PLAN_PREFIX.sub("", raw.strip(" .,;:!?"))
+        if part and len(part) > 2:
+            parts.append(part[0].upper() + part[1:])
+    return (parts or [message.strip()[:120]])[:8]
+
+
+def installed_apps_block(limit_chars: int = 4000) -> str:
+    """Compact list of installed apps so the model never invents app names."""
+    try:
+        from personal_agent.tools.app_catalog import installed_apps
+
+        apps = installed_apps()
+    except Exception:
+        return ""
+    names = [app.name for app in apps]
+    if not names:
+        return ""
+    joined = ", ".join(names)
+    if len(joined) > limit_chars:
+        joined = joined[:limit_chars].rsplit(", ", 1)[0] + ", …"
+    return (
+        "Applications installed on this PC (exact Start Menu names):\n"
+        f"{joined}\n"
+        "Use these names with launch_application. Never say an app is not "
+        "installed before calling list_installed_apps."
+    )
 
 
 def _approval_reason(tool: str, action_class: str, args: dict[str, object], risk: str) -> str:
@@ -175,7 +205,11 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
     except ValueError:
         context = ExecutionContext(task_id=task_id, goal=message)
     observations: list[str] = list(context.observations)
-    tool_failed = False
+    # A failed optional verification tool must not invalidate a task that a
+    # later tool verified. Track the final result plus any unresolved action
+    # failure; a subsequent successful action clears the latter.
+    last_tool_ok: bool | None = None
+    action_failed = False
     reply = ""
 
     prepare_id, prepare_event = _begin_step(task_id, "Prepare request")
@@ -206,16 +240,28 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                 + "\n".join(f"{index}. {title}" for index, title in enumerate(plan, 1))
                 + "\nAfter each step, check its observable result before continuing."
             )
-        system_parts.append(
-            "Desktop guidance: prefer ui_automation by element name over coordinate "
-            "clicks. Pass the 'window' argument to desktop_input so keystrokes land "
-            "in the intended app. Verify an action before reporting it as done."
-        )
         if observations:
             system_parts.append(
                 "Observations from this task:\n"
                 + "\n".join(f"- {item}" for item in observations[-6:])
             )
+    if seamless or _DESKTOP_INTENT.search(message):
+        system_parts.append(
+            "Desktop control loop (use it for every app task):\n"
+            "1. window_control list — see which apps are open (titles + process).\n"
+            "2. ui_automation list with window=<title> — see the controls.\n"
+            "3. Act with ui_automation: click, set_text, set_value, keys, scroll, "
+            "toggle. Always pass window=<title>.\n"
+            "4. Verify with ui_automation read or screen_capture(window=<title>) "
+            "before saying a step worked.\n"
+            "If the app exposes no accessibility elements (Electron/WebView2 "
+            "canvas apps), use screen_capture(window=<title>) to see it, then "
+            "desktop_input with window=<title> and coordinates. Never claim an "
+            "app is not installed without calling list_installed_apps."
+        )
+        block = await asyncio.to_thread(installed_apps_block)
+        if block:
+            system_parts.append(block)
     provider = get_provider(
         model=routing.conversation, allow_paid=routing.allow_paid, workload="conversation"
     )
@@ -286,7 +332,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                 "reply": reply,
                 "error": None,
                 "cancelled": True,
-                "tool_failed": tool_failed,
+                "tool_failed": last_tool_ok is False or action_failed,
                 "observations": observations,
                 "context": context.to_dict(),
             }
@@ -344,7 +390,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                         "reply": reply,
                         "error": None,
                         "cancelled": True,
-                        "tool_failed": tool_failed,
+                        "tool_failed": last_tool_ok is False or action_failed,
                         "observations": observations,
                         "context": context.to_dict(),
                     }
@@ -363,8 +409,15 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             observation = f"{call.name}: {result.message[:160]}"
             observations.append(observation)
             context.observations = observations[-20:]
+            action_kind = prepared.definition.action_class
             if not result.ok:
-                tool_failed = True
+                last_tool_ok = False
+                if action_kind in {"execute", "delete", "admin"}:
+                    action_failed = True
+            else:
+                last_tool_ok = True
+                if action_kind in {"execute", "delete", "admin"}:
+                    action_failed = False
             messages.append(
                 Message(
                     role="tool",
@@ -412,7 +465,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
         "reply": reply,
         "error": None,
         "cancelled": False,
-        "tool_failed": tool_failed,
+        "tool_failed": last_tool_ok is False or action_failed,
         "observations": observations,
         "context": context.to_dict(),
     }

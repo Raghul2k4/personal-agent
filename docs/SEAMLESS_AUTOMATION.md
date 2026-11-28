@@ -1,6 +1,7 @@
 # Seamless Automation — design and implementation plan
 
-**Status:** all slices 0–6 implemented and verified on **2026-11-27**. Line
+**Status:** all slices 0–6 implemented and verified on **2026-11-27**, with a
+desktop-control repair pass verified live on **2026-11-28** (§9). Line
 references are from the original audit and will drift as files change — treat
 them as entry points, not permanent addresses.
 
@@ -300,6 +301,37 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-11-27 | `pytest tests\test_seamless_slices.py -q` | 4 passed — scheduled tool approval+audit, task grants, cancellation cleanup, checkpoint/resume |
 | 2026-11-27 | `npm run typecheck` / `lint` / `cargo check` | pass — ChatPanel step strip, scope buttons, Resume button, backend commands |
 | 2026-11-27 | Live `POST /chat/stream` with `seamless:true`, `plan_steps:[Prepare,Reply]` | SSE emitted real persisted step ids 534–540, `task-finished: succeeded`, reply `Hello! How can I help you today?` |
+| 2026-11-28 | `pytest -q` + `ruff check src tests` after desktop-control repair | 192 passed; Ruff clean |
+| 2026-11-28 | Live `/chat/stream`: app catalogue, launch, UI type + verified readback | `list_installed_apps` found WhatsApp; Notepad `set_text` verified; task `succeeded` with no stale replay |
+| 2026-11-28 | Live WhatsApp reply | typed `Hey! Just saw this - what's up?` into Ayshi Rahman's chat, pressed Enter, verified in the conversation (6:51 pm, double-check marks) |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".
+
+---
+
+## 9. Desktop control repair (2026-11-28)
+
+Live use exposed that the agent could launch apps but could not reliably see or
+drive their UI. Each root cause was reproduced with a scratch probe before a fix
+was written.
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| Every `ui_automation list` said "no visible elements" | `uiautomation.Rect` exposes `width()`/`height()` as **methods**; reading `rect.width` returned a bound method, so `_is_hidden()` treated every control as zero-sized | `rect_bounds()` derives size from `left/top/right/bottom`; zero-sized containers are traversed but never matched |
+| UIA tree intermittently empty | COM was not initialised on the `asyncio.to_thread` worker, so `UIAutomationCore` silently loaded nothing | Each call now runs inside `pythoncom.CoInitialize()`/`CoUninitialize()` |
+| `click Edit` clicked "Text editor" | substring-only name matching | exact → prefix → whole word → substring ranking in `_collect()` |
+| Window vanished after typing | editors put document text in the title ("Untitled - Notepad" → "*draft - Notepad") | `windows.resolve_window()` remembers HWND + PID and follows title changes; minimised/phantom windows lose to on-screen ones |
+| `set_text` reported false failure | Windows rewrites `\n` to `\r` in ValuePattern | `_same_text()` normalises line endings before comparison |
+| Store apps (WhatsApp etc.) denied as "outside allowed scope" | hardcoded allowlist + narrow registry lookup | installed-app catalog from `Get-StartApps` + Start Menu shortcuts, with `list_installed_apps`; UWP apps launch via `shell:AppsFolder` |
+| Repeated verification reads returned stale text | idempotency replay applied to read actions | `Tool.is_mutating()` hook; reads always re-execute |
+| A failed optional screenshot failed the whole task | sticky `tool_failed` boolean | failure is now "last tool failed" or "unresolved action failure"; a later successful action clears it |
+| `screen_capture(window=...)` raised `OverflowError` | `PrintWindow`/`GetWindowDC` had no ctypes argtypes, truncating 64-bit HDCs | declarative `_set_argtypes()` for every GDI/Win32 call used |
+| Vision returned the literal text `None` | reasoning models can consume the whole token budget and return null content | retry with a shorter prompt and a larger budget; clear error if still empty |
+
+**Verification:** 192 agent tests pass; Ruff clean. Live `/chat/stream` runs
+confirmed: `list_installed_apps` finds WhatsApp, `launch_application` opens it
+and returns its real window title, `ui_automation.set_text` verifies by readback,
+window title drift is survived, and a failed screenshot no longer fails a
+verified task. A real WhatsApp reply to Ayshi Rahman was typed, sent, and
+confirmed visible in the conversation (6:51 pm, double-check marks).

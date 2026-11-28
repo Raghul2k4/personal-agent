@@ -462,6 +462,13 @@ class DesktopInputTool(Tool):
                     return "destructive"
         return "sensitive"
 
+    def resource_for(self, args: dict[str, object]) -> str:
+        # One approval per app/window, not one per click.
+        return str(args.get("window", "")).strip()
+
+    def is_mutating(self, args: dict[str, object]) -> bool:
+        return str(args.get("action", "")).strip().lower() != "cursor_position"
+
     async def execute(self, args: dict[str, object], **kwargs: object) -> ToolResult:
         should_cancel = kwargs.get("should_cancel")
         if callable(should_cancel) and should_cancel():

@@ -39,6 +39,27 @@ class Tool:
         """Return low/sensitive/destructive/admin for this specific call."""
         return "low"
 
+    def resource_for(self, args: dict[str, object]) -> str:
+        """Return the resource an approval should cover.
+
+        Tools that act inside one app (UI automation, mouse/keyboard, windows)
+        override this with the app/window name, so a task-scoped approval covers
+        the whole workflow instead of prompting for every individual control.
+        """
+        return " ".join(
+            str(args.get(key, ""))
+            for key in ("path", "app", "target", "name", "command", "url")
+        )
+
+    def is_mutating(self, args: dict[str, object]) -> bool:
+        """Whether this specific call changes state.
+
+        Idempotency replay is only safe for mutations. Read-only calls must run
+        every time, otherwise a repeated verification read would return the
+        cached result from before an action and hide the real outcome.
+        """
+        return True
+
     async def execute(
         self,
         args: dict[str, object],

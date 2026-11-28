@@ -12,7 +12,16 @@ from personal_agent.tools import ui_automation as uia_tool
 
 
 class FakeRect:
-    left, top, width, height = 10, 20, 100, 30
+    """Mirrors ``uiautomation.Rect``: edges as attributes, size as *methods*."""
+
+    def __init__(self, left: int = 10, top: int = 20, right: int = 110, bottom: int = 50):
+        self.left, self.top, self.right, self.bottom = left, top, right, bottom
+
+    def width(self) -> int:
+        return self.right - self.left
+
+    def height(self) -> int:
+        return self.bottom - self.top
 
 
 class FakePattern:
@@ -132,3 +141,51 @@ def test_risk_levels() -> None:
     tool = uia_tool.UIAutomationTool()
     assert tool.risk_for({"action": "list"}) == "low"
     assert tool.risk_for({"action": "click", "name": "Save"}) == "sensitive"
+
+
+def test_rect_bounds_handles_method_style_size() -> None:
+    """Regression: uiautomation.Rect exposes width()/height() as methods.
+
+    Reading ``rect.width`` returned a bound method, so every element looked
+    zero-sized, ``_is_hidden`` hid all of them and the accessibility tree came
+    back empty for every app.
+    """
+    assert uia_tool.rect_bounds(FakeElement("Save", "ButtonControl")) == (10, 20, 100, 30)
+
+    class EmptyRect:
+        left = top = right = bottom = 0
+
+    element = FakeElement("Hidden", "ButtonControl")
+    element.BoundingRectangle = EmptyRect()
+    assert uia_tool.rect_bounds(element) == (0, 0, 0, 0)
+    assert uia_tool._is_hidden(element) is True
+
+
+def test_collect_prefers_exact_name_over_substring() -> None:
+    """Regression: 'Edit' must not resolve to the 'Text editor' document."""
+    auto = sys.modules["uiautomation"]
+    window = auto.GetForegroundControl()
+    menu = FakeElement("Edit", "MenuItemControl")
+    existing = window.GetChildren()
+    window.GetChildren = lambda: [*existing, menu]  # type: ignore[method-assign]
+    invoke = FakePattern("invoke")
+    menu.patterns[auto.PatternId.InvokePattern] = invoke
+
+    result = asyncio.run(
+        uia_tool.UIAutomationTool().execute({"action": "click", "name": "Edit"})
+    )
+    assert result.ok is True
+    assert invoke.calls == ["invoke"]
+    assert "MenuItemControl" in result.message
+
+
+def test_text_comparison_normalises_windows_line_endings() -> None:
+    assert uia_tool._same_text("a\rb\rc", "a\nb\nc") is True
+    assert uia_tool._same_text("a\r\nb", "a\nb") is True
+    assert uia_tool._same_text("different", "expected") is False
+
+
+def test_icon_font_glyphs_are_stripped_from_names() -> None:
+    element = FakeElement("\ue711 Close", "ButtonControl")
+    assert uia_tool._name_of(element) == "Close"
+    assert uia_tool._clean("plain") == "plain"
