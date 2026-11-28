@@ -6,10 +6,14 @@ import {
   Check,
   CircleAlert,
   Headphones,
+  Info,
   Mic,
+  PlugZap,
+  Sparkles,
   Square,
   Volume2,
   Wrench,
+  X,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -36,6 +40,7 @@ import {
   transcribeAudio,
 } from "@/lib/bridge";
 import { browserSpeech } from "@/voice/browser";
+import { useUI } from "@/store/ui";
 
 interface ToolTrace {
   tool: string;
@@ -101,7 +106,7 @@ export function ChatPanel({
   const [context, setContext] = useState<ConversationContext | null>(null);
   const [taskId, setTaskId] = useState<string | null>(null);
   const [steps, setSteps] = useState<
-    { title: string; status: string; detail: string | null }[]
+    { stepId: number; title: string; status: string; detail: string | null }[]
   >([]);
   const [googleConnected, setGoogleConnected] = useState(false);
   const [seamlessMode, setSeamlessMode] = useState(
@@ -110,10 +115,12 @@ export function ChatPanel({
   const [offlineVoice, setOfflineVoice] = useState(
     () => localStorage.getItem("voice-offline") === "true",
   );
+  const [seamlessHelp, setSeamlessHelp] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<{ sttAvailable: boolean; ttsEngine: string } | null>(null);
   const [autoSpeak, setAutoSpeak] = useState(
     () => localStorage.getItem("voice-auto") === "true",
   );
+  const { setPanel, panel } = useUI();
   const activeAssistantId = useRef<number | null>(null);
   const replyRef = useRef("");
   const lastMessageRef = useRef("");
@@ -240,20 +247,30 @@ export function ChatPanel({
         setSteps([]);
       }
       if (event.type === "task-step") {
-        setSteps((current) => [
-          ...current.filter((item) => item.title !== event.title),
-          {
-            title: event.title,
-            status: event.status,
-            detail: event.detail ?? null,
-          },
-        ].slice(-6));
+        setSteps((current) =>
+          [
+            ...current.filter((item) => item.stepId !== event.stepId),
+            {
+              stepId: event.stepId,
+              title: event.title,
+              status: event.status,
+              detail: event.detail ?? null,
+            },
+          ].slice(-12),
+        );
       }
       if (event.type === "memory-saved") {
-        setSteps((current) => [
-          ...current,
-          { title: "Memory saved", status: "succeeded", detail: event.content },
-        ].slice(-6));
+        setSteps((current) =>
+          [
+            ...current.filter((item) => item.stepId !== -event.memoryId),
+            {
+              stepId: -event.memoryId,
+              title: "Memory saved",
+              status: "succeeded",
+              detail: event.content,
+            },
+          ].slice(-12),
+        );
       }
       if (event.type === "task-finished") {
         void notify(
@@ -488,27 +505,27 @@ export function ChatPanel({
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Chat">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line/60 px-4">
-        <CompanionMark size={20} active={!busy} />
-        <span className="text-xs font-medium text-white">Conversation</span>
-        <Badge tone={busy ? "accent" : "neutral"}>
-          {busy ? (thinking ? "thinking…" : "working…") : "ready"}
+      <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line/60 px-5">
+        <CompanionMark size={22} active={!busy} />
+        <span className="text-sm font-medium text-white">Conversation</span>
+        <Badge tone={busy ? "accent" : "neutral"} className="text-[11px]">
+          {busy ? (thinking ? "thinking…" : "working…") : "Ready"}
         </Badge>
-        <div className="ml-auto flex items-center gap-1.5">
-          {context?.hasSummary && (
+        <div className="ml-auto flex items-center gap-2">
+          {!panel && context?.hasSummary && (
             <span
               title={context.summary.slice(0, 600)}
-              className="hidden rounded border border-line px-1.5 py-0.5 text-[9px] text-muted sm:inline"
+              className="hidden rounded border border-line px-2 py-0.5 text-[11px] text-muted sm:inline"
             >
               summarized
             </span>
           )}
-          {context && (
+          {!panel && context && (
             <span
               title="Approximate context size (characters ÷ 4)"
-              className="hidden text-[9px] text-muted/60 sm:inline"
+              className="hidden text-[11px] text-muted/60 sm:inline"
             >
-              ~{context.approxTokens.toLocaleString()} tok · {context.messageCount} msgs
+              ~{context.approxTokens.toLocaleString()} tokens · {context.messageCount} messages
             </span>
           )}
         </div>
@@ -516,16 +533,16 @@ export function ChatPanel({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
         {entries.length === 0 && (
-          <div className="flex h-full flex-col items-center justify-center gap-5 text-center">
-            <CompanionMark size={64} />
-            <div className="space-y-1.5">
-              <h3 className="brand-text text-lg font-medium">I'm here.</h3>
-              <p className="max-w-sm text-xs leading-relaxed text-muted">
-                Ask me to work on something, search your files, run a command, or
-                just talk through an idea.
+          <div className="flex h-full flex-col items-center justify-center gap-6 text-center">
+            <CompanionMark size={72} />
+            <div className="space-y-2">
+              <h3 className="brand-text text-xl font-medium">I'm here. What should we do?</h3>
+              <p className="max-w-md text-sm leading-relaxed text-muted">
+                Talk naturally, ask about your files, or give me a task to carry out on
+                this computer. I'll show every action before I take it.
               </p>
             </div>
-            <div className="flex max-w-lg flex-wrap justify-center gap-2">
+            <div className="flex max-w-xl flex-wrap justify-center gap-2">
               {[
                 ...BASE_SUGGESTIONS,
                 ...(googleConnected
@@ -536,11 +553,40 @@ export function ChatPanel({
                   key={suggestion}
                   type="button"
                   onClick={() => void sendText(suggestion)}
-                  className="rounded-full border border-line bg-white/[0.02] px-3 py-1.5 text-[11px] text-muted transition-colors hover:border-accent/40 hover:text-white"
+                  className="rounded-full border border-line bg-white/[0.02] px-4 py-2 text-xs text-muted transition-colors hover:border-white/40 hover:text-white"
                 >
                   {suggestion}
                 </button>
               ))}
+            </div>
+            <div className="flex max-w-xl flex-col gap-2 rounded-xl border border-line/70 bg-white/[0.02] px-4 py-3 text-left">
+              {googleConnected ? (
+                <p className="text-xs text-muted">
+                  <Check size={12} className="mr-1.5 inline text-white/80" />
+                  Google is connected. Ask about your calendar, Gmail or Drive.
+                </p>
+              ) : (
+                <>
+                  <p className="text-xs text-muted">
+                    Connect Google once to let me read your calendar, Gmail and Drive.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPanel("connectors")}
+                    className="self-start text-xs"
+                  >
+                    <PlugZap size={13} /> Set up Google
+                  </Button>
+                </>
+              )}
+              {seamlessMode && (
+                <p className="border-t border-line/60 pt-2 text-xs text-muted">
+                  <Sparkles size={12} className="mr-1.5 inline text-white/80" />
+                  Seamless is on — try a multi-step request like “check my calendar,
+                  then draft a summary”.
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -559,14 +605,14 @@ export function ChatPanel({
               {entry.role === "assistant" ? (
                 <CompanionMark size={26} className="mt-0.5" />
               ) : (
-                <div className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line bg-elevated text-[10px] text-soft">
+                <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line bg-elevated text-[11px] text-soft">
                   You
                 </div>
               )}
-              <div className={`min-w-0 max-w-[85%] ${entry.role === "user" ? "text-right" : ""}`}>
+              <div className={`min-w-0 max-w-[88%] ${entry.role === "user" ? "text-right" : ""}`}>
                 <div
                   data-testid={`chat-${entry.role}`}
-                  className={`inline-block rounded-2xl px-4 py-2.5 text-left text-[13px] leading-relaxed ${
+                  className={`inline-block rounded-2xl px-4 py-2.5 text-left text-sm leading-relaxed ${
                     entry.role === "user"
                       ? "rounded-tr-sm bg-accent/15 text-white ring-1 ring-accent/20"
                       : "rounded-tl-sm border border-line bg-elevated/70 text-soft"
@@ -598,24 +644,24 @@ export function ChatPanel({
                         }`}
                       >
                         <summary
-                          className={`flex cursor-pointer items-center gap-1.5 px-2 py-1 text-[10px] ${
+                          className={`flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-[11px] ${
                             tool.ok ? "text-success" : "text-danger"
                           }`}
                         >
-                          <Wrench size={10} />
+                          <Wrench size={12} />
                           <span className="font-medium">{tool.tool}</span>
                           {tool.risk && tool.risk !== "low" && (
-                            <span className="rounded border border-current/30 px-1 text-[9px] uppercase">
+                            <span className="rounded border border-current/30 px-1 text-[10px] uppercase">
                               {tool.risk}
                             </span>
                           )}
                           {tool.durationMs !== undefined && (
                             <span className="opacity-60">{tool.durationMs}ms</span>
                           )}
-                          {tool.ok ? <Check size={10} /> : <CircleAlert size={10} />}
+                          {tool.ok ? <Check size={12} /> : <CircleAlert size={12} />}
                           <span className="ml-auto opacity-50">details</span>
                         </summary>
-                        <div className="space-y-1 border-t border-white/5 px-2 py-1.5 text-[10px] text-muted">
+                        <div className="space-y-1 border-t border-white/5 px-2.5 py-2 text-[11px] text-muted">
                           {tool.args && Object.keys(tool.args).length > 0 && (
                             <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono">
                               {JSON.stringify(tool.args)}
@@ -631,28 +677,33 @@ export function ChatPanel({
             </motion.article>
           ))}
           {steps.length > 0 && (
-            <div className="mx-auto max-w-3xl rounded-lg border border-line/60 bg-black/40 px-3 py-2">
-              <p className="mb-1 text-[9px] uppercase tracking-wide text-muted/60">
-                Live steps
+            <div className="mx-auto max-w-3xl space-y-2 rounded-xl border border-line/70 bg-white/[0.02] px-4 py-3">
+              <p className="text-[10px] font-semibold tracking-[0.12em] text-muted/60 uppercase">
+                Live steps ·{" "}
+                {steps.filter((step) => step.status === "succeeded").length}/{steps.length} done
               </p>
               {steps.map((step) => (
-                <div key={step.title} className="flex items-center gap-2 text-[10px]">
+                <div key={step.stepId} className="flex gap-2.5 text-xs">
                   <span
-                    className={
+                    className={`mt-0.5 shrink-0 ${
                       step.status === "succeeded"
                         ? "text-success"
                         : step.status === "failed"
                           ? "text-danger"
                           : "text-warning"
-                    }
+                    }`}
                   >
-                    ●
+                    {step.status === "succeeded" ? "✓" : step.status === "failed" ? "✕" : "●"}
                   </span>
-                  <span className="text-white/70">{step.title}</span>
-                  <span className="text-muted/50">{step.status}</span>
-                  {step.detail && (
-                    <span className="truncate text-muted/40">{step.detail}</span>
-                  )}
+                  <div className="min-w-0">
+                    <span className="text-white/85">{step.title}</span>
+                    <span className="ml-2 text-[11px] text-muted/60">{step.status}</span>
+                    {step.detail && (
+                      <p className="mt-0.5 break-words text-[11px] text-muted/60">
+                        {step.detail}
+                      </p>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -667,16 +718,16 @@ export function ChatPanel({
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="mx-auto mt-4 max-w-3xl rounded-lg border border-danger/30 bg-danger/10 px-4 py-2 text-xs text-danger"
+              className="mx-auto mt-4 max-w-3xl rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
             >
               <span className="block break-words">{error}</span>
               {lastMessageRef.current && !busy && (
                 <button
                   type="button"
                   onClick={() => void sendText(lastMessageRef.current)}
-                  className="mt-2 rounded border border-danger/40 px-2 py-1 text-[10px] hover:bg-danger/10"
+                  className="mt-2 rounded border border-danger/40 px-3 py-1.5 text-xs hover:bg-danger/10"
                 >
-                  Retry
+                  Retry request
                 </button>
               )}
             </motion.p>
@@ -692,41 +743,55 @@ export function ChatPanel({
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="mx-4 mb-2 rounded-xl border border-warning/30 bg-warning/[0.07] p-3.5"
+            className="mx-4 mb-2 rounded-xl border border-white/25 bg-white/[0.06] p-4"
           >
-            <div className="flex items-center gap-2">
-              <Wrench size={14} className="text-warning" />
-              <p className="text-xs font-medium text-warning">Approval required</p>
-              <Badge tone="warning" className="ml-auto">
+            <div className="flex items-center gap-2.5">
+              <Wrench size={16} className="text-white/80" />
+              <p className="text-sm font-semibold text-white">Permission needed</p>
+              <Badge tone="warning" className="ml-auto text-[11px]">
                 {approval.tool}
               </Badge>
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-white/70">
+            <p className="mt-2.5 text-sm leading-relaxed text-white/80">
               {approval.reason}
             </p>
-            <p className="mt-1.5 break-all font-mono text-[10px] text-muted">
-              {JSON.stringify(approval.args)}
+            <details className="mt-2 text-xs text-muted">
+              <summary className="w-fit cursor-pointer hover:text-white">
+                See the exact request
+              </summary>
+              <pre className="mt-1.5 max-h-24 overflow-auto rounded-md border border-line/70 bg-black/40 p-2 font-mono text-[11px] break-all">
+                {JSON.stringify(approval.args, null, 2)}
+              </pre>
+            </details>
+            <p className="mt-3 text-[11px] text-muted">
+              How long should this permission last?
             </p>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              <Button size="xs" onClick={() => void resolveApproval(true, "once")}>
-                <Check size={12} /> Approve once
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                title="Allow this single action only"
+                onClick={() => void resolveApproval(true, "once")}
+              >
+                <Check size={13} /> Allow once
               </Button>
               <Button
-                size="xs"
+                size="sm"
                 variant="outline"
+                title="Allow this tool for the rest of the current task"
                 onClick={() => void resolveApproval(true, "task")}
               >
                 For this task
               </Button>
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
+                title="Remember this tool as always allowed"
                 onClick={() => void resolveApproval(true, "always")}
               >
-                Always
+                Always allow
               </Button>
               <Button
-                size="xs"
+                size="sm"
                 variant="danger"
                 onClick={() => void resolveApproval(false, "once")}
               >
@@ -737,53 +802,98 @@ export function ChatPanel({
         )}
       </AnimatePresence>
 
-      <div className="flex shrink-0 items-center gap-1 border-t border-line/60 px-4 py-1.5">
+      <AnimatePresence>
+        {seamlessHelp && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="mx-4 mt-2 overflow-hidden rounded-xl border border-line/70 bg-white/[0.03] px-4 py-3 text-xs text-muted"
+          >
+            <div className="flex items-center justify-between">
+              <p className="font-semibold text-white">What seamless mode does</p>
+              <button
+                type="button"
+                aria-label="Close explanation"
+                onClick={() => setSeamlessHelp(false)}
+                className="rounded p-0.5 hover:text-white"
+              >
+                <X size={13} />
+              </button>
+            </div>
+            <ul className="mt-2 list-disc space-y-1 pl-4 leading-relaxed">
+              <li>Breaks a multi-step request into a visible plan.</li>
+              <li>Verifies each step before moving on; failures are surfaced, not hidden.</li>
+              <li>Asks for permission once per task instead of on every action.</li>
+              <li>Keeps a checkpoint so a stopped task can be resumed from Activity.</li>
+            </ul>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line/60 px-4 py-2">
         {busy && taskId && (
           <Button
             type="button"
-            size="xs"
-            variant="outline"
+            size="sm"
+            variant="danger"
             onClick={() => void cancel()}
-            className="mr-1"
           >
-            <Square size={10} /> Cancel task
+            <Square size={12} /> Cancel task
           </Button>
         )}
         <button
           type="button"
-          aria-label={listening ? "Stop listening" : "Push to talk"}
+          aria-label={listening ? "Stop listening" : "Voice input (hold to talk)"}
+          title={listening ? "Stop listening" : "Hold to speak"}
           disabled={!offlineVoice && !browserSpeech.available}
           onPointerDown={startListening}
           onPointerUp={stopListening}
           onPointerLeave={stopListening}
-          className={`rounded-md p-1.5 transition-colors ${
-            listening ? "bg-danger/20 text-danger" : "text-muted hover:bg-white/5 hover:text-white"
+          className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] transition-colors ${
+            listening
+              ? "bg-danger/20 text-danger"
+              : "text-muted hover:bg-white/5 hover:text-white"
           } disabled:opacity-30`}
         >
-          {listening ? <Square size={13} /> : <Mic size={14} />}
+          <Mic size={14} /> {listening ? "Listening…" : "Voice input"}
         </button>
         <button
           type="button"
-          aria-label="Auto speak replies"
+          aria-label="Read replies aloud"
           aria-pressed={autoSpeak}
+          title={autoSpeak ? "Turn off spoken replies" : "Read replies aloud"}
           onClick={toggleAutoSpeak}
-          className={`rounded-md p-1.5 transition-colors ${
-            autoSpeak ? "bg-accent/15 text-accent" : "text-muted hover:text-white"
+          className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] transition-colors ${
+            autoSpeak ? "bg-white/10 text-white" : "text-muted hover:text-white"
           }`}
         >
-          <Volume2 size={14} />
+          <Volume2 size={14} /> Read aloud
         </button>
+        <span className="h-4 w-px bg-white/10" aria-hidden="true" />
         <button
           type="button"
           aria-label="Toggle seamless automation"
           aria-pressed={seamlessMode}
-          title="Seamless automation: verified steps, approvals once per task, resumable"
+          title="Verified multi-step tasks with one approval per task"
           onClick={toggleSeamlessMode}
-          className={`rounded-md px-2 py-1 text-[10px] ${
-            seamlessMode ? "bg-accent/20 text-white" : "text-muted hover:text-white"
+          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] transition-colors ${
+            seamlessMode
+              ? "bg-white/15 text-white ring-1 ring-white/25"
+              : "text-muted hover:bg-white/5 hover:text-white"
           }`}
         >
-          Seamless {seamlessMode ? "on" : "off"}
+          <Sparkles size={13} /> Seamless{" "}
+          <span className="font-semibold">{seamlessMode ? "on" : "off"}</span>
+        </button>
+        <button
+          type="button"
+          aria-label="What is seamless mode?"
+          title="What is seamless mode?"
+          onClick={() => setSeamlessHelp((value) => !value)}
+          className="rounded-md p-1 text-muted hover:text-white"
+        >
+          <Info size={13} />
         </button>
         <button
           type="button"
@@ -795,11 +905,11 @@ export function ChatPanel({
               : "Offline voice"
           }
           onClick={toggleOfflineVoice}
-          className={`rounded-md p-1.5 transition-colors ${
-            offlineVoice ? "bg-accent/15 text-accent" : "text-muted hover:text-white"
+          className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] transition-colors ${
+            offlineVoice ? "bg-white/10 text-white" : "text-muted hover:text-white"
           }`}
         >
-          <Headphones size={14} />
+          <Headphones size={14} /> Offline
         </button>
         {speaking && (
           <button
@@ -808,17 +918,17 @@ export function ChatPanel({
               browserSpeech.cancel();
               setSpeaking(false);
             }}
-            className="text-[10px] text-warning hover:text-white"
+            className="text-[11px] text-muted underline hover:text-white"
           >
             Stop speaking
           </button>
         )}
-        {!browserSpeech.available && (
-          <span className="text-[10px] text-muted/50">voice input unavailable</span>
+        {!browserSpeech.available && !offlineVoice && (
+          <span className="text-[11px] text-muted/50">No voice input available</span>
         )}
       </div>
 
-      <form onSubmit={submit} className="flex shrink-0 items-end gap-2 p-3 pt-1">
+      <form onSubmit={submit} className="flex shrink-0 items-end gap-2 px-4 py-3 pt-1.5">
         <textarea
           id="message"
           name="message"
@@ -827,11 +937,16 @@ export function ChatPanel({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onComposerKeyDown}
-          placeholder="Message your companion…"
-          className="max-h-32 min-h-[38px] flex-1 resize-none rounded-xl border border-line bg-black/20 px-3.5 py-2.5 text-[13px] outline-none transition-colors placeholder:text-muted/50 focus:border-accent/50 focus:bg-black/30"
+          placeholder="Ask anything, or describe a task…"
+          className="max-h-36 min-h-11 flex-1 resize-none rounded-xl border border-line bg-black/30 px-4 py-3 text-sm outline-none transition-colors placeholder:text-muted/50 focus:border-white/40 focus:bg-black/40"
         />
-        <Button type="submit" size="icon" disabled={busy || draft.trim().length === 0} aria-label="Send">
-          <ArrowUp size={16} />
+        <Button
+          type="submit"
+          size="sm"
+          className="h-11 px-4 text-xs"
+          disabled={busy || draft.trim().length === 0}
+        >
+          Send <ArrowUp size={14} />
         </Button>
       </form>
     </section>

@@ -1,17 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
   BrainCircuit,
   CalendarDays,
+  History,
   Link2,
+  MessageSquare,
   MonitorCog,
-  PanelLeftClose,
-  PanelLeftOpen,
   PlugZap,
+  Plus,
+  Search,
   Settings2,
   Smartphone,
-  Sparkles,
   Workflow,
   X,
   type LucideIcon,
@@ -40,19 +41,58 @@ import {
   getShellStatus,
   listConversations,
 } from "@/lib/bridge";
+import { friendlyTitle } from "@/lib/titles";
 import { useUI, type Mode, type Panel } from "@/store/ui";
 
-const PANELS: { id: Panel; label: string; icon: LucideIcon; hint: string }[] = [
-  { id: "activity", label: "Activity", icon: Activity, hint: "Live execution" },
-  { id: "connectors", label: "Connectors", icon: Link2, hint: "Google & accounts" },
-  { id: "memory", label: "Memory", icon: BrainCircuit, hint: "What it remembers" },
-  { id: "system", label: "System", icon: MonitorCog, hint: "This machine" },
-  { id: "mcp", label: "MCP", icon: PlugZap, hint: "Connected tools" },
-  { id: "calendar", label: "Calendar", icon: CalendarDays, hint: "Time & plans" },
-  { id: "automations", label: "Automations", icon: Workflow, hint: "Recurring work" },
-  { id: "mobile", label: "Mobile", icon: Smartphone, hint: "Paired devices" },
-  { id: "settings", label: "Settings", icon: Settings2, hint: "Configuration" },
+interface PanelItem {
+  id: Panel;
+  label: string;
+  icon: LucideIcon;
+  hint: string;
+}
+
+const PANEL_GROUPS: { label: string; items: PanelItem[] }[] = [
+  {
+    label: "Workspace",
+    items: [
+      { id: "activity", label: "Activity", icon: Activity, hint: "What the agent is doing" },
+      { id: "memory", label: "Memory", icon: BrainCircuit, hint: "What it remembers" },
+      { id: "system", label: "System", icon: MonitorCog, hint: "This computer" },
+    ],
+  },
+  {
+    label: "Connections",
+    items: [
+      { id: "connectors", label: "Connectors", icon: Link2, hint: "Google and accounts" },
+      { id: "mcp", label: "MCP servers", icon: PlugZap, hint: "External tools" },
+      { id: "mobile", label: "Mobile", icon: Smartphone, hint: "Paired devices" },
+    ],
+  },
+  {
+    label: "Plan",
+    items: [
+      { id: "calendar", label: "Calendar", icon: CalendarDays, hint: "Time and plans" },
+      { id: "automations", label: "Automations", icon: Workflow, hint: "Recurring work" },
+    ],
+  },
+  {
+    label: "Preferences",
+    items: [
+      { id: "settings", label: "Settings", icon: Settings2, hint: "Models, voice and permissions" },
+    ],
+  },
 ];
+
+const ALL_PANELS = PANEL_GROUPS.flatMap((group) => group.items);
+
+function formatShortDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const today = new Date();
+  return date.toDateString() === today.toDateString()
+    ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
 
 export default function App() {
   const { mode, panel, historyOpen, setMode, setPanel, toggleHistory } = useUI();
@@ -62,6 +102,7 @@ export default function App() {
   const [activeId, setActiveId] = useState<string | undefined>();
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyQuery, setHistoryQuery] = useState("");
 
   useEffect(() => {
     const refresh = () => {
@@ -111,16 +152,39 @@ export default function App() {
     }
   }
 
-  const activePanel = PANELS.find((entry) => entry.id === panel);
+  function startNewConversation() {
+    setActiveId(undefined);
+    setMessages([]);
+    setHistoryError(null);
+    setHistoryQuery("");
+  }
+
+  function openPanel(id: Panel) {
+    // Give the conversation room: history and a workspace panel should not
+    // both steal width on a typical laptop screen.
+    if (panel !== id && historyOpen) toggleHistory();
+    setPanel(id);
+  }
+
+  const activePanel = ALL_PANELS.find((entry) => entry.id === panel);
   const connected = status?.bridge === "connected";
+  const visibleConversations = useMemo(() => {
+    const query = historyQuery.trim().toLowerCase();
+    const list = query
+      ? conversations.filter((item) =>
+          friendlyTitle(item.title).toLowerCase().includes(query),
+        )
+      : conversations;
+    return [...list].reverse();
+  }, [conversations, historyQuery]);
 
   return (
     <div className="app-canvas flex h-screen min-w-0 flex-col overflow-hidden text-soft">
-      <header className="flex h-14 shrink-0 items-center gap-4 border-b border-line/70 px-4">
-        <div className="flex items-center gap-2.5">
-          <CompanionMark size={28} active={connected} />
+      <header className="flex h-16 shrink-0 items-center gap-5 border-b border-line/70 px-5">
+        <div className="flex items-center gap-3">
+          <CompanionMark size={32} active={connected} />
           <div className="leading-tight">
-            <h1 className="brand-text text-[15px] font-semibold tracking-wide">
+            <h1 className="brand-text text-base font-semibold tracking-wide">
               Companion
             </h1>
             <p className="text-[10px] tracking-[0.18em] text-muted uppercase">
@@ -130,7 +194,7 @@ export default function App() {
         </div>
 
         <div
-          className="flex items-center gap-0.5 rounded-lg border border-line bg-black/20 p-0.5"
+          className="flex items-center gap-1 rounded-lg border border-line bg-black/30 p-1"
           role="group"
           aria-label="Operating mode"
         >
@@ -140,14 +204,14 @@ export default function App() {
               type="button"
               aria-pressed={mode === option}
               onClick={() => setMode(option)}
-              className={`relative rounded-md px-3 py-1 text-[11px] font-medium capitalize transition-colors ${
+              className={`relative rounded-md px-3.5 py-1.5 text-xs font-medium capitalize transition-colors ${
                 mode === option ? "text-white" : "text-muted hover:text-soft"
               }`}
             >
               {mode === option && (
                 <motion.span
                   layoutId="mode-pill"
-                  className="absolute inset-0 rounded-md bg-accent/20 ring-1 ring-accent/30"
+                  className="absolute inset-0 rounded-md bg-white/10 ring-1 ring-white/20"
                   transition={{ type: "spring", stiffness: 420, damping: 32 }}
                 />
               )}
@@ -156,28 +220,32 @@ export default function App() {
           ))}
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
-          <Badge tone={connected ? "success" : "warning"}>
+        <div className="ml-auto flex items-center gap-2.5">
+          <Badge tone={connected ? "success" : "warning"} className="text-[11px]">
             <span
-              className={`status-dot h-1.5 w-1.5 rounded-full ${
+              className={`status-dot h-2 w-2 rounded-full ${
                 connected ? "bg-success text-success" : "bg-warning text-warning"
               }`}
             />
             {connected ? "Bridge online" : (statusError ?? "Bridge offline")}
           </Badge>
-          {status && (
-            <span className="hidden text-[10px] text-muted/70 sm:inline">
-              native v{status.version}
-            </span>
-          )}
           <Button
-            variant="ghost"
-            size="icon"
-            onClick={toggleHistory}
-            aria-label={historyOpen ? "Hide conversations" : "Show conversations"}
-            title={historyOpen ? "Hide conversations" : "Show conversations"}
+            variant="outline"
+            size="sm"
+            onClick={startNewConversation}
+            className="text-xs"
           >
-            {historyOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+            <Plus size={14} /> New chat
+          </Button>
+          <Button
+            variant={historyOpen ? "subtle" : "ghost"}
+            size="sm"
+            onClick={toggleHistory}
+            aria-pressed={historyOpen}
+            aria-label={historyOpen ? "Hide conversation history" : "Show conversation history"}
+            className="text-xs"
+          >
+            <History size={14} /> History
           </Button>
         </div>
       </header>
@@ -185,35 +253,59 @@ export default function App() {
       <div className="flex min-h-0 flex-1 gap-2 p-2 pt-0">
         <nav
           aria-label="Workspaces"
-          className="card glass flex w-12 shrink-0 flex-col items-center gap-1 py-2"
+          className="card glass flex w-40 shrink-0 flex-col overflow-hidden"
         >
-          {PANELS.map(({ id, label, icon: Icon }) => {
-            const active = panel === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-label={label}
-                aria-pressed={active}
-                title={label}
-                onClick={() => setPanel(id)}
-                className={`relative grid h-9 w-9 place-items-center rounded-lg transition-colors ${
-                  active ? "text-white" : "text-muted hover:bg-white/5 hover:text-soft"
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="panel-active"
-                    className="absolute inset-0 rounded-lg border border-accent/30 bg-accent/15"
-                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                  />
-                )}
-                <Icon size={16} className="relative z-10" />
-              </button>
-            );
-          })}
-          <div className="mt-auto px-2 text-center text-[9px] leading-tight text-muted/40">
-            v0.1
+          <div className="border-b border-line/60 p-2">
+            <button
+              type="button"
+              onClick={() => setPanel(null)}
+              aria-pressed={panel === null}
+              className={`relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                panel === null
+                  ? "bg-white/10 text-white"
+                  : "text-muted hover:bg-white/5 hover:text-soft"
+              }`}
+            >
+              <MessageSquare size={15} />
+              Conversation
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-2 py-3">
+            {PANEL_GROUPS.map((group) => (
+              <div key={group.label}>
+                <p className="px-2.5 pb-1 text-[9px] font-semibold tracking-[0.14em] text-muted/45 uppercase">
+                  {group.label}
+                </p>
+                <div className="space-y-0.5">
+                  {group.items.map(({ id, label, icon: Icon }) => {
+                    const active = panel === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-current={active ? "page" : undefined}
+                        title={ALL_PANELS.find((item) => item.id === id)?.hint}
+                        onClick={() => openPanel(id)}
+                        className={`relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                          active
+                            ? "bg-white/10 text-white"
+                            : "text-muted hover:bg-white/5 hover:text-soft"
+                        }`}
+                      >
+                        {active && (
+                          <span className="absolute top-1/2 left-0 h-4 w-0.5 -translate-y-1/2 rounded-full bg-white" />
+                        )}
+                        <Icon size={15} className="shrink-0" />
+                        <span className="truncate">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="border-t border-line/60 px-3 py-2 text-[10px] text-muted/40">
+            v0.1 · runs locally
           </div>
         </nav>
 
@@ -221,52 +313,71 @@ export default function App() {
           {historyOpen && (
             <motion.aside
               initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 216, opacity: 1 }}
+              animate={{ width: 248, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={{ type: "spring", stiffness: 380, damping: 36 }}
               className="card glass flex min-w-0 shrink-0 flex-col overflow-hidden"
             >
-              <div className="border-b border-line/60 p-2.5">
+              <div className="shrink-0 space-y-2 border-b border-line/60 p-3">
                 <Button
                   variant="subtle"
                   size="sm"
-                  className="w-full justify-start"
-                  onClick={() => {
-                    setActiveId(undefined);
-                    setMessages([]);
-                    setHistoryError(null);
-                  }}
+                  className="w-full justify-start text-xs"
+                  onClick={startNewConversation}
                 >
-                  <Sparkles size={13} /> New conversation
+                  <Plus size={14} /> New conversation
                 </Button>
+                <div className="relative">
+                  <Search
+                    size={13}
+                    className="absolute top-1/2 left-2.5 -translate-y-1/2 text-muted"
+                  />
+                  <input
+                    type="search"
+                    aria-label="Search conversations"
+                    value={historyQuery}
+                    onChange={(event) => setHistoryQuery(event.target.value)}
+                    placeholder="Search conversations…"
+                    className="h-9 w-full rounded-lg border border-line bg-black/40 pr-2 pl-8 text-xs text-soft outline-none placeholder:text-muted/45 focus:border-white/30"
+                  />
+                </div>
               </div>
               <nav
                 aria-label="Conversation history"
                 className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2"
               >
-                {conversations.length === 0 && (
-                  <p className="px-2 py-6 text-center text-[11px] text-muted/60">
-                    Your conversations will appear here.
+                {visibleConversations.length === 0 && (
+                  <p className="px-2 py-8 text-center text-xs leading-relaxed text-muted/60">
+                    {historyQuery
+                      ? `No conversations match “${historyQuery}”.`
+                      : "No conversations yet. Start one above."}
                   </p>
                 )}
-                {conversations.map((conversation) => (
+                {visibleConversations.map((conversation) => (
                   <button
                     key={conversation.id}
                     type="button"
                     onClick={() => void selectConversation(conversation.id)}
-                    className={`group flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] transition-colors ${
+                    className={`group flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
                       conversation.id === activeId
-                        ? "bg-accent/12 text-white ring-1 ring-accent/20"
+                        ? "bg-white/10 text-white ring-1 ring-white/15"
                         : "text-muted hover:bg-white/5 hover:text-soft"
                     }`}
                   >
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/40 group-hover:bg-accent" />
-                    <span className="truncate">{conversation.title}</span>
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/40 group-hover:bg-white" />
+                    <span className="truncate">
+                      {friendlyTitle(conversation.title) === "New conversation"
+                        ? "Empty chat"
+                        : friendlyTitle(conversation.title)}
+                    </span>
+                    <span className="ml-auto shrink-0 text-[10px] text-muted/40">
+                      {formatShortDate(conversation.updatedAt)}
+                    </span>
                   </button>
                 ))}
               </nav>
               {historyError && (
-                <p role="alert" className="border-t border-line/60 p-2 text-[10px] text-danger">
+                <p role="alert" className="border-t border-line/60 p-2 text-[11px] text-danger">
                   {historyError}
                 </p>
               )}
@@ -288,16 +399,16 @@ export default function App() {
             <motion.aside
               key={activePanel.id}
               initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 324, opacity: 1 }}
+              animate={{ width: 340, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={{ type: "spring", stiffness: 380, damping: 36 }}
               className="card glass flex min-w-0 shrink-0 flex-col overflow-hidden"
             >
-              <div className="flex shrink-0 items-center gap-2 border-b border-line/60 px-3 py-3">
-                <activePanel.icon size={15} className="text-accent" />
+              <div className="flex shrink-0 items-center gap-2.5 border-b border-line/60 px-3.5 py-3.5">
+                <activePanel.icon size={17} className="text-white/70" />
                 <div className="min-w-0 flex-1 leading-tight">
-                  <h2 className="text-xs font-semibold text-white">{activePanel.label}</h2>
-                  <p className="truncate text-[10px] text-muted">{activePanel.hint}</p>
+                  <h2 className="text-sm font-semibold text-white">{activePanel.label}</h2>
+                  <p className="truncate text-[11px] text-muted">{activePanel.hint}</p>
                 </div>
                 <Button
                   variant="ghost"
@@ -306,7 +417,7 @@ export default function App() {
                   onClick={() => setPanel(null)}
                   aria-label="Close panel"
                 >
-                  <X size={14} />
+                  <X size={15} />
                 </Button>
               </div>
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -334,7 +445,6 @@ export default function App() {
           )}
         </AnimatePresence>
       </div>
-
     </div>
   );
 }

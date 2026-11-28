@@ -33,8 +33,8 @@ interface UIState {
 
 export const useUI = create<UIState>((set, get) => ({
   mode: storedMode(),
-  panel: "activity",
-  historyOpen: true,
+  panel: null,
+  historyOpen: false,
   setMode: (mode) => {
     try {
       localStorage.setItem("personal-agent-mode", mode);

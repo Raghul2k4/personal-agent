@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import type {
   AgentSettings,
   AvailableModel,
@@ -34,17 +35,33 @@ function Section({
   title,
   hint,
   children,
+  defaultOpen = false,
+  badge,
 }: {
   title: string;
   hint: string;
   children: ReactNode;
+  defaultOpen?: boolean;
+  badge?: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-line/70 bg-black p-3">
-      <h3 className="text-xs font-medium text-white">{title}</h3>
-      <p className="mb-3 mt-0.5 text-[10px] leading-relaxed text-muted/70">{hint}</p>
-      {children}
-    </section>
+    <details
+      open={defaultOpen}
+      className="group rounded-xl border border-line/70 bg-black [&::-webkit-details-marker]:hidden"
+    >
+      <summary className="flex cursor-pointer list-none items-start gap-2.5 px-3.5 py-3 [&::-webkit-details-marker]:hidden">
+        <ChevronRight
+          size={15}
+          className="mt-0.5 shrink-0 text-muted/60 transition-transform group-open:rotate-90"
+        />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[13px] font-medium text-white">{title}</h3>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-muted/70">{hint}</p>
+        </div>
+        {badge}
+      </summary>
+      <div className="border-t border-line/60 px-3.5 py-3.5">{children}</div>
+    </details>
   );
 }
 
@@ -57,14 +74,14 @@ function Field({
 }) {
   return (
     <label className="block space-y-1.5">
-      <span className="block text-[10px] text-white/50">{label}</span>
+      <span className="block text-[11px] text-white/60">{label}</span>
       {children}
     </label>
   );
 }
 
 const inputClass =
-  "h-8 w-full rounded-md border border-line bg-black px-2.5 text-[11px] text-white outline-none placeholder:text-white/25 focus:border-white/40";
+  "h-9 w-full rounded-md border border-line bg-black px-3 text-xs text-white outline-none placeholder:text-white/25 focus:border-white/40";
 
 export function SettingsPanel() {
   const [settings, setSettings] = useState<AgentSettings | null>(null);
@@ -252,8 +269,39 @@ export function SettingsPanel() {
 
   return (
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-      <Section title="Gateway" hint="Model access for this machine. Keys never enter files or logs.">
-        <dl className="space-y-1.5 text-[11px]">
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-lg border border-line/70 bg-white/[0.02] p-2.5">
+          <p className="text-[11px] tracking-wide text-muted/60 uppercase">Model access</p>
+          <p className="mt-1 text-xs text-white">
+            {localModel?.enabled ? "Local models" : "Cloud gateway"}
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted/70">
+            {localModel?.enabled ? "Works offline" : (settings?.hasApiKey ? "Key configured" : "Key missing")}
+          </p>
+        </div>
+        <div className="rounded-lg border border-line/70 bg-white/[0.02] p-2.5">
+          <p className="text-[11px] tracking-wide text-muted/60 uppercase">Personality</p>
+          <p className="mt-1 truncate text-xs text-white">{personality?.name ?? "…"}</p>
+          <p className="mt-0.5 truncate text-[11px] text-muted/70">
+            {personality?.verbosity ?? "…"} responses
+          </p>
+        </div>
+      </div>
+      <p className="px-1 text-[11px] leading-relaxed text-muted/60">
+        Open a section to change it. Each section saves independently.
+      </p>
+
+      <Section
+        title="Gateway"
+        hint="Model access for this machine. Keys never enter files or logs."
+        defaultOpen
+        badge={
+          <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-muted">
+            {settings?.hasApiKey ? "Ready" : "Needs key"}
+          </span>
+        }
+      >
+        <dl className="space-y-1.5 text-xs">
           <div className="flex justify-between gap-2">
             <dt className="text-muted">Provider</dt>
             <dd className="text-soft">{settings?.provider ?? "…"}</dd>
@@ -277,7 +325,7 @@ export function SettingsPanel() {
               className={inputClass}
             />
           </Field>
-          <Button type="submit" size="xs" disabled={busy || !keyDraft.trim()}>
+          <Button type="submit" size="sm" disabled={busy || !keyDraft.trim()}>
             Save key
           </Button>
         </form>
@@ -342,7 +390,7 @@ export function SettingsPanel() {
                 className={`${inputClass} h-auto resize-none py-1.5`}
               />
             </Field>
-            <Button size="xs" onClick={() => void savePersonality()} disabled={busy}>
+            <Button size="sm" onClick={() => void savePersonality()} disabled={busy}>
               Save personality
             </Button>
           </div>
@@ -384,7 +432,7 @@ export function SettingsPanel() {
                 </select>
               </Field>
             ))}
-            <label className="flex items-center gap-2 text-[10px] text-white/50">
+            <label className="flex items-center gap-2 text-[11px] text-white/50">
               <input
                 type="checkbox"
                 checked={routing.allowPaid}
@@ -395,7 +443,7 @@ export function SettingsPanel() {
               />
               Allow paid models (uses your gateway credits)
             </label>
-            <Button size="xs" onClick={() => void saveRouting()} disabled={busy}>
+            <Button size="sm" onClick={() => void saveRouting()} disabled={busy}>
               Save routing
             </Button>
           </div>
@@ -425,11 +473,11 @@ export function SettingsPanel() {
               className={`${inputClass} h-auto resize-none py-1.5 font-mono`}
             />
           </Field>
-          <Button size="xs" onClick={() => void saveRoots()} disabled={busy}>
+          <Button size="sm" onClick={() => void saveRoots()} disabled={busy}>
             Save file access
           </Button>
           {roots && (
-            <p className="text-[10px] text-white/40">
+            <p className="text-[11px] text-white/40">
               {roots.allowedRoots.length} allowed · {roots.excludedPaths.length} excluded
             </p>
           )}
@@ -506,7 +554,7 @@ export function SettingsPanel() {
                 className={inputClass}
               />
             </Field>
-            <label className="flex items-center gap-2 text-[10px] text-white/50">
+            <label className="flex items-center gap-2 text-[11px] text-white/50">
               <input
                 type="checkbox"
                 checked={scheduling.allowMovingMeetings}
@@ -520,7 +568,7 @@ export function SettingsPanel() {
               />
               Allow scheduling over existing meetings
             </label>
-            <Button size="xs" onClick={() => void saveSchedulingSettings()} disabled={busy}>
+            <Button size="sm" onClick={() => void saveSchedulingSettings()} disabled={busy}>
               Save scheduling
             </Button>
           </div>
@@ -535,7 +583,7 @@ export function SettingsPanel() {
       >
         {localModel ? (
           <div className="space-y-2">
-            <label className="flex items-center gap-2 text-[10px] text-white/50">
+            <label className="flex items-center gap-2 text-[11px] text-white/50">
               <input
                 type="checkbox"
                 checked={localModel.enabled}
@@ -577,19 +625,19 @@ export function SettingsPanel() {
                 </Field>
               ))}
             </div>
-            <Button size="xs" onClick={() => void saveLocalSettings()} disabled={busy}>
+            <Button size="sm" onClick={() => void saveLocalSettings()} disabled={busy}>
               Save local models
             </Button>
 
             <div className="border-t border-line/60 pt-2">
               <div className="mb-2 flex items-center gap-1.5">
-                <span className="text-[10px] text-white/50">Library</span>
+                <span className="text-[11px] text-white/50">Library</span>
                 {["all", "chat", "coding", "vision", "stt", "tts"].map((kind) => (
                   <button
                     key={kind}
                     type="button"
                     onClick={() => setCatalogKind(kind)}
-                    className={`rounded-full border px-1.5 py-0.5 text-[9px] ${
+                    className={`rounded-full border px-1.5 py-0.5 text-[11px] ${
                       catalogKind === kind
                         ? "border-white/30 bg-white/10 text-white"
                         : "border-line text-white/40"
@@ -608,13 +656,13 @@ export function SettingsPanel() {
                       className="flex items-center gap-2 rounded-md border border-line/60 p-1.5"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[10px] text-white/80">
+                        <p className="truncate text-[11px] text-white/80">
                           {item.label}
                           {item.mobileOk && (
-                            <span className="ml-1 text-[9px] text-success">mobile</span>
+                            <span className="ml-1 text-[11px] text-success">mobile</span>
                           )}
                         </p>
-                        <p className="truncate text-[9px] text-white/35">
+                        <p className="truncate text-[11px] text-white/35">
                           {item.description} · {item.sizeB}B
                         </p>
                       </div>
@@ -623,7 +671,7 @@ export function SettingsPanel() {
                           type="button"
                           onClick={() => void deleteModelFile(item.name)}
                           disabled={catalogBusy === item.name}
-                          className="text-[9px] text-white/40 hover:text-danger"
+                          className="text-[11px] text-white/40 hover:text-danger"
                         >
                           remove
                         </button>
@@ -632,7 +680,7 @@ export function SettingsPanel() {
                           type="button"
                           onClick={() => void downloadModel(item.name)}
                           disabled={catalogBusy === item.name}
-                          className="text-[9px] text-accent hover:text-white"
+                          className="text-[11px] text-accent hover:text-white"
                         >
                           {catalogBusy === item.name ? "..." : "download"}
                         </button>

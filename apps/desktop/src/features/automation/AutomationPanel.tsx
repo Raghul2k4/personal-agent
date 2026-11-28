@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
 import type { AutomationRecord, NotificationRecord } from "@personal-agent/contracts";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,6 +43,9 @@ const ACTION_LABELS: Record<ActionKind, string> = {
   tool:      "Run a tool (open URL, app, command…)",
   prompt:    "Ask the AI",
 };
+
+const fieldClass =
+  "w-full rounded-lg border border-line bg-black/40 px-3 py-2 text-xs text-soft outline-none placeholder:text-muted/50 focus:border-white/40";
 
 const TOOL_PRESETS: { label: string; tool: string; args: Record<string, string> }[] = [
   { label: "Open YouTube",     tool: "open_url",           args: { target: "youtube" } },
@@ -211,13 +215,21 @@ export function AutomationPanel() {
     <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="automation-panel">
 
       {/* ── Add automation ── */}
-      <button
+      <Button
         type="button"
-        className="mb-3 w-full text-left text-[11px] uppercase tracking-wide text-accent hover:underline"
+        variant={adding ? "subtle" : "outline"}
+        size="sm"
+        className="mb-3 w-full text-xs"
         onClick={() => setAdding((v) => !v)}
       >
-        {adding ? "▾ Cancel" : "＋ New automation"}
-      </button>
+        {adding ? "Cancel" : <><Plus size={14} /> New automation</>}
+      </Button>
+      {!adding && (
+        <p className="mb-4 text-[11px] leading-relaxed text-muted/60">
+          Automations run a task on a schedule or when something changes. Everything
+          stays on this computer and can be paused at any time.
+        </p>
+      )}
 
       {adding && (
         <div className="mb-4 space-y-2 rounded-md border border-line/60 p-3">
@@ -228,16 +240,16 @@ export function AutomationPanel() {
             value={form.name}
             onChange={(e) => set("name", e.target.value)}
             placeholder="Name (e.g. Morning brief)"
-            className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
+            className={fieldClass}
           />
 
           {/* ── trigger ── */}
-          <p className="text-[10px] uppercase tracking-wide text-muted">Trigger</p>
+          <p className="text-[11px] font-semibold tracking-wide text-white/70">When should it run?</p>
           <select
             aria-label="Trigger kind"
             value={form.triggerKind}
             onChange={(e) => onTriggerKindChange(e.target.value as TriggerKind)}
-            className="w-full rounded border border-white/15 bg-neutral-900 px-2 py-1 text-xs outline-none"
+            className={fieldClass}
           >
             {(Object.keys(TRIGGER_LABELS) as TriggerKind[]).map((k) => (
               <option key={k} value={k}>{TRIGGER_LABELS[k]}</option>
@@ -248,17 +260,17 @@ export function AutomationPanel() {
             value={form.triggerValue}
             onChange={(e) => set("triggerValue", e.target.value)}
             placeholder={triggerHint(form.triggerKind)}
-            className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
+            className={fieldClass}
           />
-          <p className="text-[10px] text-muted">{triggerHint(form.triggerKind)}</p>
+          <p className="text-[11px] text-muted/70">{triggerHint(form.triggerKind)}</p>
 
           {/* ── action ── */}
-          <p className="text-[10px] uppercase tracking-wide text-muted">Action</p>
+          <p className="text-[11px] font-semibold tracking-wide text-white/70">What should it do?</p>
           <select
             aria-label="Action kind"
             value={form.actionKind}
             onChange={(e) => set("actionKind", e.target.value as ActionKind)}
-            className="w-full rounded border border-white/15 bg-neutral-900 px-2 py-1 text-xs outline-none"
+            className={fieldClass}
           >
             {(Object.keys(ACTION_LABELS) as ActionKind[]).map((k) => (
               <option key={k} value={k}>{ACTION_LABELS[k]}</option>
@@ -272,7 +284,7 @@ export function AutomationPanel() {
               value={form.actionValue}
               onChange={(e) => set("actionValue", e.target.value)}
               placeholder="Notification message…"
-              className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
+              className={fieldClass}
             />
           )}
 
@@ -283,21 +295,21 @@ export function AutomationPanel() {
               onChange={(e) => set("actionValue", e.target.value)}
               placeholder="What should the AI do? (e.g. Summarise my emails)"
               rows={3}
-              className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
+              className={fieldClass}
             />
           )}
 
           {form.actionKind === "tool" && (
             <div className="space-y-1">
               {/* quick presets */}
-              <p className="text-[10px] text-muted">Quick presets</p>
+              <p className="text-[11px] text-muted">Quick presets</p>
               <div className="flex flex-wrap gap-1">
                 {TOOL_PRESETS.map((p, i) => (
                   <button
                     key={i}
                     type="button"
                     onClick={() => applyPreset(i)}
-                    className="rounded bg-white/[0.06] px-2 py-0.5 text-[10px] text-soft hover:bg-white/10"
+                    className="rounded bg-white/[0.06] px-2 py-0.5 text-[11px] text-soft hover:bg-white/10"
                   >
                     {p.label}
                   </button>
@@ -309,7 +321,7 @@ export function AutomationPanel() {
                 value={form.toolName}
                 onChange={(e) => set("toolName", e.target.value)}
                 placeholder="Tool name (e.g. open_url)"
-                className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
+                className={fieldClass}
               />
               {/* tool args */}
               <textarea
@@ -318,9 +330,9 @@ export function AutomationPanel() {
                 onChange={(e) => set("toolArgs", e.target.value)}
                 placeholder={'{"target":"youtube"}'}
                 rows={2}
-                className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 font-mono text-xs outline-none"
+                className={`${fieldClass} font-mono`}
               />
-              <p className="text-[10px] text-muted">
+              <p className="text-[11px] text-muted">
                 Available tools: open_url, launch_application, run_terminal, system_status, search_files
               </p>
             </div>
@@ -337,7 +349,9 @@ export function AutomationPanel() {
         Automations
       </h3>
       {automations.length === 0 && (
-        <p className="text-xs text-muted">No automations yet. Add one above.</p>
+        <p className="rounded-lg border border-dashed border-line/70 p-3 text-xs leading-relaxed text-muted/60">
+          No automations yet. Use “New automation” above to create one.
+        </p>
       )}
       <ul className="space-y-2">
         {automations.map((item) => (
@@ -345,11 +359,11 @@ export function AutomationPanel() {
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <span className="block truncate font-medium text-soft">{item.name}</span>
-                <span className="block text-[10px] text-muted">
+                <span className="block text-[11px] text-muted">
                   {describeTrigger(item)} → {describeAction(item)}
                 </span>
               </div>
-              <span className={`shrink-0 text-[10px] ${
+              <span className={`shrink-0 text-[11px] ${
                 item.enabled ? "text-green-400/70" : "text-muted"
               }`}>
                 {item.enabled ? item.status : "paused"}
@@ -359,21 +373,21 @@ export function AutomationPanel() {
               <button
                 type="button"
                 onClick={() => void toggle(item)}
-                className="text-[10px] text-accent hover:underline"
+                className="text-[11px] text-accent hover:underline"
               >
                 {item.enabled ? "Pause" : "Resume"}
               </button>
               <button
                 type="button"
                 onClick={() => void runNow(item)}
-                className="text-[10px] text-muted hover:underline"
+                className="text-[11px] text-muted hover:underline"
               >
                 Run now
               </button>
               <button
                 type="button"
                 onClick={() => void remove(item)}
-                className="text-[10px] text-danger/70 hover:text-danger"
+                className="text-[11px] text-danger/70 hover:text-danger"
               >
                 Delete
               </button>
@@ -396,15 +410,15 @@ export function AutomationPanel() {
             className="flex items-start justify-between rounded-md border border-line/60 p-2 text-xs"
           >
             <div className="min-w-0">
-              <span className="block text-[10px] text-accent/80">{n.kind}</span>
+              <span className="block text-[11px] text-accent/80">{n.kind}</span>
               <span className="block truncate text-soft">{n.title}</span>
-              <span className="block truncate text-[10px] text-muted">{n.body}</span>
+              <span className="block truncate text-[11px] text-muted">{n.body}</span>
             </div>
             <button
               type="button"
               aria-label="Dismiss"
               onClick={() => void deleteNotification(n.id).then(refresh)}
-              className="ml-2 shrink-0 text-[10px] text-muted hover:text-white"
+              className="ml-2 shrink-0 text-[11px] text-muted hover:text-white"
             >
               ✕
             </button>
@@ -413,7 +427,7 @@ export function AutomationPanel() {
       </ul>
 
       {error && (
-        <p role="alert" className="mt-3 text-[10px] text-danger">{error}</p>
+        <p role="alert" className="mt-3 text-[11px] text-danger">{error}</p>
       )}
     </div>
   );

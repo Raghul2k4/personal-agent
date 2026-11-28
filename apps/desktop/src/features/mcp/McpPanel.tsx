@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { MCPServerSummary, MCPToolSummary } from "@personal-agent/contracts";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   addMcpServer,
@@ -10,6 +11,19 @@ import {
   setMcpTool,
   testMcpServer,
 } from "@/lib/bridge";
+
+const inputClass =
+  "h-9 w-full rounded-lg border border-line bg-black/40 px-3 text-xs text-soft outline-none placeholder:text-muted/50 focus:border-white/40";
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block space-y-1">
+      <span className="block text-[11px] text-white/60">{label}</span>
+      {children}
+      {hint && <span className="block text-[11px] text-muted/60">{hint}</span>}
+    </label>
+  );
+}
 
 export function McpPanel() {
   const [servers, setServers] = useState<MCPServerSummary[]>([]);
@@ -34,11 +48,7 @@ export function McpPanel() {
 
   async function add() {
     try {
-      await addMcpServer(
-        name.trim(),
-        command.trim(),
-        args.split(/\s+/).filter(Boolean),
-      );
+      await addMcpServer(name.trim(), command.trim(), args.split(/\s+/).filter(Boolean));
       setName("");
       setCommand("");
       setArgs("");
@@ -77,72 +87,82 @@ export function McpPanel() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="mcp-panel">
-      <div className="space-y-1">
-        <input
-          aria-label="Server name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="Server name"
-          className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
-        />
-        <input
-          aria-label="Command"
-          value={command}
-          onChange={(event) => setCommand(event.target.value)}
-          placeholder="python"
-          className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
-        />
-        <input
-          aria-label="Arguments"
-          value={args}
-          onChange={(event) => setArgs(event.target.value)}
-          placeholder="-m my_mcp_server"
-          className="w-full rounded border border-white/15 bg-white/[0.04] px-2 py-1 text-xs outline-none"
-        />
-        <Button
-          size="sm"
-          className="w-full"
-          disabled={!name.trim() || !command.trim()}
-          onClick={() => void add()}
-        >
-          Add server
-        </Button>
-      </div>
+      <details open className="group rounded-xl border border-line/70 bg-white/[0.02] p-3">
+        <summary className="cursor-pointer list-none text-xs font-medium text-white [&::-webkit-details-marker]:hidden">
+          Add a local MCP server
+        </summary>
+        <p className="mt-2 text-[11px] leading-relaxed text-muted/70">
+          The server runs as a child process on this computer. Test it to discover its tools.
+        </p>
+        <div className="mt-3 space-y-3">
+          <Field label="Server name" hint="A short name you will recognize, e.g. filesystem">
+            <input
+              aria-label="Server name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="filesystem"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Command" hint="The executable to launch, e.g. python or npx">
+            <input
+              aria-label="Command"
+              value={command}
+              onChange={(event) => setCommand(event.target.value)}
+              placeholder="python"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Arguments" hint="Space-separated arguments, e.g. -m my_mcp_server">
+            <input
+              aria-label="Arguments"
+              value={args}
+              onChange={(event) => setArgs(event.target.value)}
+              placeholder="-m my_mcp_server"
+              className={inputClass}
+            />
+          </Field>
+          <Button
+            size="sm"
+            className="w-full"
+            disabled={!name.trim() || !command.trim()}
+            onClick={() => void add()}
+          >
+            Add server
+          </Button>
+        </div>
+      </details>
 
-      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-muted">
+      <h3 className="mb-2 mt-5 text-[10px] font-semibold tracking-[0.12em] text-muted/60 uppercase">
         Servers
       </h3>
       {servers.length === 0 && (
-        <p className="text-xs text-muted">No MCP servers configured.</p>
+        <p className="rounded-lg border border-dashed border-line/70 p-3 text-xs leading-relaxed text-muted/60">
+          No MCP servers configured. Add one above to give the agent more tools.
+        </p>
       )}
       <ul className="space-y-2">
         {servers.map((server) => (
-          <li key={server.id} className="rounded-md border border-line/60 p-2 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-soft">{server.name}</span>
-              <span className="text-[10px] text-muted">{server.status}</span>
+          <li key={server.id} className="rounded-lg border border-line/70 p-3">
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-xs text-white/85">{server.name}</span>
+              <Badge tone={server.status === "connected" ? "success" : "neutral"} className="text-[10px]">
+                {server.status}
+              </Badge>
             </div>
-            <p className="truncate text-[10px] text-muted">
+            <p className="mt-1 truncate font-mono text-[11px] text-muted/60">
               {server.command} {server.args.join(" ")}
             </p>
-            <div className="mt-1 flex gap-2">
-              <button
-                type="button"
-                onClick={() => void test(server.id)}
-                className="text-[10px] text-accent hover:underline"
-              >
-                Test
-              </button>
-              <button
-                type="button"
-                onClick={() => void remove(server.id)}
-                className="text-[10px] text-danger/70 hover:text-danger"
-              >
+            <div className="mt-2 flex gap-2">
+              <Button size="xs" variant="outline" onClick={() => void test(server.id)}>
+                Test & discover
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => void remove(server.id)}>
                 Remove
-              </button>
+              </Button>
             </div>
             {server.lastError && (
-              <p className="mt-1 truncate text-[10px] text-danger" title={server.lastError}>
+              <p className="mt-2 break-words text-[11px] text-danger" title={server.lastError}>
                 {server.lastError}
               </p>
             )}
@@ -150,14 +170,18 @@ export function McpPanel() {
         ))}
       </ul>
 
-      <h3 className="mb-1 mt-4 text-[11px] uppercase tracking-wide text-muted">Tools</h3>
+      <h3 className="mb-2 mt-5 text-[10px] font-semibold tracking-[0.12em] text-muted/60 uppercase">
+        Tools · {tools.length}
+      </h3>
       {tools.length === 0 && (
-        <p className="text-xs text-muted">Test a server to discover its tools.</p>
+        <p className="rounded-lg border border-dashed border-line/70 p-3 text-xs leading-relaxed text-muted/60">
+          Test a server to discover its tools. You can enable or disable each one here.
+        </p>
       )}
       <ul className="space-y-1">
         {tools.map((tool) => (
-          <li key={tool.id} className="flex items-center justify-between text-xs">
-            <span className="truncate text-soft" title={tool.description}>
+          <li key={tool.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-white/[0.04]">
+            <span className="min-w-0 flex-1 truncate text-white/75" title={tool.description}>
               {tool.name}
             </span>
             <input
@@ -165,13 +189,13 @@ export function McpPanel() {
               type="checkbox"
               checked={tool.enabled}
               onChange={(event) => void toggle(tool, event.target.checked)}
-              className="h-3 w-3 accent-[var(--color-accent)]"
+              className="h-3.5 w-3.5 accent-white"
             />
           </li>
         ))}
       </ul>
       {error && (
-        <p role="alert" className="mt-3 text-[10px] text-danger">
+        <p role="alert" className="mt-3 break-words text-xs text-danger">
           {error}
         </p>
       )}
