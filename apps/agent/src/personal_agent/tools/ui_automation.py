@@ -622,22 +622,16 @@ def _run(action: str, args: dict[str, object]) -> str:
 
 
 def _run_on_com_thread(action: str, args: dict[str, object]) -> str:
-    """Run one UI Automation call on a thread with COM initialised.
+    """Run one UI Automation call on the engine's dedicated STA thread.
 
-    ``uiautomation`` is a COM client. A worker thread without ``CoInitialize``
-    silently fails to load UIAutomationCore and returns an empty tree, which is
-    indistinguishable from "the app exposes nothing". Every call therefore runs
-    with COM set up, and the COM state is torn down again afterwards.
+    COM objects and UIA elements are apartment-affine. Initializing COM on an
+    arbitrary thread-pool worker silently returned empty trees; the shared
+    engine keeps one STA thread alive for the whole process and serializes
+    every call onto it.
     """
-    try:
-        import pythoncom
-    except ImportError:
-        return _run(action, args)
-    pythoncom.CoInitialize()
-    try:
-        return _run(action, args)
-    finally:
-        pythoncom.CoUninitialize()
+    from personal_agent.tools.desktop_engine import DESKTOP_ENGINE
+
+    return DESKTOP_ENGINE.submit(lambda: _run(action, args))
 
 
 class UIAutomationTool(Tool):

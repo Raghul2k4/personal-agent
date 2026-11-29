@@ -5,6 +5,15 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Changed (STA desktop engine, 2026-11-29)
+
+- UI Automation now runs on one dedicated STA thread with process-wide
+  per-monitor DPI awareness, replacing per-call COM init/teardown on arbitrary
+  worker threads. Jobs are serialized, exceptions are contained, and COM is
+  initialized once and uninitialized only at shutdown.
+- Added `docs/GITHUB_REFERENCES.md` recording source-level patterns borrowed
+  from `deploymenttheory/windows-mcp-server` and `tigerless-labs/agent-memory`.
+
 ### Changed (model routing, 2026-11-29)
 
 - Default conversation/planning/coding model is now `reflection/beam-free`

@@ -304,6 +304,8 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-11-28 | `pytest -q` + `ruff check src tests` after desktop-control repair | 192 passed; Ruff clean |
 | 2026-11-28 | Live `/chat/stream`: app catalogue, launch, UI type + verified readback | `list_installed_apps` found WhatsApp; Notepad `set_text` verified; task `succeeded` with no stale replay |
 | 2026-11-28 | Live WhatsApp reply | typed `Hey! Just saw this - what's up?` into Ayshi Rahman's chat, pressed Enter, verified in the conversation (6:51 pm, double-check marks) |
+| 2026-11-29 | `pytest -q` + `ruff check src tests` after STA refactor | 197 passed; Ruff clean |
+| 2026-11-29 | Live `/chat/stream` STA check | Notepad launched, `set_text` verified by readback (`STA engine works`), task `succeeded` |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".
