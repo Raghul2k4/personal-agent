@@ -74,6 +74,21 @@ def test_resolve_app_entry_uses_catalog_for_store_apps(
     assert resolve_app_entry("whatsapp --evil") is None
 
 
+def test_stale_allowlist_falls_back_to_catalog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "personal_agent.tools.launch_app._locate", lambda candidate: candidate
+    )
+    monkeypatch.setattr(
+        "personal_agent.tools.launch_app.find_app",
+        lambda name: APPS[0] if name.lower() == "spotify" else None,
+    )
+    entry = resolve_app_entry("spotify")
+    assert entry is not None
+    assert entry.kind == "uwp"
+
+
 def test_launch_tool_reports_window_title(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "personal_agent.tools.launch_app.find_app",

@@ -60,6 +60,7 @@ BUILTIN_DIRS = [
         "Chrome",
         "Application",
     ),
+    os.environ.get("APPDATA", ""),  # Roaming: Spotify, Telegram, Discord live here
     os.environ.get("LOCALAPPDATA", ""),
 ]
 
@@ -179,7 +180,12 @@ def resolve_app_entry(app: str) -> InstalledApp | None:
     if executable:
         if not executable.lower().endswith(".exe"):
             return None
-        return InstalledApp(app.strip(), _locate(executable), "exe")
+        located = _locate(executable)
+        # Registry entries are absolute paths and are trusted as given; a bare
+        # name the allowlist could not locate is stale, so try the catalog.
+        if os.path.isabs(located) or os.path.isfile(located):
+            return InstalledApp(app.strip(), located, "exe")
+        return find_app(app)
 
     # Finally consult the real installed-app catalog (Start Menu + Store apps).
     return find_app(app)
