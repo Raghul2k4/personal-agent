@@ -411,7 +411,11 @@ def create_app() -> FastAPI:
                     free=free,
                 )
             )
-        return records[:200]
+        # The gateway exposes hundreds of models. Keep every free model in the
+        # picker (Beam is far down the list) and only then fill with paid ones.
+        free_models = [record for record in records if record.free]
+        paid_models = [record for record in records if not record.free]
+        return (free_models + paid_models)[:200]
 
     @app.get("/connectors/google/status", dependencies=[Depends(verify_token)])
     def connector_google_status() -> GoogleConnectorStatus:

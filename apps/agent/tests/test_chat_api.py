@@ -136,6 +136,42 @@ def test_health_is_public(client: TestClient) -> None:
     assert health["provider"]
 
 
+def test_available_models_keeps_free_models_in_the_picker(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Beam sits far down the gateway list; truncation must not hide it."""
+
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, object]:
+            models = [
+                {
+                    "id": f"paid/model-{index}",
+                    "name": f"Paid {index}",
+                    "pricing": {"prompt": "0.001", "completion": "0.002"},
+                }
+                for index in range(250)
+            ]
+            models.append(
+                {
+                    "id": "reflection/beam-free",
+                    "name": "Reflection: Beam 1.0 (Free)",
+                    "pricing": {"prompt": "0", "completion": "0"},
+                }
+            )
+            return {"data": models}
+
+    monkeypatch.setattr("personal_agent.api.app.get_kilo_key", lambda: "test-key")
+    monkeypatch.setattr(
+        "personal_agent.api.app.httpx.get", lambda *args, **kwargs: FakeResponse()
+    )
+    body = client.get("/settings/models/available", headers=_auth()).json()
+    assert any(model["id"] == "reflection/beam-free" for model in body)
+    assert len(body) == 200
+
+
 def test_stream_emits_typed_sse_frames(client: TestClient) -> None:
     conversation_id = _seed_conversation(client)
     with client.stream(

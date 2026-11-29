@@ -15,8 +15,9 @@ LOCAL_MODEL_KEY = "local_model"
 ROOTS_KEY = "allowed_roots"
 EXCLUDED_KEY = "excluded_paths"
 
-# The gateway's free vision model (zero prompt/completion pricing). Kept as a
-# constant so the UI, defaults and tests cannot drift from the real model id.
+# Free gateway models. Beam is the default text model (reasoning + tool calling);
+# vision stays on the dedicated VL model because Beam is text-only.
+TEXT_MODEL = "reflection/beam-free"
 VISION_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 VISION_ALIASES = {
     "nvidia/nemotron3.5 super vl",
@@ -64,9 +65,9 @@ class SchedulingSettings:
 
 @dataclass(frozen=True)
 class ModelRouting:
-    conversation: str = "kilo-auto/free"
-    planning: str = "kilo-auto/free"
-    coding: str = "kilo-auto/free"
+    conversation: str = TEXT_MODEL
+    planning: str = TEXT_MODEL
+    coding: str = TEXT_MODEL
     vision: str = VISION_MODEL
     allow_paid: bool = False
 

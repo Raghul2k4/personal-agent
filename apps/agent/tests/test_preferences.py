@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from personal_agent.preferences import (
+    TEXT_MODEL,
     VISION_MODEL,
     ModelRouting,
     Personality,
@@ -44,7 +45,7 @@ def test_personality_roundtrip_and_prompt() -> None:
 
 
 def test_model_routing_roundtrip() -> None:
-    assert get_models().conversation == "kilo-auto/free"
+    assert get_models().conversation == TEXT_MODEL
     assert get_models().vision == VISION_MODEL
     routing = ModelRouting(
         conversation="kilo-auto/efficient",

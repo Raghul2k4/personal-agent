@@ -5,6 +5,14 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Changed (model routing, 2026-11-29)
+
+- Default conversation/planning/coding model is now `reflection/beam-free`
+  (Reflection Beam 1.0, free, reasoning + tool calling) instead of
+  `kilo-auto/free`; vision remains on the dedicated free VL model.
+- The model picker now keeps every free gateway model before truncating, so
+  Beam is no longer hidden behind 200 paid entries.
+
 ### Fixed (desktop control, 2026-11-28)
 
 - Installed-app catalog (`Get-StartApps` + Start Menu shortcuts) with a new
