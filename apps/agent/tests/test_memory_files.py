@@ -170,6 +170,13 @@ def test_ranking_survives_fts_failure(
                 finally:
                     real.close()
 
+            def executemany(self, query: str, rows: object) -> None:
+                real = memory_index.connect()
+                try:
+                    real.executemany(query, rows)
+                finally:
+                    real.close()
+
         return FakeConnection()
 
     monkeypatch.setattr(memory_index, "session", fake_session)

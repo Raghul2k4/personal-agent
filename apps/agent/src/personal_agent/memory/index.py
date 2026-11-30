@@ -216,12 +216,26 @@ def search(query: str, limit: int = 20) -> list[tuple[files.MemoryFile, float]]:
         if score > 0:
             results.append((record, score))
     results.sort(key=lambda item: item[1], reverse=True)
-    return results[: max(1, limit)]
+    selected = results[: max(1, limit)]
+    log_access([record.id for record, _ in selected], query)
+    return selected
 
 
-def log_access(identifier: str, query: str) -> None:
+def access_counts() -> dict[str, int]:
+    """Number of times each memory was returned by retrieval."""
     with session() as connection:
-        connection.execute(
+        rows = connection.execute(
+            "SELECT id, COUNT(*) AS hits FROM access_log GROUP BY id"
+        ).fetchall()
+    return {str(row["id"]): int(row["hits"]) for row in rows}
+
+
+def log_access(identifiers: list[str], query: str) -> None:
+    if not identifiers:
+        return
+    stamp = files.now()
+    with session() as connection:
+        connection.executemany(
             "INSERT INTO access_log(at, id, query) VALUES (?, ?, ?)",
-            (files.now(), identifier, query),
+            [(stamp, identifier, query) for identifier in identifiers],
         )

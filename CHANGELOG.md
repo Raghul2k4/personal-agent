@@ -5,6 +5,14 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (MEM-2 Manage layer, 2026-11-30)
+
+- Sleep-time Manage pass settles access-log counts into memory weights and
+  writes consolidation/expiry **proposals**; it never invalidates truth
+  unattended. Only explicit approval applies a proposal, with supersede chains
+  preserved and per-sleep caps.
+- Retrieval now logs which memories were returned, giving Manage a real signal.
+
 ### Added (MEM-1 memory migration + RRF, 2026-11-30)
 
 - One-time migration turns legacy database-only `memories` rows into Markdown

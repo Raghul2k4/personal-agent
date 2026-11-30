@@ -259,6 +259,20 @@ def update(
     return updated
 
 
+def reweigh(identifier: str, weight: float) -> MemoryFile | None:
+    """Manage-only batch update of the weight frontmatter field."""
+    record = get(identifier)
+    if record is None or not record.active:
+        return None
+    updated = replace(record, weight=float(weight), updated_at=now())
+    path = _path(updated)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(serialize(updated), encoding="utf-8")
+    temporary.replace(path)
+    return updated
+
+
 def invalidate(identifier: str, *, superseded_by: str | None = None) -> MemoryFile | None:
     """Mark a memory invalid and move it to the archive (no physical erasure)."""
     record = get(identifier)
