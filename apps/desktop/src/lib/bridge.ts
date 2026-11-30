@@ -33,6 +33,8 @@ import type {
   GoogleConnectorStatus,
   MCPServerSummary,
   MCPToolSummary,
+  ManageSleepReport,
+  MemoryProposalRecord,
   MemoryRecord,
   MessageRecord,
   MobileDeviceSummary,
@@ -168,6 +170,23 @@ async function bridge<T>(
       });
     case "delete_memory":
       return http<T>(`/memories/${args.memoryId}`, { method: "DELETE" });
+    case "supersede_memory":
+      return http<T>(`/memories/${args.memoryId}/supersede`, {
+        method: "POST",
+        body: JSON.stringify({ content: args.content }),
+      });
+    case "list_memory_proposals":
+      return http<T>("/memories/proposals");
+    case "manage_sleep":
+      return http<T>("/memories/manage/sleep", { method: "POST" });
+    case "approve_memory_proposal":
+      return http<T>(`/memories/proposals/${args.proposalId}/approve`, {
+        method: "POST",
+      });
+    case "reject_memory_proposal":
+      return http<T>(`/memories/proposals/${args.proposalId}/reject`, {
+        method: "POST",
+      });
     case "google_connector_status":
       return http<T>("/connectors/google/status");
     case "google_set_client_id":
@@ -656,6 +675,29 @@ export function updateMemory(
 
 export function deleteMemory(memoryId: string): Promise<void> {
   return bridge<void>("delete_memory", { memoryId });
+}
+
+export function supersedeMemory(
+  memoryId: string,
+  content: string,
+): Promise<MemoryRecord> {
+  return bridge<MemoryRecord>("supersede_memory", { memoryId, content });
+}
+
+export function listMemoryProposals(): Promise<MemoryProposalRecord[]> {
+  return bridge<MemoryProposalRecord[]>("list_memory_proposals");
+}
+
+export function manageSleep(): Promise<ManageSleepReport> {
+  return bridge<ManageSleepReport>("manage_sleep");
+}
+
+export function approveMemoryProposal(proposalId: string): Promise<void> {
+  return bridge<void>("approve_memory_proposal", { proposalId });
+}
+
+export function rejectMemoryProposal(proposalId: string): Promise<void> {
+  return bridge<void>("reject_memory_proposal", { proposalId });
 }
 
 export function listTasks(): Promise<TaskSummary[]> {

@@ -5,6 +5,14 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (MEM-3 memory UI, 2026-11-30)
+
+- Memory panel now supports reviewed replacement (supersede), running a Manage
+  check, and approving or rejecting Manage proposals.
+- New bridge endpoints: `POST /memories/{id}/supersede`, `GET
+  /memories/proposals`, `POST /memories/manage/sleep`, and proposal
+  approve/reject. Mirrored in the TypeScript contract and Tauri commands.
+
 ### Added (MEM-2 Manage layer, 2026-11-30)
 
 - Sleep-time Manage pass settles access-log counts into memory weights and

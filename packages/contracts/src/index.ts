@@ -265,6 +265,23 @@ export interface MemoryRecord {
   updatedAt: string;
 }
 
+/** A Manage-layer change waiting for human approval. */
+export interface MemoryProposalRecord {
+  id: string;
+  kind: "consolidate" | "expire";
+  keepId: string;
+  duplicateIds: string[];
+  reason: string;
+  createdAt: string;
+}
+
+/** What an unattended Manage pass did; it never invalidates truth. */
+export interface ManageSleepReport {
+  weightsSettled: number;
+  consolidationProposals: number;
+  expiryProposals: number;
+}
+
 export type TaskStatus =
   | "pending"
   | "running"

@@ -121,6 +121,6 @@ published benchmark numbers are for the hosted platform, not OSS.
 5. **Done** — `CHANGELOG.md` and `docs/SEAMLESS_AUTOMATION.md` updated.
 
 ### Phase 4 memory
-MEM-0, MEM-1 and MEM-2 implemented 2026-11-30. Apply the nine invariants above
-when implementing the memory layer. Keep it local-first and separate from raw
-conversation history.
+MEM-0, MEM-1, MEM-2 and MEM-3 implemented 2026-11-30. Apply the nine invariants
+above when implementing the memory layer. Keep it local-first and separate from
+raw conversation history.

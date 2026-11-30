@@ -1,28 +1,43 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, Search, Trash2 } from "lucide-react";
-import type { MemoryRecord } from "@personal-agent/contracts";
+import { GitBranch, Pencil, Search, Trash2 } from "lucide-react";
+import type {
+  MemoryProposalRecord,
+  MemoryRecord,
+} from "@personal-agent/contracts";
 
 import { Button } from "@/components/ui/button";
 import {
+  approveMemoryProposal,
   deleteMemory,
   listMemories,
+  listMemoryProposals,
+  manageSleep,
+  rejectMemoryProposal,
   subscribeChatEvents,
+  supersedeMemory,
   updateMemory,
 } from "@/lib/bridge";
 
 export function MemoryPanel() {
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
+  const [proposals, setProposals] = useState<MemoryProposalRecord[]>([]);
+  const [status, setStatus] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingMode, setEditingMode] = useState<"edit" | "supersede">("edit");
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   async function refresh() {
     try {
-      const list = await listMemories();
+      const [list, pending] = await Promise.all([
+        listMemories(),
+        listMemoryProposals(),
+      ]);
       setMemories(list);
+      setProposals(pending);
       setError(null);
     } catch (cause) {
       setError(String(cause));
@@ -64,8 +79,34 @@ export function MemoryPanel() {
 
   async function save(id: string) {
     try {
-      await updateMemory(id, draft);
+      if (editingMode === "supersede") {
+        await supersedeMemory(id, draft);
+      } else {
+        await updateMemory(id, draft);
+      }
       setEditingId(null);
+      await refresh();
+    } catch (cause) {
+      setError(String(cause));
+    }
+  }
+
+  async function runManage() {
+    try {
+      const report = await manageSleep();
+      setStatus(
+        `Checked: ${report.weightsSettled} weights, ${report.consolidationProposals} consolidation, ${report.expiryProposals} expiry proposals.`,
+      );
+      await refresh();
+    } catch (cause) {
+      setError(String(cause));
+    }
+  }
+
+  async function decideProposal(id: string, approve: boolean) {
+    try {
+      if (approve) await approveMemoryProposal(id);
+      else await rejectMemoryProposal(id);
       await refresh();
     } catch (cause) {
       setError(String(cause));
@@ -114,6 +155,52 @@ export function MemoryPanel() {
             </button>
           ))}
         </div>
+        <div className="flex items-center gap-2 rounded-md border border-line/60 bg-white/[0.02] p-1.5">
+          <button
+            type="button"
+            aria-label="Run memory check"
+            onClick={() => void runManage()}
+            className="rounded border border-line px-2 py-1 text-[10px] text-muted hover:border-white/30 hover:text-white"
+          >
+            Run check
+          </button>
+          <span className="text-[10px] text-muted/60">
+            {proposals.length} awaiting approval · nothing removed unattended
+          </span>
+        </div>
+        {status && <p className="text-[10px] text-muted/60">{status}</p>}
+        {proposals.length > 0 && (
+          <div className="space-y-1.5 rounded-md border border-line/60 p-2">
+            {proposals.map((proposal) => (
+              <div key={proposal.id} className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] capitalize text-white/80">
+                    {proposal.kind} · {proposal.reason}
+                  </p>
+                  <p className="truncate text-[9px] text-muted/50">
+                    keep {proposal.keepId.slice(0, 10)} · {proposal.duplicateIds.length} duplicate(s)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Approve proposal"
+                  onClick={() => void decideProposal(proposal.id, true)}
+                  className="rounded border border-line px-1.5 py-0.5 text-[10px] text-white hover:border-white/30"
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  aria-label="Reject proposal"
+                  onClick={() => void decideProposal(proposal.id, false)}
+                  className="rounded px-1.5 py-0.5 text-[10px] text-muted hover:text-white"
+                >
+                  Reject
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         <p className="text-[10px] text-muted/50">
           {visible.length} of {memories.length} memories · stored locally, editable
         </p>
@@ -152,7 +239,7 @@ export function MemoryPanel() {
                 />
                 <div className="flex gap-1.5">
                   <Button size="xs" onClick={() => void save(memory.id)}>
-                    Save
+                    {editingMode === "supersede" ? "Replace" : "Save"}
                   </Button>
                   <Button
                     size="xs"
@@ -174,11 +261,25 @@ export function MemoryPanel() {
                     aria-label="Edit memory"
                     onClick={() => {
                       setEditingId(memory.id);
+                      setEditingMode("edit");
                       setDraft(memory.content);
                     }}
                     className="rounded p-1 text-muted hover:bg-white/5 hover:text-white"
                   >
                     <Pencil size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Replace with a reviewed memory"
+                    title="Create a successor and archive this one"
+                    onClick={() => {
+                      setEditingId(memory.id);
+                      setEditingMode("supersede");
+                      setDraft(memory.content);
+                    }}
+                    className="rounded p-1 text-muted hover:bg-white/5 hover:text-white"
+                  >
+                    <GitBranch size={12} />
                   </button>
                   <button
                     type="button"

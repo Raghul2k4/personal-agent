@@ -353,6 +353,32 @@ class MemoryUpdateRequest(ContractModel):
     category: str | None = None
 
 
+class SupersedeMemoryRequest(ContractModel):
+    """Replace a memory with a reviewed successor, keeping the old one archived."""
+
+    content: str
+    category: str | None = None
+
+
+class MemoryProposalRecord(ContractModel):
+    """A Manage-layer change waiting for human approval."""
+
+    id: str
+    kind: str
+    keep_id: str
+    duplicate_ids: list[str]
+    reason: str
+    created_at: str
+
+
+class ManageSleepReport(ContractModel):
+    """What an unattended Manage pass did. It never invalidates truth."""
+
+    weights_settled: int
+    consolidation_proposals: int
+    expiry_proposals: int
+
+
 class TaskRecord(ContractModel):
     """Persisted task state."""
 

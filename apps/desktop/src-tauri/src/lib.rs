@@ -1572,6 +1572,100 @@ pub async fn delete_memory_impl(memory_id: String) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryProposalWire {
+    pub id: String,
+    pub kind: String,
+    pub keep_id: String,
+    pub duplicate_ids: Vec<String>,
+    pub reason: String,
+    pub created_at: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManageSleepWire {
+    pub weights_settled: i64,
+    pub consolidation_proposals: i64,
+    pub expiry_proposals: i64,
+}
+
+pub async fn supersede_memory_impl(
+    memory_id: String,
+    content: String,
+) -> Result<MemoryWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!("{}/memories/{}/supersede", bridge_base_url(), memory_id))
+        .bearer_auth(token)
+        .json(&serde_json::json!({"content": content}))
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<MemoryWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn list_memory_proposals_impl() -> Result<Vec<MemoryProposalWire>, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .get(format!("{}/memories/proposals", bridge_base_url()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<Vec<MemoryProposalWire>>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+pub async fn manage_sleep_impl() -> Result<ManageSleepWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!("{}/memories/manage/sleep", bridge_base_url()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<ManageSleepWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+async fn decide_memory_proposal_impl(proposal_id: String, approve: bool) -> Result<(), String> {
+    let token = session_token()?;
+    let action = if approve { "approve" } else { "reject" };
+    let response = reqwest::Client::new()
+        .post(format!(
+            "{}/memories/proposals/{}/{}",
+            bridge_base_url(),
+            proposal_id,
+            action
+        ))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn list_memories() -> Result<Vec<MemoryWire>, String> {
     list_memories_impl().await
@@ -1585,6 +1679,31 @@ async fn update_memory(memory_id: String, content: String) -> Result<MemoryWire,
 #[tauri::command]
 async fn delete_memory(memory_id: String) -> Result<(), String> {
     delete_memory_impl(memory_id).await
+}
+
+#[tauri::command]
+async fn supersede_memory(memory_id: String, content: String) -> Result<MemoryWire, String> {
+    supersede_memory_impl(memory_id, content).await
+}
+
+#[tauri::command]
+async fn list_memory_proposals() -> Result<Vec<MemoryProposalWire>, String> {
+    list_memory_proposals_impl().await
+}
+
+#[tauri::command]
+async fn manage_sleep() -> Result<ManageSleepWire, String> {
+    manage_sleep_impl().await
+}
+
+#[tauri::command]
+async fn approve_memory_proposal(proposal_id: String) -> Result<(), String> {
+    decide_memory_proposal_impl(proposal_id, true).await
+}
+
+#[tauri::command]
+async fn reject_memory_proposal(proposal_id: String) -> Result<(), String> {
+    decide_memory_proposal_impl(proposal_id, false).await
 }
 
 #[tauri::command]
@@ -1691,6 +1810,11 @@ pub fn run() {
             list_memories,
             update_memory,
             delete_memory,
+            supersede_memory,
+            list_memory_proposals,
+            manage_sleep,
+            approve_memory_proposal,
+            reject_memory_proposal,
             get_monitoring,
             set_monitoring,
             get_settings,

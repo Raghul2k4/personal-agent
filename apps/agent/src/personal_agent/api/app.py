@@ -55,9 +55,18 @@ from personal_agent.health import probe
 from personal_agent.local_models import catalog as model_catalog
 from personal_agent.local_models import delete_model, installed_models, pull_model
 from personal_agent.mcp.manager import manager as mcp_manager
+from personal_agent.memory.manage import (
+    approve_proposal,
+    get_proposal,
+    list_proposals,
+    reject_proposal,
+)
+from personal_agent.memory.manage import sleep as manage_sleep
+from personal_agent.memory.migrate import migrate_database_memories
 from personal_agent.memory.store import (
     delete_memory,
     list_memories,
+    supersede_memory,
     update_memory,
 )
 from personal_agent.mobile.store import (
@@ -137,10 +146,12 @@ from .schemas import (
     GoogleConnectResponse,
     KiloKeyRequest,
     LocalModelRecord,
+    ManageSleepReport,
     MCPServerCreateRequest,
     MCPServerRecord,
     MCPToolRecordSchema,
     MCPToolUpdateRequest,
+    MemoryProposalRecord,
     MemoryRecord,
     MemoryUpdateRequest,
     MessageRecord,
@@ -158,6 +169,7 @@ from .schemas import (
     SchedulingRecord,
     SettingsRecord,
     SpeakRequest,
+    SupersedeMemoryRequest,
     TaskDetail,
     TaskRecord,
     TaskStepRecord,
@@ -224,8 +236,6 @@ def create_app() -> FastAPI:
     """Build the bridge application, including local storage migrations."""
     initialize()
     mcp_manager.register_tools()
-    from personal_agent.memory.migrate import migrate_database_memories
-
     migrate_database_memories()
 
     @asynccontextmanager
@@ -823,6 +833,76 @@ def create_app() -> FastAPI:
     @app.delete("/memories/{memory_id}", dependencies=[Depends(verify_token)])
     def remove_memory(memory_id: str) -> dict[str, bool]:
         return {"ok": delete_memory(memory_id)}
+
+    @app.post("/memories/{memory_id}/supersede", dependencies=[Depends(verify_token)])
+    def replace_memory(
+        memory_id: str, change: SupersedeMemoryRequest
+    ) -> MemoryRecord:
+        successor = supersede_memory(
+            memory_id, change.content, category=change.category
+        )
+        if successor is None:
+            raise HTTPException(status_code=404, detail="unknown memory")
+        return MemoryRecord(
+            id=successor.id,
+            category=successor.category,
+            content=successor.content,
+            source=successor.source,
+            created_at=successor.created_at,
+            updated_at=successor.updated_at,
+            expires_at=successor.expires_at,
+        )
+
+    @app.get("/memories/proposals", dependencies=[Depends(verify_token)])
+    def memory_proposals() -> list[MemoryProposalRecord]:
+        return [
+            MemoryProposalRecord(
+                id=item.id,
+                kind=item.kind,
+                keep_id=item.keep_id,
+                duplicate_ids=list(item.duplicate_ids),
+                reason=item.reason,
+                created_at=item.created_at,
+            )
+            for item in list_proposals()
+        ]
+
+    @app.post("/memories/manage/sleep", dependencies=[Depends(verify_token)])
+    def run_manage_sleep() -> ManageSleepReport:
+        report = manage_sleep()
+        return ManageSleepReport(
+            weights_settled=report.weights_settled,
+            consolidation_proposals=report.consolidation_proposals,
+            expiry_proposals=report.expiry_proposals,
+        )
+
+    @app.post(
+        "/memories/proposals/{proposal_id}/approve",
+        dependencies=[Depends(verify_token)],
+    )
+    def approve_memory_proposal(proposal_id: str) -> dict[str, bool]:
+        proposal = get_proposal(proposal_id)
+        targets = (
+            list(proposal.duplicate_ids)
+            if proposal is not None and proposal.kind == "consolidate"
+            else ([proposal.keep_id] if proposal is not None else [])
+        )
+        ok = approve_proposal(proposal_id)
+        if ok:
+            with open_database() as connection:
+                for identifier in targets:
+                    connection.execute(
+                        "DELETE FROM memories WHERE id = ?", (identifier,)
+                    )
+                connection.commit()
+        return {"ok": ok}
+
+    @app.post(
+        "/memories/proposals/{proposal_id}/reject",
+        dependencies=[Depends(verify_token)],
+    )
+    def reject_memory_proposal(proposal_id: str) -> dict[str, bool]:
+        return {"ok": reject_proposal(proposal_id)}
 
     @app.get("/tasks", dependencies=[Depends(verify_token)])
     def tasks() -> list[TaskRecord]:

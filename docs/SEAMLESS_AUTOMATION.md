@@ -312,6 +312,7 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-11-30 | `pytest -q` after MEM-0 | 209 passed; full suite back to ~51s after removing per-call index DDL |
 | 2026-11-30 | `pytest -q` after MEM-1 | 211 passed; legacy-row migration, idempotence, and FTS-failure fallback covered |
 | 2026-11-30 | `pytest -q` after MEM-2 | 218 passed; Manage proposals, caps, approval chain and weight settling covered |
+| 2026-11-30 | MEM-3 checks + live bridge | 219 tests, Ruff, typecheck, lint, cargo check pass; `/memories/manage/sleep` and proposals verified live |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".

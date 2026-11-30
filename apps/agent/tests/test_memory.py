@@ -124,3 +124,33 @@ def test_irrelevant_chat_creates_no_memory(db: Path) -> None:
     ) as response:
         list(response.iter_lines())
     assert client.get("/memories", headers=_auth()).json() == []
+
+
+def test_supersede_and_manage_endpoints(db: Path) -> None:
+    client = TestClient(create_app())
+    original = save_memory("preference", "I prefer dark mode")
+    save_memory("preference", "I prefer  dark mode")
+    save_memory("preference", "I prefer   dark mode")
+
+    replaced = client.post(
+        f"/memories/{original.id}/supersede",
+        headers=_auth(),
+        json={"content": "I prefer light mode"},
+    )
+    assert replaced.status_code == 200
+    assert replaced.json()["content"] == "I prefer light mode"
+    active_ids = [item["id"] for item in client.get("/memories", headers=_auth()).json()]
+    assert original.id not in active_ids
+
+    report = client.post("/memories/manage/sleep", headers=_auth()).json()
+    assert report["consolidationProposals"] >= 1
+    proposals = client.get("/memories/proposals", headers=_auth()).json()
+    assert proposals and proposals[0]["kind"] == "consolidate"
+
+    approved = client.post(
+        f"/memories/proposals/{proposals[0]['id']}/approve", headers=_auth()
+    )
+    assert approved.status_code == 200
+    active_ids = [item["id"] for item in client.get("/memories", headers=_auth()).json()]
+    assert all(item not in active_ids for item in proposals[0]["duplicateIds"])
+    assert proposals[0]["keepId"] in active_ids

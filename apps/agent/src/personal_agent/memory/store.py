@@ -147,6 +147,22 @@ def _from_file(record: files_store.MemoryFile, score: float) -> tuple[Memory, fl
     )
 
 
+def supersede_memory(
+    memory_id: str, content: str, category: str | None = None
+) -> Memory | None:
+    """Create a successor and archive the original with a supersede link."""
+    current = get_memory(memory_id)
+    if current is None:
+        return None
+    successor = save_memory(category or current.category, content, source=current.source)
+    files_store.invalidate(memory_id, superseded_by=successor.id)
+    with open_database() as connection:
+        connection.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
+        connection.commit()
+    memory_index.sync()
+    return successor
+
+
 def search_memories(query: str, limit: int = 3) -> list[tuple[Memory, float]]:
     """Rank active memories via the rebuildable FTS5 + embedding index."""
     return [_from_file(record, score) for record, score in memory_index.search(query, limit)]
