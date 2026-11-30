@@ -198,6 +198,8 @@ verified operator loop is in
 [`docs/SEAMLESS_AUTOMATION.md`](./docs/SEAMLESS_AUTOMATION.md).
 
 The latest daily status is in
+[`docs/EOD_UPDATE_2026-11-30.md`](./docs/EOD_UPDATE_2026-11-30.md). The previous
+update is at
 [`docs/EOD_UPDATE_2026-11-27.md`](./docs/EOD_UPDATE_2026-11-27.md).
 
 ## Documentation
