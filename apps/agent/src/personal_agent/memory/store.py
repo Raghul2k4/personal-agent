@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from personal_agent.storage.database import open_database
 
-from .embedding import Embedder, HashEmbedder, cosine
+from . import files_store
+from . import index as memory_index
+from .embedding import Embedder, HashEmbedder
 
 embedder: Embedder = HashEmbedder()
 
@@ -47,9 +48,10 @@ def _row_to_memory(row: sqlite3.Row) -> Memory:
 def save_memory(
     category: str, content: str, source: str = "user"
 ) -> Memory:
-    """Store one explicit memory with its embedding."""
-    identifier = uuid.uuid4().hex
-    now = _now()
+    """Store one memory as a file, mirror it in SQLite, and sync the index."""
+    record = files_store.new_memory(category, content, source=source)
+    files_store.write(record)
+    identifier = record.id
     vector = embedder.embed(content)
     with open_database() as connection:
         connection.execute(
@@ -61,12 +63,16 @@ def save_memory(
                 content,
                 json.dumps(vector),
                 source,
-                now,
-                now,
+                record.created_at,
+                record.updated_at,
             ),
         )
         connection.commit()
-    return Memory(identifier, category, content, vector, source, now, now, None)
+    memory_index.sync()
+    return Memory(
+        identifier, category, content, vector, source,
+        record.created_at, record.updated_at, None,
+    )
 
 
 def list_memories(limit: int = 100) -> list[Memory]:
@@ -103,6 +109,7 @@ def update_memory(
         if new_content != current.content
         else current.embedding
     )
+    files_store.update(memory_id, content=new_content, category=new_category)
     with open_database() as connection:
         connection.execute(
             "UPDATE memories SET content = ?, category = ?, embedding = ?, updated_at = ? "
@@ -110,6 +117,7 @@ def update_memory(
             (new_content, new_category, json.dumps(vector), _now(), memory_id),
         )
         connection.commit()
+    memory_index.sync()
     return get_memory(memory_id)
 
 
@@ -118,16 +126,57 @@ def delete_memory(memory_id: str) -> bool:
     with open_database() as connection:
         cursor = connection.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
         connection.commit()
+    files_store.invalidate(memory_id)
+    memory_index.sync()
     return cursor.rowcount > 0
 
 
+def _from_file(record: files_store.MemoryFile, score: float) -> tuple[Memory, float]:
+    return (
+        Memory(
+            record.id,
+            record.category,
+            record.content,
+            embedder.embed(record.content),
+            record.source,
+            record.created_at,
+            record.updated_at,
+            record.expires_at,
+        ),
+        score,
+    )
+
+
 def search_memories(query: str, limit: int = 3) -> list[tuple[Memory, float]]:
-    """Return the most similar non-expired memories with their scores."""
-    query_vector = embedder.embed(query)
-    scored: list[tuple[Memory, float]] = []
-    for memory in list_memories(limit=500):
-        if memory.expires_at and memory.expires_at < _now():
-            continue
-        scored.append((memory, cosine(query_vector, memory.embedding)))
-    scored.sort(key=lambda item: item[1], reverse=True)
-    return [item for item in scored[:limit] if item[1] > 0]
+    """Rank active memories via the rebuildable FTS5 + embedding index."""
+    return [_from_file(record, score) for record, score in memory_index.search(query, limit)]
+
+
+def rebuild_from_files() -> int:
+    """Restore both indexes from Markdown truth. Returns the record count."""
+
+    count = memory_index.rebuild()
+    records = [
+        record
+        for record in files_store.all_records()
+        if not (record.expires_at and record.expires_at < _now())
+    ]
+    with open_database() as connection:
+        connection.execute("DELETE FROM memories")
+        for record in records:
+            connection.execute(
+                "INSERT INTO memories(id, category, content, embedding, source, "
+                "created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    record.id,
+                    record.category,
+                    record.content,
+                    json.dumps(embedder.embed(record.content)),
+                    record.source,
+                    record.created_at,
+                    record.updated_at,
+                    record.expires_at,
+                ),
+            )
+        connection.commit()
+    return count

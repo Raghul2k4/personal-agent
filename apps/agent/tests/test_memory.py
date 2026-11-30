@@ -25,6 +25,7 @@ from personal_agent.storage.database import initialize, open_database
 def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "agent.db"
     monkeypatch.setenv("AGENT_DB_PATH", str(path))
+    monkeypatch.setenv("AGENT_MEMORY_DIR", str(tmp_path / "memory"))
     monkeypatch.setenv("PERSONAL_AGENT_SESSION_TOKEN", "memory-token")
     monkeypatch.setenv("AGENT_PROVIDER", "mock")
     monkeypatch.delenv("AGENT_PERSONALITY", raising=False)

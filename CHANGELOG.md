@@ -5,6 +5,16 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (MEM-0 memory foundation, 2026-11-30)
+
+- Memory truth now lives in human-readable Markdown files under
+  `data/memory/`; the SQLite/FTS5 index and the main `memories` table are
+  rebuildable caches. Deleting the index loses no knowledge.
+- Single write path (validate → hash-diff → reindex), archive-on-delete,
+  supersede chains, expiry, and strict frontmatter validation.
+- `save_memory` / `search_memories` and the API contract are unchanged.
+- Added `docs/ADR-MEMORY-TRUTH-CACHE.md` recording the decision and invariants.
+
 ### Added (fast mode + window reliability, 2026-11-30)
 
 - New `fast` flag on chat requests and a **Fast** toggle in the composer. Fast

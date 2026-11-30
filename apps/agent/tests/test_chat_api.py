@@ -43,6 +43,7 @@ def session_token(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AGENT_DB_PATH", str(tmp_path / "agent.db"))
+    monkeypatch.setenv("AGENT_MEMORY_DIR", str(tmp_path / "memory"))
 
 
 @pytest.fixture()
