@@ -7,6 +7,7 @@ as separate local runtimes (faster-whisper / Piper) rather than through Ollama.
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
@@ -18,6 +19,45 @@ from personal_agent.preferences import get_local_model
 OLLAMA_TAGS = "/api/tags"
 OLLAMA_PULL = "/api/pull"
 OLLAMA_DELETE = "/api/delete"
+
+
+def _native_base(base_url: str) -> str:
+    """Strip the OpenAI-compatible ``/v1`` suffix from a model server URL.
+
+    The local model setting points at the OpenAI-compatible endpoint
+    (``http://127.0.0.1:11434/v1``) because that is what chat uses. Ollama's
+    management API (pull/list/delete) only exists at the server root, so
+    ``/v1/api/pull`` returns a bare 404. Normalise before native calls.
+    """
+    url = base_url.strip().rstrip("/")
+    if url.endswith("/v1"):
+        url = url[: -len("/v1")].rstrip("/")
+    return url
+
+
+def _pull_error(name: str, url: str, status: int, body: str) -> str:
+    """Turn an Ollama failure body into a message a human can act on."""
+    detail = ""
+    try:
+        payload = json.loads(body) if body.strip() else {}
+    except ValueError:
+        payload = {}
+    if isinstance(payload, dict):
+        detail = str(payload.get("error", "")).strip()
+    if status == 404 and not detail:
+        return (
+            f"Ollama returned 404 for {url}. The local model URL looks wrong: "
+            "the management API lives at the server root "
+            "(http://127.0.0.1:11434), not under /v1."
+        )
+    if status == 404:
+        return (
+            f"Ollama has no model tag {name!r}: {detail}. Use an exact tag from "
+            "the model library (for example 'moondream:1.8b')."
+        )
+    if status in (401, 403):
+        return f"Ollama refused the request ({status}): {detail or body[:200]}"
+    return f"Ollama returned {status}: {detail or body[:200]}"
 
 
 @dataclass(frozen=True)
@@ -82,7 +122,9 @@ def installed_models() -> list[str]:
     settings = get_local_model()
     names: list[str] = []
     try:
-        response = httpx.get(f"{settings.base_url.rstrip('/')}{OLLAMA_TAGS}", timeout=10)
+        response = httpx.get(
+            f"{_native_base(settings.base_url)}{OLLAMA_TAGS}", timeout=10
+        )
         response.raise_for_status()
         names.extend(
             str(item.get("name", "")) for item in response.json().get("models", [])
@@ -126,45 +168,42 @@ def pull_model(name: str, install_runtime: bool = False) -> dict[str, object]:
             "message": f"Installed {package}. The model downloads on first use.",
         }
     settings = get_local_model()
+    url = f"{_native_base(settings.base_url)}{OLLAMA_PULL}"
     attempts = [name]
     if ":" not in name:
         attempts.append(f"{name}:latest")
     last_status = ""
+    failures: list[str] = []
     for attempt_name in attempts:
         try:
             with httpx.stream(
                 "POST",
-                f"{settings.base_url.rstrip('/')}{OLLAMA_PULL}",
+                url,
                 json={"name": attempt_name},
                 timeout=600,
             ) as response:
+                if response.status_code >= 400:
+                    body = response.read().decode("utf-8", "replace")
+                    message = _pull_error(name, url, response.status_code, body)
+                    if response.status_code == 404:
+                        failures.append(message)
+                        continue  # try the :latest fallback, then report below
+                    return {"ok": False, "message": message}
                 for line in response.iter_lines():
                     if not line:
                         continue
                     try:
-                        import json
-
                         payload = json.loads(line)
                     except ValueError:
                         continue
                     last_status = str(payload.get("status", last_status))
                     if payload.get("error"):
                         return {"ok": False, "message": str(payload["error"])}
-                if response.status_code == 404:
-                    continue  # try the :latest fallback, then report below
-                if response.status_code != 200:
-                    return {"ok": False, "message": f"Ollama returned {response.status_code}"}
             suffix = " (retried with :latest)" if attempt_name != name else ""
             return {"ok": True, "message": f"Downloaded {attempt_name}. {last_status}{suffix}"}
         except httpx.HTTPError as exc:
             return {"ok": False, "message": f"Ollama unavailable: {exc}"}
-    return {
-        "ok": False,
-        "message": (
-            f"Ollama has no model tag {name!r}. Use an exact tag from the "
-            "model library (for example 'moondream:1.8b')."
-        ),
-    }
+    return {"ok": False, "message": failures[-1] if failures else f"Could not pull {name}."}
 
 
 def delete_model(name: str) -> dict[str, object]:
@@ -172,7 +211,7 @@ def delete_model(name: str) -> dict[str, object]:
     try:
         response = httpx.request(
             "DELETE",
-            f"{settings.base_url.rstrip('/')}{OLLAMA_DELETE}",
+            f"{_native_base(settings.base_url)}{OLLAMA_DELETE}",
             json={"name": name},
             timeout=30,
         )

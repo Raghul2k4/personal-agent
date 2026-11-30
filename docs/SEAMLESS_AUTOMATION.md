@@ -320,6 +320,7 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-11-30 | UX + Phase 7 foundation | 236 tests, Ruff, typecheck, lint, cargo check pass; live local/cloud switch and companion settings verified |
 | 2026-11-30 | Local vision catalog fix | 238 tests pass; live `/models/catalog` shows six vision models with valid Ollama tags |
 | 2026-11-30 | Animated companion presence | 238 tests, Ruff, typecheck, lint, cargo check pass; live settings expose `presenceEnabled` and `sass` |
+| 2026-11-30 | Ollama download repair | Live pull of `moondream:1.8b` succeeds via `/api/pull` at the server root; catalog marks it installed; model answers a chat completion; 241 tests pass |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".

@@ -5,6 +5,23 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Fixed (Ollama downloads never worked, 2026-11-30)
+
+- **Root cause:** the local model endpoint is stored as the OpenAI-compatible
+  URL (`http://127.0.0.1:11434/v1`), and the download/list/delete calls were
+  appending `/api/...` to it, producing `POST /v1/api/pull` → bare `404`. Every
+  model download failed, and the 404 was misreported as "Ollama has no model
+  tag '…'".
+- Native Ollama calls now strip the `/v1` suffix first, so the library list,
+  download, and delete always hit the server root (`/api/tags`, `/api/pull`,
+  `/api/delete`).
+- 404s are now classified: an empty/non-JSON 404 reports a wrong endpoint and
+  names the URL it tried; a JSON manifest error still reports a bad tag.
+- Verified live: `POST /models/pull` downloaded `moondream:1.8b` (1.7 GB), the
+  catalog marks it installed, and the model answers a chat completion.
+- All catalog tags re-checked against the Ollama registry manifest API (`200`
+  for every entry), so the list itself is valid.
+
 ### Added (animated companion presence, 2026-11-30)
 
 - New frameless, always-on-top `companion` window with a monochrome animated
