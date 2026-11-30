@@ -83,6 +83,14 @@ def test_friendly_conversation_title(raw: str, expected: str) -> None:
     assert _friendly_title(raw) == expected
 
 
+def test_fast_mode_is_accepted(client: TestClient) -> None:
+    response = client.post(
+        "/chat", headers=_auth(), json={"message": "hello", "fast": True}
+    )
+    assert response.status_code == 200
+    assert response.json()["reply"]
+
+
 def test_seamless_plan_and_approval_reason_are_readable() -> None:
     assert derive_plan("Check my calendar then draft a summary") == [
         "Check my calendar",

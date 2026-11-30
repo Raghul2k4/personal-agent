@@ -148,6 +148,8 @@ struct ChatRequestWire {
     #[serde(default)]
     seamless: bool,
     #[serde(default)]
+    fast: bool,
+    #[serde(default)]
     plan_steps: Vec<String>,
     #[serde(default)]
     resume_task_id: Option<String>,
@@ -286,6 +288,7 @@ pub async fn send_message_impl<F>(
     message: String,
     conversation_id: Option<String>,
     seamless: bool,
+    fast: bool,
     plan_steps: Vec<String>,
     resume_task_id: Option<String>,
     mut on_event: F,
@@ -301,6 +304,7 @@ where
             message,
             conversation_id: conversation_id.clone(),
             seamless,
+            fast,
             plan_steps,
             resume_task_id,
         })
@@ -345,6 +349,7 @@ async fn send_message(
     message: String,
     conversation_id: Option<String>,
     seamless: Option<bool>,
+    fast: Option<bool>,
     plan_steps: Option<Vec<String>>,
     resume_task_id: Option<String>,
 ) -> Result<ChatResponseWire, String> {
@@ -352,6 +357,7 @@ async fn send_message(
         message,
         conversation_id,
         seamless.unwrap_or(false),
+        fast.unwrap_or(false),
         plan_steps.unwrap_or_default(),
         resume_task_id,
         |event| {

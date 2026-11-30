@@ -38,6 +38,7 @@ class AgentState(TypedDict, total=False):
     verified: bool
     final_reply: str
     seamless: bool
+    fast: bool = False
     tool_failed: bool
     observations: list[str]
     expected_states: dict[str, str]

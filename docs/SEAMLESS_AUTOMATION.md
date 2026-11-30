@@ -306,6 +306,9 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-11-28 | Live WhatsApp reply | typed `Hey! Just saw this - what's up?` into Ayshi Rahman's chat, pressed Enter, verified in the conversation (6:51 pm, double-check marks) |
 | 2026-11-29 | `pytest -q` + `ruff check src tests` after STA refactor | 197 passed; Ruff clean |
 | 2026-11-29 | Live `/chat/stream` STA check | Notepad launched, `set_text` verified by readback (`STA engine works`), task `succeeded` |
+| 2026-11-30 | `pytest -q`, Ruff, `npm run typecheck`, `npm run lint`, `cargo check` | 202 passed; all checks clean |
+| 2026-11-30 | Live hard UI test (direct primitives, WhatsApp) | search → open `Keerthana Entrans` → read last message → draft typed and cleared, nothing sent |
+| 2026-11-30 | Live fast-mode turn | `screen_capture` capped at 2 calls; 79s vs 114s for the same task before the cap |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".

@@ -90,6 +90,7 @@ async function bridge<T>(
           message: args.message,
           conversationId: args.conversationId ?? undefined,
           seamless: args.seamless ?? false,
+          fast: args.fast ?? false,
           planSteps: args.planSteps ?? [],
           resumeTaskId: args.resumeTaskId ?? undefined,
         }),
@@ -312,6 +313,7 @@ export async function sendMessage(
       message: request.message,
       conversationId: request.conversationId ?? null,
       seamless: request.seamless ?? false,
+      fast: request.fast ?? false,
       planSteps: request.planSteps ?? [],
       resumeTaskId: request.resumeTaskId ?? null,
     });

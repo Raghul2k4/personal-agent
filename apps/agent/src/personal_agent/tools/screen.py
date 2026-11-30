@@ -60,5 +60,16 @@ class ScreenCaptureTool(Tool):
                 else await describe_screen(prompt)
             )
         except Exception as exc:
-            return ToolResult(False, f"Screen capture failed: {exc}")
+            # Apps such as WhatsApp keep hidden tray windows. A failed window
+            # capture is often just "not visible", so restore and retry once.
+            if window and "No visible window matches" in str(exc):
+                try:
+                    from personal_agent.tools.desktop_input import _focus_window
+
+                    _focus_window(window)
+                    description = await describe_screen(prompt, window=window)
+                except Exception as retry_exc:
+                    return ToolResult(False, f"Screen capture failed: {retry_exc}")
+            else:
+                return ToolResult(False, f"Screen capture failed: {exc}")
         return ToolResult(True, description)

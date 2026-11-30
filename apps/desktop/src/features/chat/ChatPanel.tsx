@@ -14,6 +14,7 @@ import {
   Volume2,
   Wrench,
   X,
+  Zap,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -111,6 +112,9 @@ export function ChatPanel({
   const [googleConnected, setGoogleConnected] = useState(false);
   const [seamlessMode, setSeamlessMode] = useState(
     () => localStorage.getItem("seamless-mode") === "true",
+  );
+  const [fastMode, setFastMode] = useState(
+    () => localStorage.getItem("fast-mode") === "true",
   );
   const [offlineVoice, setOfflineVoice] = useState(
     () => localStorage.getItem("voice-offline") === "true",
@@ -339,6 +343,7 @@ export function ChatPanel({
         message: text,
         conversationId,
         seamless: seamlessMode,
+        fast: fastMode,
         planSteps: seamlessMode
           ? text
               .split(/\s+then\s+|\s*;\s*|\n+/i)
@@ -485,6 +490,12 @@ export function ChatPanel({
     const next = !seamlessMode;
     setSeamlessMode(next);
     localStorage.setItem("seamless-mode", String(next));
+  }
+
+  function toggleFastMode() {
+    const next = !fastMode;
+    setFastMode(next);
+    localStorage.setItem("fast-mode", String(next));
   }
 
   function toggleOfflineVoice() {
@@ -894,6 +905,21 @@ export function ChatPanel({
           className="rounded-md p-1 text-muted hover:text-white"
         >
           <Info size={13} />
+        </button>
+        <button
+          type="button"
+          aria-label="Toggle fast desktop control"
+          aria-pressed={fastMode}
+          title="One screenshot before and one after an action chain, instead of after every step"
+          onClick={toggleFastMode}
+          className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] transition-colors ${
+            fastMode
+              ? "bg-white/15 text-white ring-1 ring-white/25"
+              : "text-muted hover:bg-white/5 hover:text-white"
+          }`}
+        >
+          <Zap size={13} /> Fast{" "}
+          <span className="font-semibold">{fastMode ? "on" : "off"}</span>
         </button>
         <button
           type="button"

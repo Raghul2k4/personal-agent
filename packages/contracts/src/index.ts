@@ -20,6 +20,8 @@ export interface ChatRequest {
   conversationId?: string;
   /** Run through the seamless, verified step loop. */
   seamless?: boolean;
+  /** One screenshot up front, one verification at the end (less latency). */
+  fast?: boolean;
   /** Optional validated plan titles for the run. */
   planSteps?: string[];
   /** Resume a checkpointed task instead of starting a new one. */

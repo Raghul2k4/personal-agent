@@ -5,6 +5,18 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (fast mode + window reliability, 2026-11-30)
+
+- New `fast` flag on chat requests and a **Fast** toggle in the composer. Fast
+  mode caps `screen_capture` at two calls per turn and instructs the model to
+  derive all coordinates from the first capture, then verify once at the end.
+- Focusing a window now restores hidden tray windows (`SW_SHOW` + `SW_RESTORE`)
+  and prefers the largest on-screen window when several titles match.
+- `screen_capture(window=...)` retries once after restoring a hidden window.
+- `launch_application` now prefers a newly created window with matching words
+  over an existing browser tab that merely mentions the app (e.g. Spotify Web
+  Player), and restores an already-running app from the tray.
+
 ### Changed (STA desktop engine, 2026-11-29)
 
 - UI Automation now runs on one dedicated STA thread with process-wide

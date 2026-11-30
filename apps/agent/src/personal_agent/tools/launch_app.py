@@ -10,6 +10,7 @@ still goes through the approval gate.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import time
 
@@ -206,31 +207,52 @@ def _current_titles() -> set[str]:
         return set()
 
 
-def _wait_for_window(name: str, before: set[str], timeout: float = 10.0) -> str:
-    """Wait for a launched app to show a window and return its current title.
+def _tokens(text: str) -> set[str]:
+    return {token for token in re.findall(r"[a-z0-9]+", text.lower()) if len(token) > 2}
 
-    The model needs the real title to pass as ``window`` on later UI calls.
-    Resolution is delegated to the shared Win32 resolver so an app that was
-    already running, or one whose window keeps a generic title, still resolves.
+
+def _wait_for_window(name: str, before: set[str], timeout: float = 10.0) -> str:
+    """Wait for the launched app's own window, not an unrelated existing one.
+
+    ``resolve_window`` alone can match a browser tab that merely mentions the
+    app (e.g. a Spotify Web Player tab when the desktop app was launched). A
+    newly created window with matching words is much stronger evidence. If the
+    app was already running in the tray, restore it and read its real title.
     """
     deadline = time.time() + timeout
+    wanted = _tokens(name)
+    attempt = 0
     while time.time() < deadline:
+        attempt += 1
         try:
-            from .windows import resolve_window
+            from .windows import _window_rank, _windows
 
-            match = resolve_window(name)
+            current = _windows()
+            new = [(handle, title) for handle, title in current if title not in before]
+            matched = [pair for pair in new if not wanted or _tokens(pair[1]) & wanted]
+            if matched:
+                handle, title = min(matched, key=lambda pair: _window_rank(*pair))
+                return title
+            # An already-running app may be hidden in the tray. Restore it once
+            # the launch has had a moment to settle, then read the real title.
+            if attempt == 5:
+                from .desktop_input import _focus_window
+
+                try:
+                    _focus_window(name)
+                    for _handle, title in _windows():
+                        if not wanted or _tokens(title) & wanted:
+                            return title
+                except Exception:
+                    pass
         except Exception:
-            match = None
-        if match is not None:
-            return match[1]
+            pass
         time.sleep(0.4)
-    # Fall back to "a window that did not exist before" so the caller still gets
-    # something usable when the title does not contain the app name at all.
     try:
         from .windows import _windows
 
         for _, title in _windows():
-            if title not in before:
+            if title not in before and (not wanted or _tokens(title) & wanted):
                 return title
     except Exception:
         pass

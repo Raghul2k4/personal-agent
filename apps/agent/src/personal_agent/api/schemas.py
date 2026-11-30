@@ -29,6 +29,7 @@ class ChatRequest(ContractModel):
     message: str = Field(min_length=1)
     conversation_id: str | None = None
     seamless: bool = False
+    fast: bool = False
     plan_steps: list[str] = Field(default_factory=list)
     resume_task_id: str | None = None
 

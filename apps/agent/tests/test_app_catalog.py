@@ -110,6 +110,34 @@ def test_launch_tool_reports_window_title(monkeypatch: pytest.MonkeyPatch) -> No
     assert "ui_automation" in result.message
 
 
+def test_wait_for_window_prefers_new_app_window_over_existing_tab(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from personal_agent.tools import launch_app as launcher
+
+    before = {"Spotify - Web Player - Google Chrome"}
+    windows = [
+        (1, "Spotify - Web Player - Google Chrome"),
+        (2, "Spotify Free"),
+    ]
+    monkeypatch.setattr("personal_agent.tools.windows._windows", lambda: windows)
+    monkeypatch.setattr("personal_agent.tools.windows._window_rank", lambda h, t: (0, 0, 0))
+
+    assert launcher._wait_for_window("Spotify", before, timeout=0.5) == "Spotify Free"
+
+
+def test_wait_for_window_ignores_unrelated_new_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from personal_agent.tools import launch_app as launcher
+
+    before = {"Desktop"}
+    windows = [(1, "Desktop"), (2, "Reddit - Google Chrome")]
+    monkeypatch.setattr("personal_agent.tools.windows._windows", lambda: windows)
+
+    assert launcher._wait_for_window("Spotify", before, timeout=0.2) == ""
+
+
 def test_list_installed_apps_filters_and_hides_blocked() -> None:
     result = asyncio.run(ListInstalledAppsTool().execute({"query": "whats"}))
     assert result.ok is True

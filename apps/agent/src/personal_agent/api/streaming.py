@@ -195,6 +195,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
     conversation_id = str(state["conversation_id"])
     message = str(state["message"])
     seamless = bool(state.get("seamless", False))
+    fast = bool(state.get("fast", False))
     raw_context = state.get("context")
     try:
         context = (
@@ -210,6 +211,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
     # failure; a subsequent successful action clears the latter.
     last_tool_ok: bool | None = None
     action_failed = False
+    fast_captures = 0
     reply = ""
 
     prepare_id, prepare_event = _begin_step(task_id, "Prepare request")
@@ -259,6 +261,15 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             "desktop_input with window=<title> and coordinates. Never claim an "
             "app is not installed without calling list_installed_apps."
         )
+        if fast:
+            system_parts.append(
+                "FAST MODE: take ONE screen_capture at the start (or "
+                "ui_automation list if the app exposes controls), read all "
+                "coordinates and control names from it, then chain the actions "
+                "without re-capturing between individual clicks or keystrokes. "
+                "Take ONE final screen_capture to verify the outcome. Do not "
+                "call screen_capture after every step."
+            )
         block = await asyncio.to_thread(installed_apps_block)
         if block:
             system_parts.append(block)
@@ -354,6 +365,24 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             tool_step_id, tool_event = _begin_step(task_id, tool_title)
             emit(tool_event)
             prepared = registry.prepare(call.name, call.arguments, task_id=task_id)
+            if fast and call.name == "screen_capture":
+                if fast_captures >= 2:
+                    guidance = (
+                        "Fast mode allows at most two screen captures per turn. "
+                        "Do not capture again; use coordinates from the earlier "
+                        "captures and finish the task now."
+                    )
+                    emit(_end_step(task_id, tool_step_id, tool_title, "succeeded", guidance))
+                    messages.append(
+                        Message(
+                            role="tool",
+                            content=guidance,
+                            tool_call_id=call.id or call.name,
+                            name=call.name,
+                        )
+                    )
+                    continue
+                fast_captures += 1
             approval_result = None
             if prepared.approval is not None:
                 approval = prepared.approval
@@ -508,6 +537,7 @@ async def chat_events(
         "conversation_id": conversation_id,
         "task_id": task_id,
         "seamless": request.seamless,
+        "fast": request.fast,
         "plan_steps": request.plan_steps or derive_plan(request.message),
     }
 

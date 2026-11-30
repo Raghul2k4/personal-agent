@@ -213,15 +213,34 @@ def _focus_window(title: str) -> str:
         u32.GetWindowTextW(hwnd, buffer, length + 1)
         if wanted in buffer.value.lower():
             found.append(int(hwnd))
-            return False
         return True
 
     u32.EnumWindows(enumerate, 0)
     if not found:
         raise ValueError(f"No window matches '{title}'")
-    hwnd = found[0]
+
+    # Apps such as WhatsApp keep several top-level windows, some hidden in the
+    # tray. Prefer the one that is actually on screen and largest; SW_RESTORE
+    # alone cannot reveal a window that is hidden rather than minimised.
+    u32.IsWindowVisible.argtypes = [wintypes.HWND]
+    u32.IsWindowVisible.restype = wintypes.BOOL
+    u32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    u32.GetWindowRect.restype = wintypes.BOOL
+
+    def rank(handle: int) -> tuple[int, int]:
+        rect = wintypes.RECT()
+        area = 0
+        try:
+            if u32.GetWindowRect(handle, ctypes.byref(rect)):
+                area = max(0, rect.right - rect.left) * max(0, rect.bottom - rect.top)
+        except Exception:
+            pass
+        return (1 if u32.IsWindowVisible(handle) else 0, area)
+
+    hwnd = max(found, key=rank)
     kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
-    u32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    u32.ShowWindow(hwnd, 5)  # SW_SHOW — required for hidden tray windows
+    u32.ShowWindow(hwnd, 9)  # SW_RESTORE — then un-minimise
 
     # Windows blocks SetForegroundWindow from background processes. Attaching
     # to the foreground thread (then detaching) is the documented workaround.

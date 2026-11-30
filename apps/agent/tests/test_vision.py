@@ -15,6 +15,31 @@ from personal_agent.tools.windows import WindowControlTool
 from personal_agent.vision import screen
 
 
+def test_screen_capture_restores_hidden_window_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+
+    async def fake_describe(prompt: str, window: str = "") -> str:
+        calls.append(window)
+        if len(calls) == 1:
+            raise RuntimeError("No visible window matches 'WhatsApp'")
+        return "A chat list"
+
+    monkeypatch.setattr(
+        "personal_agent.tools.screen.describe_screen", fake_describe
+    )
+    monkeypatch.setattr(
+        "personal_agent.tools.desktop_input._focus_window", lambda title: "focused"
+    )
+    result = asyncio.run(
+        ScreenCaptureTool().execute({"window": "WhatsApp"})
+    )
+    assert result.ok is True
+    assert result.message == "A chat list"
+    assert calls == ["WhatsApp", "WhatsApp"]
+
+
 def test_png_encoder_produces_valid_header() -> None:
     data = screen.encode_png(2, 1, bytes([255, 0, 0, 0, 255, 0]))
     assert data.startswith(b"\x89PNG\r\n\x1a\n")
