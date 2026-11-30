@@ -200,10 +200,11 @@ export function PresencePreset({
         {preset === "blob" && (
           <>
             <path
-              d="M100 24c42 0 74 32 74 72s-32 76-74 76-74-34-74-76 32-72 74-72Z"
+              d="M76 26H124Q174 26 174 76V124Q174 174 124 174H76Q26 174 26 124V76Q26 26 76 26Z"
               fill="black"
               stroke="white"
               strokeWidth={6}
+              strokeLinejoin="round"
             />
             <Eyes left={78} right={122} y={96} shape="dot" blink={blink} mood={mood} />
             <Mouth kind="line" cx={100} cy={128} talking={talking} />

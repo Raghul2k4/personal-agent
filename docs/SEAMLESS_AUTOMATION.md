@@ -322,6 +322,7 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-11-30 | Animated companion presence | 238 tests, Ruff, typecheck, lint, cargo check pass; live settings expose `presenceEnabled` and `sass` |
 | 2026-11-30 | Ollama download repair | Live pull of `moondream:1.8b` succeeds via `/api/pull` at the server root; catalog marks it installed; model answers a chat completion; 241 tests pass |
 | 2026-11-30 | Companion designs and bubbles | Four SVG presets and three bubble modes visually checked in a real browser harness (approval, question, error/done faces); live settings round-trip `presencePreset`; 242 tests pass |
+| 2026-11-30 | Blob shape and slow blink | Blob restored to a rounded square and all four presets re-checked in the browser; idle blink stretched to a 6.4s gradual droop with a 0.14s eye stagger |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".
