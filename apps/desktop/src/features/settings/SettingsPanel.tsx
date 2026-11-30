@@ -27,6 +27,7 @@ import {
   removeModel,
   setKiloKey,
   setCompanion,
+  setCompanionVisible,
   setLocalModel,
   setModelRouting,
   setPersonality,
@@ -669,6 +670,38 @@ export function SettingsPanel() {
       >
         {companion ? (
           <div className="space-y-3">
+            <label className="flex items-center gap-2 text-[11px] text-white/70">
+              <input
+                type="checkbox"
+                checked={companion.presenceEnabled}
+                onChange={(event) => {
+                  const next = {
+                    ...companion,
+                    presenceEnabled: event.target.checked,
+                  };
+                  setCompanionState(next);
+                  void setCompanionVisible(next.presenceEnabled);
+                }}
+                className="accent-white"
+              />
+              Show animated companion on desktop (Alt+Shift+P)
+            </label>
+            <Field label="How it talks">
+              <select
+                value={companion.sass}
+                onChange={(event) =>
+                  setCompanionState({
+                    ...companion,
+                    sass: event.target.value as CompanionSettings["sass"],
+                  })
+                }
+                className={inputClass}
+              >
+                <option value="off">Neutral — just the facts</option>
+                <option value="playful">Playful — light teasing</option>
+                <option value="spicy">Spicy — full of itself</option>
+              </select>
+            </Field>
             <label className="flex items-center gap-2 text-[11px] text-white/70">
               <input
                 type="checkbox"

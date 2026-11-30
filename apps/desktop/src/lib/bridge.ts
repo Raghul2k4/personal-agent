@@ -151,6 +151,8 @@ async function bridge<T>(
         method: "PUT",
         body: JSON.stringify(args.value),
       });
+    case "set_companion_visible":
+      return undefined as T;
     case "resume_task":
       return http<T>(`/tasks/${args.taskId}/resume`, { method: "POST" });
     case "get_desktop_context":
@@ -530,6 +532,10 @@ export function getCompanion(): Promise<CompanionSettings> {
 
 export function setCompanion(value: CompanionSettings): Promise<CompanionSettings> {
   return bridge<CompanionSettings>("set_companion", { value });
+}
+
+export function setCompanionVisible(visible: boolean): Promise<void> {
+  return bridge<void>("set_companion_visible", { visible });
 }
 
 export function getScheduling(): Promise<SchedulingSettings> {

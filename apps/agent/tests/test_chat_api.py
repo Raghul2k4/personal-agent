@@ -103,6 +103,8 @@ def test_companion_settings_endpoint(client: TestClient) -> None:
     assert updated.status_code == 200
     assert updated.json()["checkinsEnabled"] is True
     assert updated.json()["checkinMinutes"] == 30
+    assert updated.json()["presenceEnabled"] is False
+    assert updated.json()["sass"] == "playful"
 
 
 def test_seamless_plan_and_approval_reason_are_readable() -> None:

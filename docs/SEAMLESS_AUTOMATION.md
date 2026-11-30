@@ -319,6 +319,7 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-11-30 | MCP-4 checks + live bridge | 234 tests, Ruff, typecheck, lint, cargo check pass; OAuth-capable server recorded, discovery failure returned a clear 400 |
 | 2026-11-30 | UX + Phase 7 foundation | 236 tests, Ruff, typecheck, lint, cargo check pass; live local/cloud switch and companion settings verified |
 | 2026-11-30 | Local vision catalog fix | 238 tests pass; live `/models/catalog` shows six vision models with valid Ollama tags |
+| 2026-11-30 | Animated companion presence | 238 tests, Ruff, typecheck, lint, cargo check pass; live settings expose `presenceEnabled` and `sass` |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".

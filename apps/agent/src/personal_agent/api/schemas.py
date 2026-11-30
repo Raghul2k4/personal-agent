@@ -300,6 +300,8 @@ class CompanionSettingsRecord(ContractModel):
     checkin_minutes: int
     checkin_prompt: str
     proactive_notifications: bool
+    presence_enabled: bool = False
+    sass: str = "playful"
 
 
 class PersonalityRecord(ContractModel):

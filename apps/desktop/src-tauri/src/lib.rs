@@ -122,6 +122,20 @@ fn spawn_bundled_agent(app: &tauri::App) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn set_companion_visible(app: tauri::AppHandle, visible: bool) -> Result<(), String> {
+    let window = app
+        .get_webview_window("companion")
+        .ok_or_else(|| "companion window not found".to_string())?;
+    if visible {
+        window.show().map_err(|error| error.to_string())?;
+        window.set_focus().map_err(|error| error.to_string())?;
+    } else {
+        window.hide().map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
     use tauri_plugin_notification::NotificationExt;
     app.notification()
@@ -1957,7 +1971,20 @@ pub fn run() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, _event| {
-                    if shortcut.to_string().contains("Shift") {
+                    let keys = shortcut.to_string();
+                    if keys.contains("Shift") && keys.contains("P") {
+                        if let Some(window) = app.get_webview_window("companion") {
+                            let visible = window.is_visible().unwrap_or(false);
+                            if visible {
+                                let _ = window.hide();
+                            } else {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                            }
+                        }
+                        return;
+                    }
+                    if keys.contains("Shift") {
                         // Push-to-talk: the chat view toggles recording.
                         let _ = app.emit("voice-toggle", ());
                         return;
@@ -1994,10 +2021,12 @@ pub fn run() {
                 );
             }
             let _ = app.global_shortcut().register("Ctrl+Shift+M");
+            let _ = app.global_shortcut().register("Alt+Shift+P");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_status,
+            set_companion_visible,
             notify,
             send_message,
             list_conversations,

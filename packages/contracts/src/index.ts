@@ -231,6 +231,8 @@ export interface CompanionSettings {
   checkinMinutes: number;
   checkinPrompt: string;
   proactiveNotifications: boolean;
+  presenceEnabled: boolean;
+  sass: "off" | "playful" | "spicy";
 }
 
 export interface SchedulingSettings {

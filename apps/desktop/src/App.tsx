@@ -38,8 +38,10 @@ import { SettingsPanel } from "@/features/settings/SettingsPanel";
 import { SystemPanel } from "@/features/system/SystemPanel";
 import {
   getConversationMessages,
+  getCompanion,
   getShellStatus,
   listConversations,
+  setCompanionVisible,
 } from "@/lib/bridge";
 import { friendlyTitle } from "@/lib/titles";
 import { useUI, type Mode, type Panel } from "@/store/ui";
@@ -103,6 +105,12 @@ export default function App() {
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyQuery, setHistoryQuery] = useState("");
+
+  useEffect(() => {
+    getCompanion()
+      .then((settings) => setCompanionVisible(settings.presenceEnabled))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const refresh = () => {

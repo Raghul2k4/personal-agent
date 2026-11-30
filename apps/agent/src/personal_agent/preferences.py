@@ -60,6 +60,8 @@ class CompanionSettings:
     checkin_minutes: int = 120
     checkin_prompt: str = "Check in: what should I focus on next?"
     proactive_notifications: bool = True
+    presence_enabled: bool = False
+    sass: str = "playful"
 
 
 @dataclass(frozen=True)
@@ -203,6 +205,9 @@ def get_companion() -> CompanionSettings:
     except (TypeError, ValueError):
         minutes = 120
     fields["checkin_minutes"] = minutes
+    sass = str(fields.get("sass", "playful")).lower()
+    fields["sass"] = sass if sass in {"off", "playful", "spicy"} else "playful"
+    fields["presence_enabled"] = bool(fields.get("presence_enabled", False))
     return CompanionSettings(**fields)  # type: ignore[arg-type]
 
 
@@ -213,6 +218,10 @@ def save_companion(value: CompanionSettings) -> CompanionSettings:
         checkin_prompt=str(value.checkin_prompt).strip()[:200]
         or "Check in: what should I focus on next?",
         proactive_notifications=bool(value.proactive_notifications),
+        presence_enabled=bool(value.presence_enabled),
+        sass=str(value.sass).strip().lower()
+        if str(value.sass).strip().lower() in {"off", "playful", "spicy"}
+        else "playful",
     )
     _write(COMPANION_KEY, asdict(normalized))
     return normalized

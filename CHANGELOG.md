@@ -5,6 +5,18 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (animated companion presence, 2026-11-30)
+
+- New frameless, always-on-top `companion` window with a monochrome animated
+  presence (breathing/blinking/wobble) and speech bubbles.
+- Bubbles react to real agent events: thinking, working, verifying, approval
+  requests, errors, completions, memory writes, and direct chat replies.
+- "How it talks" setting: neutral, playful, or spicy. Approval bubbles ask
+  permission; failures and successes get a playful tease. The bubble renders
+  plain text only.
+- Toggle in Settings → Companion, or press **Alt+Shift+P**. The input field in
+  the companion window lets you talk to the agent directly.
+
 ### Fixed (local vision catalog, 2026-11-30)
 
 - `moondream` was not a valid Ollama tag (caused `Ollama returned 404`). Fixed

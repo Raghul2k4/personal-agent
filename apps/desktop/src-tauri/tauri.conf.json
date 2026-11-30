@@ -31,6 +31,18 @@
         "resizable": false,
         "center": true,
         "visible": false
+      },
+      {
+        "label": "companion",
+        "title": "Companion Presence",
+        "width": 260,
+        "height": 300,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false
       }
     ],
     "security": {

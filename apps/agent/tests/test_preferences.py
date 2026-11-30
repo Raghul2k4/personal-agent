@@ -65,6 +65,8 @@ def test_companion_settings_roundtrip_and_bounds(tmp_path: Path) -> None:
     assert loaded.checkins_enabled is True
     assert loaded.checkin_prompt == "Ask about my focus"
     assert loaded.proactive_notifications is False
+    assert loaded.presence_enabled is False
+    assert loaded.sass == "playful"
 
 
 def test_model_routing_roundtrip() -> None:
