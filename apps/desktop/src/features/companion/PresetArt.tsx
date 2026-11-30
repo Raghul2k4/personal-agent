@@ -41,27 +41,34 @@ function Eye({
   shape,
   r,
   blink,
+  delay = 0,
 }: {
   x: number;
   y: number;
   shape: EyeShape;
   r: number;
   blink: boolean;
+  delay?: number;
 }) {
+  // A slow, sleepy blink: stay open ~4.6s, droop shut over ~0.5s, rest, open
+  // again over ~0.5s. The slight left/right stagger keeps it from looking like
+  // a mechanical synchronized wink.
   const blinkProps = blink
     ? {
-        animate: { scaleY: [1, 1, 0.08, 1, 1] },
+        animate: { scaleY: [1, 1, 0.08, 0.08, 1, 1] },
         transition: {
-          duration: 3.6,
+          duration: 6.4,
           repeat: Infinity,
-          times: [0, 0.86, 0.9, 0.94, 1],
+          times: [0, 0.72, 0.8, 0.84, 0.92, 1],
           ease: "easeInOut" as const,
+          delay,
         },
       }
     : { animate: { scaleY: 1 } };
 
   return (
     <motion.g
+      className="presence-eye"
       style={{ transformBox: "view-box", transformOrigin: `${x}px ${y}px` }}
       {...blinkProps}
     >
@@ -119,7 +126,7 @@ function Eyes({
   return (
     <>
       <Eye x={left} y={y + lift} shape={shape} r={7} blink={blink} />
-      <Eye x={right} y={y + lift} shape={shape} r={7} blink={blink} />
+      <Eye x={right} y={y + lift} shape={shape} r={7} blink={blink} delay={0.14} />
     </>
   );
 }

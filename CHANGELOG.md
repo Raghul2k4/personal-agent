@@ -10,7 +10,7 @@ All notable changes are recorded here. Format follows
 - Four switchable designs — Blob, Cat, Ghost, Robot — drawn as inline SVG with
   named parts. One Framer Motion rig handles breathing, blinking, thinking,
   working, verifying, error (X eyes), done (happy eyes) and talking (moving
-  mouth). All monochrome.
+  mouth). All monochrome. The blink is a slow, slightly staggered sleepy droop.
 - Settings → Companion → **Design** applies a preset live and persists it.
   **Alt+Shift+O** cycles designs without opening Settings; **Alt+Shift+P**
   still shows/hides the companion.
