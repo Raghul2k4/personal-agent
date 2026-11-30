@@ -67,6 +67,15 @@ def test_companion_settings_roundtrip_and_bounds(tmp_path: Path) -> None:
     assert loaded.proactive_notifications is False
     assert loaded.presence_enabled is False
     assert loaded.sass == "playful"
+    assert loaded.presence_preset == "blob"
+
+
+def test_companion_preset_is_validated() -> None:
+    saved = save_companion(CompanionSettings(presence_preset="Dragon"))
+    assert saved.presence_preset == "blob"
+    saved = save_companion(CompanionSettings(presence_preset=" Ghost "))
+    assert saved.presence_preset == "ghost"
+    assert get_companion().presence_preset == "ghost"
 
 
 def test_model_routing_roundtrip() -> None:

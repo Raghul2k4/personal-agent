@@ -233,6 +233,7 @@ export interface CompanionSettings {
   proactiveNotifications: boolean;
   presenceEnabled: boolean;
   sass: "off" | "playful" | "spicy";
+  presencePreset: "blob" | "cat" | "ghost" | "robot";
 }
 
 export interface SchedulingSettings {

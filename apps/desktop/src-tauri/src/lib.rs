@@ -122,6 +122,12 @@ fn spawn_bundled_agent(app: &tauri::App) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn set_companion_preset(app: tauri::AppHandle, preset: String) -> Result<(), String> {
+    app.emit_to("companion", "companion-preset", preset)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 fn set_companion_visible(app: tauri::AppHandle, visible: bool) -> Result<(), String> {
     let window = app
         .get_webview_window("companion")
@@ -1972,6 +1978,11 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, _event| {
                     let keys = shortcut.to_string();
+                    if keys.contains("Shift") && keys.contains("O") {
+                        // Cycle the companion design without opening Settings.
+                        let _ = app.emit_to("companion", "companion-cycle-preset", ());
+                        return;
+                    }
                     if keys.contains("Shift") && keys.contains("P") {
                         if let Some(window) = app.get_webview_window("companion") {
                             let visible = window.is_visible().unwrap_or(false);
@@ -2022,11 +2033,13 @@ pub fn run() {
             }
             let _ = app.global_shortcut().register("Ctrl+Shift+M");
             let _ = app.global_shortcut().register("Alt+Shift+P");
+            let _ = app.global_shortcut().register("Alt+Shift+O");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_status,
             set_companion_visible,
+            set_companion_preset,
             notify,
             send_message,
             list_conversations,

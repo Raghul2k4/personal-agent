@@ -62,6 +62,10 @@ class CompanionSettings:
     proactive_notifications: bool = True
     presence_enabled: bool = False
     sass: str = "playful"
+    presence_preset: str = "blob"
+
+
+PRESENCE_PRESETS = ("blob", "cat", "ghost", "robot")
 
 
 @dataclass(frozen=True)
@@ -208,10 +212,13 @@ def get_companion() -> CompanionSettings:
     sass = str(fields.get("sass", "playful")).lower()
     fields["sass"] = sass if sass in {"off", "playful", "spicy"} else "playful"
     fields["presence_enabled"] = bool(fields.get("presence_enabled", False))
+    preset = str(fields.get("presence_preset", "blob")).lower()
+    fields["presence_preset"] = preset if preset in PRESENCE_PRESETS else "blob"
     return CompanionSettings(**fields)  # type: ignore[arg-type]
 
 
 def save_companion(value: CompanionSettings) -> CompanionSettings:
+    preset = str(value.presence_preset).strip().lower()
     normalized = CompanionSettings(
         checkins_enabled=bool(value.checkins_enabled),
         checkin_minutes=max(15, min(int(value.checkin_minutes), 1440)),
@@ -222,6 +229,7 @@ def save_companion(value: CompanionSettings) -> CompanionSettings:
         sass=str(value.sass).strip().lower()
         if str(value.sass).strip().lower() in {"off", "playful", "spicy"}
         else "playful",
+        presence_preset=preset if preset in PRESENCE_PRESETS else "blob",
     )
     _write(COMPANION_KEY, asdict(normalized))
     return normalized

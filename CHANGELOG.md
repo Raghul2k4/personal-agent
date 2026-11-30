@@ -5,6 +5,24 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (companion designs + interactive bubbles, 2026-11-30)
+
+- Four switchable designs — Blob, Cat, Ghost, Robot — drawn as inline SVG with
+  named parts. One Framer Motion rig handles breathing, blinking, thinking,
+  working, verifying, error (X eyes), done (happy eyes) and talking (moving
+  mouth). All monochrome.
+- Settings → Companion → **Design** applies a preset live and persists it.
+  **Alt+Shift+O** cycles designs without opening Settings; **Alt+Shift+P**
+  still shows/hides the companion.
+- The bubble is now interactive: approval requests show the tool and reason
+  with **Once / This task / Always / Deny** buttons wired to the real approval
+  broker. Question bubbles offer quick replies that send real chat messages.
+- After a task finishes or fails, the companion asks a contextual follow-up.
+  When idle, it occasionally asks a short question from a tone-aware bank.
+  Open approvals are never overwritten by idle chatter.
+- Dev-only visual harness at `/?preset=cat&bubble=approval&mood=done` so the
+  designs can be inspected in a browser without the Tauri window.
+
 ### Fixed (Ollama downloads never worked, 2026-11-30)
 
 - **Root cause:** the local model endpoint is stored as the OpenAI-compatible

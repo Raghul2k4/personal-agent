@@ -35,8 +35,8 @@
       {
         "label": "companion",
         "title": "Companion Presence",
-        "width": 260,
-        "height": 300,
+        "width": 300,
+        "height": 380,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,

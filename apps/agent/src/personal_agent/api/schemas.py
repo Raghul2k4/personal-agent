@@ -302,6 +302,7 @@ class CompanionSettingsRecord(ContractModel):
     proactive_notifications: bool
     presence_enabled: bool = False
     sass: str = "playful"
+    presence_preset: str = "blob"
 
 
 class PersonalityRecord(ContractModel):

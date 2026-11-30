@@ -13,7 +13,9 @@ import type {
 } from "@personal-agent/contracts";
 
 import { Button } from "@/components/ui/button";
+import { PRESETS } from "@/features/companion/presets";
 import {
+  applyCompanionPreset,
   getLocalModel,
   getCompanion,
   getModelRouting,
@@ -686,6 +688,33 @@ export function SettingsPanel() {
               />
               Show animated companion on desktop (Alt+Shift+P)
             </label>
+            <Field label="Design">
+              <div className="grid grid-cols-4 gap-1.5">
+                {PRESETS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={item.blurb}
+                    onClick={() => {
+                      const next = { ...companion, presencePreset: item.id };
+                      setCompanionState(next);
+                      void setCompanion(next).catch(() => undefined);
+                      void applyCompanionPreset(item.id);
+                    }}
+                    className={`rounded-md border px-2 py-1.5 text-[11px] transition ${
+                      companion.presencePreset === item.id
+                        ? "border-white/60 bg-white/10 text-white"
+                        : "border-line text-white/50 hover:border-white/30"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </Field>
+            <p className="text-[11px] text-white/40">
+              Alt+Shift+P shows or hides the companion. Alt+Shift+O swaps the design.
+            </p>
             <Field label="How it talks">
               <select
                 value={companion.sass}

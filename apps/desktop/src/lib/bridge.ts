@@ -153,6 +153,8 @@ async function bridge<T>(
       });
     case "set_companion_visible":
       return undefined as T;
+    case "set_companion_preset":
+      return undefined as T;
     case "resume_task":
       return http<T>(`/tasks/${args.taskId}/resume`, { method: "POST" });
     case "get_desktop_context":
@@ -536,6 +538,11 @@ export function setCompanion(value: CompanionSettings): Promise<CompanionSetting
 
 export function setCompanionVisible(visible: boolean): Promise<void> {
   return bridge<void>("set_companion_visible", { visible });
+}
+
+/** Tell the companion window to re-render with a new design (Tauri only). */
+export function applyCompanionPreset(preset: string): Promise<void> {
+  return bridge<void>("set_companion_preset", { preset });
 }
 
 export function getScheduling(): Promise<SchedulingSettings> {
