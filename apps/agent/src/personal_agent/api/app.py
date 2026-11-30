@@ -777,13 +777,22 @@ def create_app() -> FastAPI:
                 external_name=item.external_name,
                 description=item.description,
                 enabled=item.enabled,
+                permission=item.permission,
             )
             for item in mcp_manager.list_tools()
         ]
 
     @app.patch("/mcp/tools/{tool_id}", dependencies=[Depends(verify_token)])
     def set_mcp_tool(tool_id: str, change: MCPToolUpdateRequest) -> dict[str, bool]:
-        return {"ok": mcp_manager.set_tool_enabled(tool_id, change.enabled)}
+        ok = True
+        if change.enabled is not None:
+            ok = mcp_manager.set_tool_enabled(tool_id, change.enabled)
+        if change.permission is not None:
+            try:
+                ok = mcp_manager.set_tool_permission(tool_id, change.permission) and ok
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": ok}
 
     @app.get("/monitoring", dependencies=[Depends(verify_token)])
     def monitoring_settings() -> MonitoringSettingsRecord:

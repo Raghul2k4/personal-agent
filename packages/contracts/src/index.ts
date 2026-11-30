@@ -134,6 +134,7 @@ export interface MCPToolSummary {
   externalName: string;
   description: string;
   enabled: boolean;
+  permission: "read" | "write" | "execute" | "delete" | "admin";
 }
 
 /** Which system metrics the agent is allowed to collect. */

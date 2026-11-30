@@ -105,9 +105,12 @@ export function McpPanel() {
     }
   }
 
-  async function toggle(tool: MCPToolSummary, enabled: boolean) {
+  async function toggle(tool: MCPToolSummary, changes: {
+    enabled?: boolean;
+    permission?: MCPToolSummary["permission"];
+  }) {
     try {
-      await setMcpTool(tool.id, enabled);
+      await setMcpTool(tool.id, changes);
       await refresh();
     } catch (cause) {
       setError(String(cause));
@@ -268,11 +271,27 @@ export function McpPanel() {
             <span className="min-w-0 flex-1 truncate text-white/75" title={tool.description}>
               {tool.name}
             </span>
+            <select
+              aria-label={`Permission for ${tool.name}`}
+              value={tool.permission}
+              onChange={(event) =>
+                void toggle(tool, {
+                  permission: event.target.value as MCPToolSummary["permission"],
+                })
+              }
+              className="h-6 rounded border border-line bg-black/40 px-1 text-[10px] text-soft outline-none"
+            >
+              <option value="read">read</option>
+              <option value="write">write</option>
+              <option value="execute">execute</option>
+              <option value="delete">delete</option>
+              <option value="admin">admin</option>
+            </select>
             <input
               aria-label={`Enable ${tool.name}`}
               type="checkbox"
               checked={tool.enabled}
-              onChange={(event) => void toggle(tool, event.target.checked)}
+              onChange={(event) => void toggle(tool, { enabled: event.target.checked })}
               className="h-3.5 w-3.5 accent-white"
             />
           </li>

@@ -291,6 +291,23 @@ DROP TABLE mcp_servers;
 ALTER TABLE mcp_servers_old RENAME TO mcp_servers;
 """
 
+MCP_PERMISSION_DOWN = """
+CREATE TABLE mcp_tools_old (
+    id TEXT PRIMARY KEY,
+    server_id TEXT NOT NULL REFERENCES mcp_servers(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    external_name TEXT NOT NULL,
+    description TEXT,
+    schema_json TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(server_id, name)
+);
+INSERT INTO mcp_tools_old SELECT id, server_id, name, external_name, description,
+    schema_json, enabled FROM mcp_tools;
+DROP TABLE mcp_tools;
+ALTER TABLE mcp_tools_old RENAME TO mcp_tools;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
@@ -314,5 +331,10 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
         ALTER TABLE mcp_servers ADD COLUMN tool_count INTEGER NOT NULL DEFAULT 0;
         """,
         MCP_TRANSPORT_DOWN,
+    ),
+    (
+        "014_mcp_tool_permission",
+        "ALTER TABLE mcp_tools ADD COLUMN permission TEXT NOT NULL DEFAULT 'execute';",
+        MCP_PERMISSION_DOWN,
     ),
 )

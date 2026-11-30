@@ -320,7 +320,10 @@ async function bridge<T>(
     case "set_mcp_tool":
       return http<T>(`/mcp/tools/${args.toolId}`, {
         method: "PATCH",
-        body: JSON.stringify({ enabled: args.enabled }),
+        body: JSON.stringify({
+          enabled: args.enabled,
+          permission: args.permission,
+        }),
       });
     default:
       throw new Error(`Unknown command in browser preview: ${command}`);
@@ -670,8 +673,14 @@ export function listMcpTools(): Promise<MCPToolSummary[]> {
   return bridge<MCPToolSummary[]>("list_mcp_tools");
 }
 
-export function setMcpTool(toolId: string, enabled: boolean): Promise<void> {
-  return bridge<void>("set_mcp_tool", { toolId, enabled });
+export function setMcpTool(
+  toolId: string,
+  changes: {
+    enabled?: boolean;
+    permission?: "read" | "write" | "execute" | "delete" | "admin";
+  },
+): Promise<void> {
+  return bridge<void>("set_mcp_tool", { toolId, ...changes });
 }
 
 export function getMonitoring(): Promise<MonitoringSettings> {

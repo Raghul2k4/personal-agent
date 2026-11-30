@@ -169,6 +169,7 @@ class MCPToolRecordSchema(ContractModel):
     external_name: str
     description: str
     enabled: bool
+    permission: str = "execute"
 
 
 class MCPServerCreateRequest(ContractModel):
@@ -182,7 +183,8 @@ class MCPServerCreateRequest(ContractModel):
 
 
 class MCPToolUpdateRequest(ContractModel):
-    enabled: bool
+    enabled: bool | None = None
+    permission: str | None = None
 
 
 class MonitoringSettingsRecord(ContractModel):

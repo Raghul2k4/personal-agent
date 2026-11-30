@@ -46,6 +46,35 @@ class MCPServer:
     tool_count: int = 0
 
 
+TOOL_PERMISSIONS = ("read", "write", "execute", "delete", "admin")
+PERMISSION_CLASSES: dict[str, tuple[str, str]] = {
+    "read": ("read", "low"),
+    "write": ("write", "sensitive"),
+    "execute": ("execute", "sensitive"),
+    "delete": ("delete", "destructive"),
+    "admin": ("admin", "admin"),
+}
+
+_DELETE_WORDS = ("delete", "remove", "destroy", "purge", "drop", "truncate")
+_ADMIN_WORDS = ("admin", "grant", "revoke", "permission", "policy", "user")
+_WRITE_WORDS = ("write", "update", "edit", "save", "upload", "create", "send", "post", "put")
+_READ_WORDS = ("read", "get", "list", "search", "fetch", "query", "describe", "find")
+
+
+def infer_permission(name: str, description: str = "") -> str:
+    """Best-effort default; the user can override it in the MCP panel."""
+    text = f"{name} {description}".lower()
+    if any(word in text for word in _DELETE_WORDS):
+        return "delete"
+    if any(word in text for word in _ADMIN_WORDS):
+        return "admin"
+    if any(word in text for word in _WRITE_WORDS):
+        return "write"
+    if any(word in text for word in _READ_WORDS):
+        return "read"
+    return "execute"
+
+
 @dataclass(frozen=True)
 class MCPToolRecord:
     id: str
@@ -55,6 +84,7 @@ class MCPToolRecord:
     description: str
     schema: dict[str, object]
     enabled: bool
+    permission: str = "execute"
 
 
 def _server(row: object) -> MCPServer:
@@ -77,6 +107,10 @@ def _server(row: object) -> MCPServer:
 
 
 def _tool(row: object) -> MCPToolRecord:
+    fields = row.keys()  # type: ignore[attr-defined]
+    permission = str(row["permission"]) if "permission" in fields else "execute"
+    if permission not in PERMISSION_CLASSES:
+        permission = "execute"
     return MCPToolRecord(
         row["id"],  # type: ignore[index]
         row["server_id"],  # type: ignore[index]
@@ -85,6 +119,7 @@ def _tool(row: object) -> MCPToolRecord:
         row["description"] or "",  # type: ignore[index]
         json.loads(row["schema_json"]),  # type: ignore[index]
         bool(row["enabled"]),  # type: ignore[index]
+        permission,
     )
 
 
@@ -94,19 +129,22 @@ class MCPToolAdapter(Tool):
     def __init__(self, record: MCPToolRecord, manager: MCPManager) -> None:
         self.record = record
         self.manager = manager
+        action_class, risk = PERMISSION_CLASSES.get(
+            record.permission, PERMISSION_CLASSES["execute"]
+        )
         self.definition = ToolDefinition(
             name=record.name,
             description=record.description or f"MCP tool {record.external_name}",
             parameters=record.schema,
-            action_class="execute",
+            action_class=action_class,
         )
+        self._risk = risk
 
     def scope_allowed(self, args: dict[str, object]) -> bool:
         return self.record.enabled
 
     def risk_for(self, args: dict[str, object]) -> str:
-        # External tools are not trusted with silent execution.
-        return "sensitive"
+        return self._risk
 
     async def execute(
         self,
@@ -214,6 +252,18 @@ class MCPManager:
         self.register_tools()
         return cursor.rowcount > 0
 
+    def set_tool_permission(self, tool_id: str, permission: str) -> bool:
+        if permission not in PERMISSION_CLASSES:
+            raise ValueError(f"permission must be one of {', '.join(TOOL_PERMISSIONS)}")
+        with open_database() as connection:
+            cursor = connection.execute(
+                "UPDATE mcp_tools SET permission = ? WHERE id = ?",
+                (permission, tool_id),
+            )
+            connection.commit()
+        self.register_tools()
+        return cursor.rowcount > 0
+
     @asynccontextmanager
     async def _session(self, server: MCPServer):
         if server.transport == "stdio":
@@ -309,12 +359,13 @@ class MCPManager:
                 schema = dict(getattr(tool, "inputSchema", None) or {"type": "object"})
                 connection.execute(
                     "INSERT INTO mcp_tools(id, server_id, name, external_name, description, "
-                    "schema_json, enabled) VALUES (?, ?, ?, ?, ?, ?, 1) "
+                    "schema_json, enabled, permission) VALUES (?, ?, ?, ?, ?, ?, 1, ?) "
                     "ON CONFLICT(server_id, name) DO UPDATE SET "
                     "external_name = excluded.external_name, "
                     "description = excluded.description, schema_json = excluded.schema_json",
                     (uuid.uuid4().hex, server.id, name, external,
-                     getattr(tool, "description", "") or "", json.dumps(schema)),
+                     getattr(tool, "description", "") or "", json.dumps(schema),
+                     infer_permission(external, getattr(tool, "description", "") or "")),
                 )
             connection.commit()
 

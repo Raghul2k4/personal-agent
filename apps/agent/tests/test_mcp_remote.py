@@ -11,6 +11,11 @@ from fastapi.testclient import TestClient
 
 from personal_agent.api.app import create_app
 from personal_agent.mcp import manager as manager_module
+from personal_agent.mcp.manager import (
+    MCPToolAdapter,
+    MCPToolRecord,
+    infer_permission,
+)
 from personal_agent.storage.database import initialize, open_database
 
 
@@ -125,3 +130,63 @@ def test_api_adds_remote_server_without_exposing_token(env: Path) -> None:
     listed = client.get("/mcp/servers", headers=headers).json()
     assert any(item["id"] == body["id"] for item in listed)
     assert "api-secret" not in json.dumps(listed)
+
+
+def test_permission_inference_from_tool_metadata() -> None:
+    assert infer_permission("delete_file") == "delete"
+    assert infer_permission("get_weather", "Read current weather") == "read"
+    assert infer_permission("send_email") == "write"
+    assert infer_permission("grant_user_access") == "admin"
+    assert infer_permission("run_custom_action") == "execute"
+
+
+def test_tool_adapter_uses_permission_classification() -> None:
+    manager = manager_module.MCPManager()
+    record = MCPToolRecord(
+        "t1", "s1", "mcp_demo_delete", "delete_file", "", {"type": "object"},
+        True, "delete",
+    )
+    adapter = MCPToolAdapter(record, manager)
+    assert adapter.definition.action_class == "delete"
+    assert adapter.risk_for({}) == "destructive"
+    assert adapter.scope_allowed({}) is True
+
+    disabled = MCPToolAdapter(
+        MCPToolRecord("t2", "s1", "mcp_demo_read", "get", "", {}, False, "read"),
+        manager,
+    )
+    assert disabled.risk_for({}) == "low"
+    assert disabled.scope_allowed({}) is False
+
+
+def test_api_can_change_tool_permission(env: Path) -> None:
+    import types
+
+    manager = manager_module.MCPManager()
+    server = manager.add_server("Demo", "python")
+    manager._upsert_tools(
+        server,
+        [
+            types.SimpleNamespace(
+                name="get_file",
+                description="Read a file",
+                inputSchema={"type": "object"},
+            )
+        ],
+    )
+    tool = manager.list_tools()[0]
+    assert tool.permission == "read"
+
+    client = TestClient(create_app())
+    headers = {"Authorization": "Bearer mcp-token"}
+    response = client.patch(
+        f"/mcp/tools/{tool.id}", headers=headers, json={"permission": "delete"}
+    )
+    assert response.status_code == 200
+    listed = client.get("/mcp/tools", headers=headers).json()
+    assert listed[0]["permission"] == "delete"
+
+    invalid = client.patch(
+        f"/mcp/tools/{tool.id}", headers=headers, json={"permission": "nope"}
+    )
+    assert invalid.status_code == 400

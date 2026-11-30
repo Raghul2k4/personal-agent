@@ -5,6 +5,16 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (MCP-2 per-tool permissions, 2026-11-30)
+
+- Discovered MCP tools now carry a permission level (`read`, `write`, `execute`,
+  `delete`, `admin`) which drives their action class and risk level instead of
+  treating every external tool as generically "sensitive".
+- New tools get a conservative inferred level from name/description; users can
+  override it in the MCP panel.
+- Added migration `014_mcp_tool_permission`; the tool PATCH endpoint accepts
+  `permission` as well as `enabled`.
+
 ### Added (MCP-1 remote transports, 2026-11-30)
 
 - MCP servers can now use `stdio`, Streamable HTTP, or SSE transports. Remote

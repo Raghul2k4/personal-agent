@@ -756,6 +756,12 @@ pub struct MCPToolWire {
     pub external_name: String,
     pub description: String,
     pub enabled: bool,
+    #[serde(default = "default_permission")]
+    pub permission: String,
+}
+
+fn default_permission() -> String {
+    "execute".to_string()
 }
 
 pub async fn list_mcp_servers_impl() -> Result<Vec<MCPServerWire>, String> {
@@ -904,12 +910,16 @@ async fn disconnect_mcp_server(server_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn set_mcp_tool(tool_id: String, enabled: bool) -> Result<(), String> {
+async fn set_mcp_tool(
+    tool_id: String,
+    enabled: Option<bool>,
+    permission: Option<String>,
+) -> Result<(), String> {
     let token = session_token()?;
     let response = reqwest::Client::new()
         .patch(format!("{}/mcp/tools/{}", bridge_base_url(), tool_id))
         .bearer_auth(token)
-        .json(&serde_json::json!({"enabled": enabled}))
+        .json(&serde_json::json!({"enabled": enabled, "permission": permission}))
         .send()
         .await
         .map_err(|error| format!("agent bridge unavailable: {error}"))?;
