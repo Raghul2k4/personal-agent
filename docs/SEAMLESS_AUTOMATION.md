@@ -310,6 +310,7 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-11-30 | Live hard UI test (direct primitives, WhatsApp) | search → open `Keerthana Entrans` → read last message → draft typed and cleared, nothing sent |
 | 2026-11-30 | Live fast-mode turn | `screen_capture` capped at 2 calls; 79s vs 114s for the same task before the cap |
 | 2026-11-30 | `pytest -q` after MEM-0 | 209 passed; full suite back to ~51s after removing per-call index DDL |
+| 2026-11-30 | `pytest -q` after MEM-1 | 211 passed; legacy-row migration, idempotence, and FTS-failure fallback covered |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".

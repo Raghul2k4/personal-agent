@@ -16,6 +16,8 @@ from personal_agent.memory.embedding import HashEmbedder, cosine
 
 from . import files_store as files
 
+_RRF_K = 60
+
 SCHEMA = (
     """
     CREATE TABLE IF NOT EXISTS files (
@@ -175,7 +177,7 @@ def search(query: str, limit: int = 20) -> list[tuple[files.MemoryFile, float]]:
     if not db_path().exists():
         rebuild()
     tokens = _tokens(query)
-    scores: dict[str, float] = {}
+    fts_order: list[str] = []
     with session() as connection:
         rows = connection.execute(
             "SELECT payload FROM records WHERE active = 1"
@@ -184,23 +186,33 @@ def search(query: str, limit: int = 20) -> list[tuple[files.MemoryFile, float]]:
             match = " OR ".join(f'"{token}"' for token in tokens)
             try:
                 ranked = connection.execute(
-                    "SELECT id, bm25(chunks) AS rank FROM chunks WHERE chunks MATCH ? "
-                    "ORDER BY rank LIMIT 100",
+                    "SELECT id FROM chunks WHERE chunks MATCH ? "
+                    "ORDER BY bm25(chunks) LIMIT 100",
                     (match,),
                 ).fetchall()
-                scores = {row["id"]: -float(row["rank"]) for row in ranked}
+                fts_order = [str(row["id"]) for row in ranked]
             except sqlite3.OperationalError:
-                scores = {}
-    candidates = [_from_payload(row["payload"]) for row in rows]
+                fts_order = []
+    candidates = [
+        record
+        for record in (_from_payload(row["payload"]) for row in rows)
+        if not (record.expires_at and record.expires_at < files.now())
+    ]
     embedder = HashEmbedder()
     vector = embedder.embed(query)
+    semantic = {record.id: cosine(vector, embedder.embed(record.content)) for record in candidates}
+    semantic_order = sorted(semantic, key=lambda key: semantic[key], reverse=True)
+    fts_rank = {identifier: index + 1 for index, identifier in enumerate(fts_order)}
+    semantic_rank = {identifier: index + 1 for index, identifier in enumerate(semantic_order)}
+    # Reciprocal rank fusion keeps the two rankings comparable; adding raw
+    # BM25 scores to cosines mixed incomparable scales.
     results: list[tuple[files.MemoryFile, float]] = []
     for record in candidates:
-        if record.expires_at and record.expires_at < files.now():
-            continue
-        text_score = scores.get(record.id, 0.0)
-        semantic = cosine(vector, embedder.embed(record.content))
-        score = text_score + semantic
+        score = 0.0
+        if record.id in fts_rank:
+            score += 1.0 / (_RRF_K + fts_rank[record.id])
+        if record.id in semantic_rank:
+            score += 1.0 / (_RRF_K + semantic_rank[record.id])
         if score > 0:
             results.append((record, score))
     results.sort(key=lambda item: item[1], reverse=True)

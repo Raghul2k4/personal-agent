@@ -224,6 +224,9 @@ def create_app() -> FastAPI:
     """Build the bridge application, including local storage migrations."""
     initialize()
     mcp_manager.register_tools()
+    from personal_agent.memory.migrate import migrate_database_memories
+
+    migrate_database_memories()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):

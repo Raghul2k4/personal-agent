@@ -5,6 +5,15 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (MEM-1 memory migration + RRF, 2026-11-30)
+
+- One-time migration turns legacy database-only `memories` rows into Markdown
+  files (idempotent, provenance-tagged), run at app startup.
+- Retrieval now uses reciprocal rank fusion of FTS5 BM25 and embedding cosine
+  ranks instead of adding incomparable raw scores, and degrades to semantic-only
+  ranking when FTS is unavailable.
+- Added a global test fixture so no test writes into the real memory directory.
+
 ### Added (MEM-0 memory foundation, 2026-11-30)
 
 - Memory truth now lives in human-readable Markdown files under
