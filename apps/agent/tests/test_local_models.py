@@ -27,6 +27,37 @@ def test_catalog_has_small_models_for_each_use() -> None:
     assert any(item["kind"] == "tts" and item["mobile_ok"] for item in items)
 
 
+def test_catalog_vision_tags_are_valid_ollama_tags() -> None:
+    vision = [item for item in catalog() if item["kind"] == "vision"]
+    assert len(vision) >= 5
+    assert any(item["name"] == "moondream:1.8b" for item in vision)
+    for item in catalog():
+        if item["ollama"]:
+            assert ":" in item["name"], f"{item['name']} is not a valid Ollama tag"
+
+
+def test_pull_404_gives_actionable_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    import personal_agent.local_models as local
+
+    class FakeResponse:
+        status_code = 404
+
+        def iter_lines(self) -> list[str]:
+            return []
+
+        def __enter__(self) -> FakeResponse:
+            return self
+
+        def __exit__(self, *args: object) -> bool:
+            return False
+
+    monkeypatch.setattr(local.httpx, "stream", lambda *a, **kw: FakeResponse())
+    result = pull_model("qwen2.5:0.5b")
+    assert result["ok"] is False
+    assert "no model tag" in result["message"]
+    assert "exact tag" in result["message"]
+
+
 def test_local_settings_roundtrip() -> None:
     assert get_local_model().enabled is False
     save_local_model(
@@ -36,7 +67,7 @@ def test_local_settings_roundtrip() -> None:
             conversation="qwen2.5:0.5b",
             planning="qwen2.5:1.5b",
             coding="qwen2.5-coder:1.5b",
-            vision="moondream",
+            vision="moondream:1.8b",
             stt="faster-whisper-small",
             tts="piper-en",
         )

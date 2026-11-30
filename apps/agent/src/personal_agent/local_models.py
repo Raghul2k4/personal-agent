@@ -43,8 +43,24 @@ CATALOG: tuple[CatalogEntry, ...] = (
     CatalogEntry("phi3:mini", "Phi-3 Mini", "chat", 3.8, False, "Better reasoning, larger"),
     CatalogEntry("qwen2.5-coder:1.5b", "Qwen Coder 1.5B", "coding", 1.5, True, "Small code model"),
     CatalogEntry("qwen2.5-coder:7b", "Qwen Coder 7B", "coding", 7.0, False, "Strong local coding"),
-    CatalogEntry("llava:latest", "LLaVA", "vision", 7.0, False, "Image understanding"),
-    CatalogEntry("moondream", "Moondream", "vision", 1.8, True, "Tiny vision model"),
+    CatalogEntry("llava:latest", "LLaVA 7B", "vision", 7.0, False, "Larger image understanding"),
+    CatalogEntry(
+        "moondream:1.8b", "Moondream 1.8B", "vision", 1.8, True,
+        "Tiny vision model, 2K context",
+    ),
+    CatalogEntry(
+        "qwen3-vl:2b", "Qwen3-VL 2B", "vision", 1.9, True,
+        "Small vision model with tools, 256K context",
+    ),
+    CatalogEntry(
+        "llava-phi3:3.8b", "LLaVA Phi-3 3.8B", "vision", 2.9, True,
+        "Compact vision + chat, 4K context",
+    ),
+    CatalogEntry(
+        "qwen2.5vl:3b", "Qwen2.5-VL 3B", "vision", 3.2, True,
+        "Strong small vision model, 125K context",
+    ),
+    CatalogEntry("gemma3:4b", "Gemma 3 4B", "vision", 3.4, True, "Vision with long context, 128K"),
     CatalogEntry(
         "faster-whisper-small",
         "Whisper Small (STT)",
@@ -110,31 +126,45 @@ def pull_model(name: str, install_runtime: bool = False) -> dict[str, object]:
             "message": f"Installed {package}. The model downloads on first use.",
         }
     settings = get_local_model()
-    try:
-        with httpx.stream(
-            "POST",
-            f"{settings.base_url.rstrip('/')}{OLLAMA_PULL}",
-            json={"name": name},
-            timeout=600,
-        ) as response:
-            last_status = ""
-            for line in response.iter_lines():
-                if not line:
-                    continue
-                try:
-                    import json
+    attempts = [name]
+    if ":" not in name:
+        attempts.append(f"{name}:latest")
+    last_status = ""
+    for attempt_name in attempts:
+        try:
+            with httpx.stream(
+                "POST",
+                f"{settings.base_url.rstrip('/')}{OLLAMA_PULL}",
+                json={"name": attempt_name},
+                timeout=600,
+            ) as response:
+                for line in response.iter_lines():
+                    if not line:
+                        continue
+                    try:
+                        import json
 
-                    payload = json.loads(line)
-                except ValueError:
-                    continue
-                last_status = str(payload.get("status", last_status))
-                if payload.get("error"):
-                    return {"ok": False, "message": str(payload["error"])}
-            if response.status_code != 200:
-                return {"ok": False, "message": f"Ollama returned {response.status_code}"}
-            return {"ok": True, "message": f"Downloaded {name}. {last_status}"}
-    except httpx.HTTPError as exc:
-        return {"ok": False, "message": f"Ollama unavailable: {exc}"}
+                        payload = json.loads(line)
+                    except ValueError:
+                        continue
+                    last_status = str(payload.get("status", last_status))
+                    if payload.get("error"):
+                        return {"ok": False, "message": str(payload["error"])}
+                if response.status_code == 404:
+                    continue  # try the :latest fallback, then report below
+                if response.status_code != 200:
+                    return {"ok": False, "message": f"Ollama returned {response.status_code}"}
+            suffix = " (retried with :latest)" if attempt_name != name else ""
+            return {"ok": True, "message": f"Downloaded {attempt_name}. {last_status}{suffix}"}
+        except httpx.HTTPError as exc:
+            return {"ok": False, "message": f"Ollama unavailable: {exc}"}
+    return {
+        "ok": False,
+        "message": (
+            f"Ollama has no model tag {name!r}. Use an exact tag from the "
+            "model library (for example 'moondream:1.8b')."
+        ),
+    }
 
 
 def delete_model(name: str) -> dict[str, object]:

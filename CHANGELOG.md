@@ -5,6 +5,14 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Fixed (local vision catalog, 2026-11-30)
+
+- `moondream` was not a valid Ollama tag (caused `Ollama returned 404`). Fixed
+  to `moondream:1.8b`; bare names now retry with `:latest` and produce an
+  actionable error if no tag matches.
+- Added small vision models to the library: Qwen3-VL 2B, LLaVA-Phi3 3.8B,
+  Qwen2.5-VL 3B, and Gemma 3 4B, all marked mobile-friendly.
+
 ### Added (UX + Phase 7 foundation, 2026-11-30)
 
 - Settings now opens with a prominent **Cloud / Local** switch and a plain
