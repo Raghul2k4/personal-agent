@@ -39,6 +39,11 @@ class MCPServer:
     status: str
     last_error: str | None
     created_at: str
+    transport: str = "stdio"
+    url: str | None = None
+    auth_key_id: str | None = None
+    last_connected_at: str | None = None
+    tool_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -53,6 +58,7 @@ class MCPToolRecord:
 
 
 def _server(row: object) -> MCPServer:
+    fields = row.keys()  # type: ignore[attr-defined]
     return MCPServer(
         row["id"],  # type: ignore[index]
         row["name"],  # type: ignore[index]
@@ -62,6 +68,11 @@ def _server(row: object) -> MCPServer:
         row["status"],  # type: ignore[index]
         row["last_error"],  # type: ignore[index]
         row["created_at"],  # type: ignore[index]
+        str(row["transport"]) if "transport" in fields else "stdio",  # type: ignore[index]
+        row["url"] if "url" in fields else None,  # type: ignore[index]
+        row["auth_key_id"] if "auth_key_id" in fields else None,  # type: ignore[index]
+        row["last_connected_at"] if "last_connected_at" in fields else None,  # type: ignore[index]
+        int(row["tool_count"]) if "tool_count" in fields else 0,  # type: ignore[index]
     )
 
 
@@ -112,30 +123,60 @@ class MCPToolAdapter(Tool):
 
 class MCPManager:
     def add_server(
-        self, name: str, command: str, args: list[str] | None = None, cwd: str | None = None
+        self,
+        name: str,
+        command: str,
+        args: list[str] | None = None,
+        cwd: str | None = None,
+        *,
+        transport: str = "stdio",
+        url: str | None = None,
+        token: str | None = None,
     ) -> MCPServer:
-        if not name.strip() or not command.strip():
-            raise ValueError("name and command are required")
+        if not name.strip():
+            raise ValueError("name is required")
+        if transport not in {"stdio", "http", "sse"}:
+            raise ValueError("transport must be stdio, http or sse")
+        if transport != "stdio" and not url:
+            raise ValueError("url is required for remote transports")
+        command = command.strip() or ("mcp-remote" if transport != "stdio" else "")
+        if not command:
+            raise ValueError("command is required for stdio servers")
+        auth_key_id = f"mcp:{uuid.uuid4().hex}" if token else None
+        if token:
+            from personal_agent.credentials import store_secret
+
+            store_secret(auth_key_id, token)  # type: ignore[arg-type]
         server = MCPServer(
-            uuid.uuid4().hex, name.strip(), command.strip(), list(args or []), cwd,
-            "disconnected", None, _now(),
+            uuid.uuid4().hex, name.strip(), command, list(args or []), cwd,
+            "disconnected", None, _now(), transport, url, auth_key_id, None, 0,
         )
         with open_database() as connection:
             connection.execute(
                 "INSERT INTO mcp_servers(id, name, command, args_json, cwd, status, "
-                "last_error, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
-                (server.id, server.name, server.command, json.dumps(server.args),
-                 server.cwd, server.status, server.created_at),
+                "last_error, created_at, transport, url, auth_key_id, "
+                "last_connected_at, tool_count) VALUES "
+                "(?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, 0)",
+                (
+                    server.id, server.name, server.command, json.dumps(server.args),
+                    server.cwd, server.status, server.created_at, server.transport,
+                    server.url, server.auth_key_id,
+                ),
             )
             connection.commit()
         return server
 
     def remove_server(self, server_id: str) -> bool:
+        server = self.get_server(server_id)
         with open_database() as connection:
             cursor = connection.execute(
                 "DELETE FROM mcp_servers WHERE id = ?", (server_id,)
             )
             connection.commit()
+        if cursor.rowcount > 0 and server is not None and server.auth_key_id:
+            from personal_agent.credentials import delete_secret
+
+            delete_secret(server.auth_key_id)
         return cursor.rowcount > 0
 
     def list_servers(self) -> list[MCPServer]:
@@ -175,10 +216,40 @@ class MCPManager:
 
     @asynccontextmanager
     async def _session(self, server: MCPServer):
-        params = StdioServerParameters(
-            command=server.command, args=server.args, cwd=server.cwd
-        )
-        async with stdio_client(params) as (read, write):
+        if server.transport == "stdio":
+            params = StdioServerParameters(
+                command=server.command, args=server.args, cwd=server.cwd
+            )
+            async with stdio_client(params) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    yield session
+            return
+
+        # Remote transports read the bearer token from the OS credential store
+        # at connection time. The token is never copied into SQLite or logs.
+        headers: dict[str, str] = {}
+        if server.auth_key_id:
+            from personal_agent.credentials import get_secret
+
+            token = get_secret(server.auth_key_id)
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+        url = server.url or ""
+        if server.transport == "http":
+            import httpx
+            from mcp.client.streamable_http import streamable_http_client
+
+            async with httpx.AsyncClient(headers=headers, timeout=30) as client:
+                async with streamable_http_client(url, http_client=client) as (read, write):
+                    async with ClientSession(read, write) as session:
+                        await session.initialize()
+                        yield session
+            return
+
+        from mcp.client.sse import sse_client
+
+        async with sse_client(url, headers=headers) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 yield session
@@ -200,12 +271,34 @@ class MCPManager:
                 listed = await session.list_tools()
             self._upsert_tools(server, listed.tools)
             self._set_status(server_id, "connected", None)
+            with open_database() as connection:
+                connection.execute(
+                    "UPDATE mcp_servers SET last_connected_at = ?, tool_count = ? WHERE id = ?",
+                    (_now(), len(list(getattr(listed, "tools", []))), server_id),
+                )
+                connection.commit()
         except Exception as exc:
             self._set_status(server_id, "error", str(exc)[:500])
         self.register_tools()
         updated = self.get_server(server_id)
         assert updated is not None
         return updated
+
+    def disconnect(self, server_id: str) -> bool:
+        """Mark a server as intentionally disconnected.
+
+        Connections are opened per operation, so this records intent rather than
+        tearing down a long-lived socket.
+        """
+        server = self.get_server(server_id)
+        if server is None:
+            return False
+        self._set_status(server_id, "disconnected", None)
+        return True
+
+    async def reconnect(self, server_id: str) -> MCPServer:
+        """Re-run discovery and update connection metadata."""
+        return await self.test_server(server_id)
 
     def _upsert_tools(self, server: MCPServer, tools: object) -> None:
         prefix = _slug(server.name)

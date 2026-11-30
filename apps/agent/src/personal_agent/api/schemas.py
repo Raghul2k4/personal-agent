@@ -155,6 +155,11 @@ class MCPServerRecord(ContractModel):
     status: str
     last_error: str | None = None
     created_at: str
+    transport: str = "stdio"
+    url: str | None = None
+    has_token: bool = False
+    last_connected_at: str | None = None
+    tool_count: int = 0
 
 
 class MCPToolRecordSchema(ContractModel):
@@ -168,9 +173,12 @@ class MCPToolRecordSchema(ContractModel):
 
 class MCPServerCreateRequest(ContractModel):
     name: str
-    command: str
+    command: str = ""
     args: list[str] = []
     cwd: str | None = None
+    transport: str = "stdio"
+    url: str | None = None
+    token: str | None = None
 
 
 class MCPToolUpdateRequest(ContractModel):

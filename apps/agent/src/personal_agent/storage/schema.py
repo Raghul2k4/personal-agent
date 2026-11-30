@@ -274,6 +274,23 @@ CHECKPOINTS_DOWN = """
 DROP TABLE IF EXISTS graph_checkpoints;
 """
 
+MCP_TRANSPORT_DOWN = """
+CREATE TABLE mcp_servers_old (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    command TEXT NOT NULL,
+    args_json TEXT NOT NULL,
+    cwd TEXT,
+    status TEXT NOT NULL,
+    last_error TEXT,
+    created_at TEXT NOT NULL
+);
+INSERT INTO mcp_servers_old SELECT id, name, command, args_json, cwd, status,
+    last_error, created_at FROM mcp_servers;
+DROP TABLE mcp_servers;
+ALTER TABLE mcp_servers_old RENAME TO mcp_servers;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
@@ -287,4 +304,15 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("010_summaries", SUMMARIES_UP, SUMMARIES_DOWN),
     ("011_preferences", PREFERENCES_UP, PREFERENCES_DOWN),
     ("012_checkpoints", CHECKPOINTS_UP, CHECKPOINTS_DOWN),
+    (
+        "013_mcp_transport",
+        """
+        ALTER TABLE mcp_servers ADD COLUMN transport TEXT NOT NULL DEFAULT 'stdio';
+        ALTER TABLE mcp_servers ADD COLUMN url TEXT;
+        ALTER TABLE mcp_servers ADD COLUMN auth_key_id TEXT;
+        ALTER TABLE mcp_servers ADD COLUMN last_connected_at TEXT;
+        ALTER TABLE mcp_servers ADD COLUMN tool_count INTEGER NOT NULL DEFAULT 0;
+        """,
+        MCP_TRANSPORT_DOWN,
+    ),
 )

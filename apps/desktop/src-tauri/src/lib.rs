@@ -731,6 +731,20 @@ pub struct MCPServerWire {
     pub status: String,
     pub last_error: Option<String>,
     pub created_at: String,
+    #[serde(default = "default_transport")]
+    pub transport: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub has_token: bool,
+    #[serde(default)]
+    pub last_connected_at: Option<String>,
+    #[serde(default)]
+    pub tool_count: i64,
+}
+
+fn default_transport() -> String {
+    "stdio".to_string()
 }
 
 #[derive(Deserialize, Serialize)]
@@ -789,14 +803,28 @@ async fn list_mcp_tools() -> Result<Vec<MCPToolWire>, String> {
 }
 
 #[tauri::command]
-async fn add_mcp_server(name: String, command: String, args: String) -> Result<MCPServerWire, String> {
-    let token = session_token()?;
+async fn add_mcp_server(
+    name: String,
+    command: String,
+    args: String,
+    transport: Option<String>,
+    url: Option<String>,
+    token: Option<String>,
+) -> Result<MCPServerWire, String> {
+    let token_header = session_token()?;
     let parsed: Vec<String> = serde_json::from_str(&args)
         .map_err(|error| format!("invalid args: {error}"))?;
     let response = reqwest::Client::new()
         .post(format!("{}/mcp/servers", bridge_base_url()))
-        .bearer_auth(token)
-        .json(&serde_json::json!({"name": name, "command": command, "args": parsed}))
+        .bearer_auth(token_header)
+        .json(&serde_json::json!({
+            "name": name,
+            "command": command,
+            "args": parsed,
+            "transport": transport.unwrap_or_else(|| "stdio".to_string()),
+            "url": url,
+            "token": token,
+        }))
         .send()
         .await
         .map_err(|error| format!("agent bridge unavailable: {error}"))?;
@@ -840,6 +868,39 @@ async fn test_mcp_server(server_id: String) -> Result<MCPServerWire, String> {
         .json::<MCPServerWire>()
         .await
         .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn reconnect_mcp_server(server_id: String) -> Result<MCPServerWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!("{}/mcp/servers/{}/reconnect", bridge_base_url(), server_id))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<MCPServerWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn disconnect_mcp_server(server_id: String) -> Result<(), String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!("{}/mcp/servers/{}/disconnect", bridge_base_url(), server_id))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1849,6 +1910,8 @@ pub fn run() {
             add_mcp_server,
             remove_mcp_server,
             test_mcp_server,
+            reconnect_mcp_server,
+            disconnect_mcp_server,
             list_mcp_tools,
             set_mcp_tool,
             list_calendar_events,

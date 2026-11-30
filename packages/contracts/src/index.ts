@@ -119,6 +119,11 @@ export interface MCPServerSummary {
   status: string;
   lastError: string | null;
   createdAt: string;
+  transport: "stdio" | "http" | "sse";
+  url: string | null;
+  hasToken: boolean;
+  lastConnectedAt: string | null;
+  toolCount: number;
 }
 
 /** A tool discovered from an MCP server. */

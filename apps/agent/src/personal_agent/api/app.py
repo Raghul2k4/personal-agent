@@ -704,40 +704,42 @@ def create_app() -> FastAPI:
         runtime.calendar_mode = change.mode
         return {"mode": runtime.calendar_mode}
 
+    def _mcp_record(item: object) -> MCPServerRecord:
+        return MCPServerRecord(
+            id=item.id,  # type: ignore[attr-defined]
+            name=item.name,  # type: ignore[attr-defined]
+            command=item.command,  # type: ignore[attr-defined]
+            args=item.args,  # type: ignore[attr-defined]
+            cwd=item.cwd,  # type: ignore[attr-defined]
+            status=item.status,  # type: ignore[attr-defined]
+            last_error=item.last_error,  # type: ignore[attr-defined]
+            created_at=item.created_at,  # type: ignore[attr-defined]
+            transport=item.transport,  # type: ignore[attr-defined]
+            url=item.url,  # type: ignore[attr-defined]
+            has_token=bool(item.auth_key_id),  # type: ignore[attr-defined]
+            last_connected_at=item.last_connected_at,  # type: ignore[attr-defined]
+            tool_count=item.tool_count,  # type: ignore[attr-defined]
+        )
+
     @app.get("/mcp/servers", dependencies=[Depends(verify_token)])
     def mcp_servers() -> list[MCPServerRecord]:
-        return [
-            MCPServerRecord(
-                id=item.id,
-                name=item.name,
-                command=item.command,
-                args=item.args,
-                cwd=item.cwd,
-                status=item.status,
-                last_error=item.last_error,
-                created_at=item.created_at,
-            )
-            for item in mcp_manager.list_servers()
-        ]
+        return [_mcp_record(item) for item in mcp_manager.list_servers()]
 
     @app.post("/mcp/servers", dependencies=[Depends(verify_token)])
     def add_mcp_server(request: MCPServerCreateRequest) -> MCPServerRecord:
         try:
             item = mcp_manager.add_server(
-                request.name, request.command, request.args, request.cwd
+                request.name,
+                request.command,
+                request.args,
+                request.cwd,
+                transport=request.transport,
+                url=request.url,
+                token=request.token,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return MCPServerRecord(
-            id=item.id,
-            name=item.name,
-            command=item.command,
-            args=item.args,
-            cwd=item.cwd,
-            status=item.status,
-            last_error=item.last_error,
-            created_at=item.created_at,
-        )
+        return _mcp_record(item)
 
     @app.delete("/mcp/servers/{server_id}", dependencies=[Depends(verify_token)])
     def remove_mcp_server(server_id: str) -> dict[str, bool]:
@@ -751,16 +753,19 @@ def create_app() -> FastAPI:
             item = await mcp_manager.test_server(server_id)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        return MCPServerRecord(
-            id=item.id,
-            name=item.name,
-            command=item.command,
-            args=item.args,
-            cwd=item.cwd,
-            status=item.status,
-            last_error=item.last_error,
-            created_at=item.created_at,
-        )
+        return _mcp_record(item)
+
+    @app.post("/mcp/servers/{server_id}/reconnect", dependencies=[Depends(verify_token)])
+    async def reconnect_mcp_server(server_id: str) -> MCPServerRecord:
+        try:
+            item = await mcp_manager.reconnect(server_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return _mcp_record(item)
+
+    @app.post("/mcp/servers/{server_id}/disconnect", dependencies=[Depends(verify_token)])
+    def disconnect_mcp_server(server_id: str) -> dict[str, bool]:
+        return {"ok": mcp_manager.disconnect(server_id)}
 
     @app.get("/mcp/tools", dependencies=[Depends(verify_token)])
     def mcp_tools() -> list[MCPToolRecordSchema]:

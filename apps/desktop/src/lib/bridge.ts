@@ -302,12 +302,19 @@ async function bridge<T>(
           name: args.name,
           command: args.command,
           args: JSON.parse(String(args.args)),
+          transport: args.transport ?? "stdio",
+          url: args.url ?? null,
+          token: args.token ?? null,
         }),
       });
     case "remove_mcp_server":
       return http<T>(`/mcp/servers/${args.serverId}`, { method: "DELETE" });
     case "test_mcp_server":
       return http<T>(`/mcp/servers/${args.serverId}/test`, { method: "POST" });
+    case "reconnect_mcp_server":
+      return http<T>(`/mcp/servers/${args.serverId}/reconnect`, { method: "POST" });
+    case "disconnect_mcp_server":
+      return http<T>(`/mcp/servers/${args.serverId}/disconnect`, { method: "POST" });
     case "list_mcp_tools":
       return http<T>("/mcp/tools");
     case "set_mcp_tool":
@@ -627,11 +634,19 @@ export function addMcpServer(
   name: string,
   command: string,
   args: string[],
+  options: {
+    transport?: "stdio" | "http" | "sse";
+    url?: string;
+    token?: string;
+  } = {},
 ): Promise<MCPServerSummary> {
   return bridge<MCPServerSummary>("add_mcp_server", {
     name,
     command,
     args: JSON.stringify(args),
+    transport: options.transport ?? "stdio",
+    url: options.url ?? null,
+    token: options.token ?? null,
   });
 }
 
@@ -641,6 +656,14 @@ export function removeMcpServer(serverId: string): Promise<void> {
 
 export function testMcpServer(serverId: string): Promise<MCPServerSummary> {
   return bridge<MCPServerSummary>("test_mcp_server", { serverId });
+}
+
+export function reconnectMcpServer(serverId: string): Promise<MCPServerSummary> {
+  return bridge<MCPServerSummary>("reconnect_mcp_server", { serverId });
+}
+
+export function disconnectMcpServer(serverId: string): Promise<void> {
+  return bridge<void>("disconnect_mcp_server", { serverId });
 }
 
 export function listMcpTools(): Promise<MCPToolSummary[]> {

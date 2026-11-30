@@ -5,8 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   addMcpServer,
+  disconnectMcpServer,
   listMcpServers,
   listMcpTools,
+  reconnectMcpServer,
   removeMcpServer,
   setMcpTool,
   testMcpServer,
@@ -31,6 +33,9 @@ export function McpPanel() {
   const [name, setName] = useState("");
   const [command, setCommand] = useState("");
   const [args, setArgs] = useState("");
+  const [transport, setTransport] = useState<"stdio" | "http" | "sse">("stdio");
+  const [url, setUrl] = useState("");
+  const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   async function refresh() {
@@ -48,10 +53,16 @@ export function McpPanel() {
 
   async function add() {
     try {
-      await addMcpServer(name.trim(), command.trim(), args.split(/\s+/).filter(Boolean));
+      await addMcpServer(name.trim(), command.trim(), args.split(/\s+/).filter(Boolean), {
+        transport,
+        url: transport === "stdio" ? undefined : url.trim(),
+        token: token.trim() || undefined,
+      });
       setName("");
       setCommand("");
       setArgs("");
+      setUrl("");
+      setToken("");
       await refresh();
     } catch (cause) {
       setError(String(cause));
@@ -61,6 +72,24 @@ export function McpPanel() {
   async function test(id: string) {
     try {
       await testMcpServer(id);
+      await refresh();
+    } catch (cause) {
+      setError(String(cause));
+    }
+  }
+
+  async function reconnect(id: string) {
+    try {
+      await reconnectMcpServer(id);
+      await refresh();
+    } catch (cause) {
+      setError(String(cause));
+    }
+  }
+
+  async function disconnect(id: string) {
+    try {
+      await disconnectMcpServer(id);
       await refresh();
     } catch (cause) {
       setError(String(cause));
@@ -95,6 +124,43 @@ export function McpPanel() {
           The server runs as a child process on this computer. Test it to discover its tools.
         </p>
         <div className="mt-3 space-y-3">
+          <Field label="Transport" hint="Local child process, Streamable HTTP, or SSE">
+            <select
+              aria-label="MCP transport"
+              value={transport}
+              onChange={(event) =>
+                setTransport(event.target.value as "stdio" | "http" | "sse")
+              }
+              className={inputClass}
+            >
+              <option value="stdio">stdio (local)</option>
+              <option value="http">Streamable HTTP</option>
+              <option value="sse">SSE</option>
+            </select>
+          </Field>
+          {transport !== "stdio" && (
+            <>
+              <Field label="Endpoint URL" hint="The remote MCP endpoint">
+                <input
+                  aria-label="Endpoint URL"
+                  value={url}
+                  onChange={(event) => setUrl(event.target.value)}
+                  placeholder="https://mcp.example.com/mcp"
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Bearer token (optional)" hint="Stored in the OS credential store, never in SQLite">
+                <input
+                  aria-label="Bearer token"
+                  type="password"
+                  value={token}
+                  onChange={(event) => setToken(event.target.value)}
+                  placeholder="••••••••"
+                  className={inputClass}
+                />
+              </Field>
+            </>
+          )}
           <Field label="Server name" hint="A short name you will recognize, e.g. filesystem">
             <input
               aria-label="Server name"
@@ -125,7 +191,12 @@ export function McpPanel() {
           <Button
             size="sm"
             className="w-full"
-            disabled={!name.trim() || !command.trim()}
+            disabled={
+              !name.trim() ||
+              (transport === "stdio"
+                ? !command.trim()
+                : !url.trim())
+            }
             onClick={() => void add()}
           >
             Add server
@@ -151,11 +222,24 @@ export function McpPanel() {
               </Badge>
             </div>
             <p className="mt-1 truncate font-mono text-[11px] text-muted/60">
-              {server.command} {server.args.join(" ")}
+              {server.transport === "stdio"
+                ? `${server.command} ${server.args.join(" ")}`
+                : `${server.transport.toUpperCase()} ${server.url ?? ""}`}
             </p>
-            <div className="mt-2 flex gap-2">
+            <p className="mt-1 text-[10px] text-muted/50">
+              {server.toolCount} tool(s)
+              {server.hasToken ? " · token stored in OS keyring" : ""}
+              {server.lastConnectedAt ? ` · last connected ${server.lastConnectedAt.slice(0, 10)}` : ""}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
               <Button size="xs" variant="outline" onClick={() => void test(server.id)}>
                 Test & discover
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => void reconnect(server.id)}>
+                Reconnect
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => void disconnect(server.id)}>
+                Disconnect
               </Button>
               <Button size="xs" variant="ghost" onClick={() => void remove(server.id)}>
                 Remove

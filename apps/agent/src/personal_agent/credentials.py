@@ -35,6 +35,32 @@ def store_google_token(token: str) -> None:
     keyring.set_password(SERVICE, GOOGLE_TOKEN_USERNAME, token.strip())
 
 
+def delete_kilo_key() -> None:
+    """Remove the stored gateway key."""
+    try:
+        keyring.delete_password(SERVICE, KILO_KEY_USERNAME)
+    except PasswordDeleteError:
+        pass
+
+
+def store_secret(username: str, value: str) -> None:
+    """Store a non-gateway secret in the OS credential store, never in SQLite."""
+    if not username.strip() or not value.strip():
+        raise ValueError("secret name and value are required")
+    keyring.set_password(SERVICE, username.strip(), value.strip())
+
+
+def get_secret(username: str) -> str | None:
+    return keyring.get_password(SERVICE, username.strip())
+
+
+def delete_secret(username: str) -> None:
+    try:
+        keyring.delete_password(SERVICE, username.strip())
+    except PasswordDeleteError:
+        pass
+
+
 def get_google_token() -> str | None:
     return keyring.get_password(SERVICE, GOOGLE_TOKEN_USERNAME)
 

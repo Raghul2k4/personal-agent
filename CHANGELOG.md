@@ -5,6 +5,16 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (MCP-1 remote transports, 2026-11-30)
+
+- MCP servers can now use `stdio`, Streamable HTTP, or SSE transports. Remote
+  bearer tokens are stored only in the OS credential store; the API reports
+  `hasToken` instead of the secret and SQLite never contains it.
+- Connection state improved: `lastConnectedAt`, `toolCount`, status, and
+  explicit reconnect/disconnect endpoints. Connections remain per-operation.
+- MCP panel supports transport/URL/token entry and reconnect/disconnect.
+- Added migration `013_mcp_transport`.
+
 ### Added (MEM-3 memory UI, 2026-11-30)
 
 - Memory panel now supports reviewed replacement (supersede), running a Manage
