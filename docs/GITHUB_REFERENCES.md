@@ -127,13 +127,13 @@ raw conversation history.
 
 ---
 
-## 5. Tool provider: `ComposioHQ/composio` (MIT, reviewed 2026-11-30)
+## 5. Composio agents: source projects reviewed 2026-11-30
 
-Source: GitHub README via Agent Reach, plus docs for configuring sessions and
-sessions via MCP. Not vendored; no account or API key used. Full adoption plan:
+Read via Agent Reach (GitHub) and Composio docs. Not vendored; no account or
+API key used. Adoption plan:
 [`docs/COMPOSIO_AUTONOMY_PLAN.md`](./COMPOSIO_AUTONOMY_PLAN.md).
 
-Patterns worth borrowing:
+### `ComposioHQ/composio` (MIT, 31.4k) — tool provider
 
 | Pattern | Why it matters here |
 |---|---|
@@ -148,3 +148,26 @@ Do **not** adopt: SDK-side `beforeExecute`/`afterExecute` gating over MCP (those
 hooks do not run), user-wide API keys, or unrestricted `require_approval: never`
 outside a written policy. Python SDK requires 3.11+ while our venv is 3.10 — use
 the v3.1 REST API until that changes.
+
+### `ComposioHQ/trustclaw` (MIT, 925) — secure 24/7 agent
+
+Adopt the **security and continuity patterns**, not the cloud-only deployment:
+OAuth-only connections (no stored passwords), isolated execution, 3-layer
+context (prune → memory flush → summarise), cron runs, rate limits/caps, full
+action audit, and one-click revocation. Its remote sandbox is *not* adoptable
+for a PC operator — we need local tools — so we compensate with hard denies and
+our approval gate for shell/write/send actions.
+
+### `composio-community/open-dot` (738, no license) — desktop agent
+
+Closest architectural match to us and **read-only reference only** (no license
+file, so no code copying). Adopt the ideas:
+
+- local server inside the desktop app, thread per conversation
+- approval cards that **pause and resume** a run (we already have the event shape)
+- per-tool risk levels plus a small reviewer model checking user rules
+- encrypted vault where the model never sees passwords
+- scheduler, Composio triggers, SQLite, and one live event stream
+- system prompt rebuilt each turn from rules, memory, skills and routines
+
+This is the source for our new autonomy gate and approval UX.
