@@ -355,6 +355,11 @@ def create_app() -> FastAPI:
         save_local_model(LocalModelSettings(**payload.model_dump()))
         return LocalModelRecord(**vars(get_local_model()))
 
+    @app.get("/settings/local-model/available", dependencies=[Depends(verify_token)])
+    def available_local_models() -> list[str]:
+        """Tags Ollama can actually serve, for the model pickers in Settings."""
+        return installed_models()
+
     @app.get("/voice/status", dependencies=[Depends(verify_token)])
     def voice_status() -> VoiceStatusRecord:
         return VoiceStatusRecord(

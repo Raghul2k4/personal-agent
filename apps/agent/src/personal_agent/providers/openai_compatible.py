@@ -166,19 +166,27 @@ class OpenAICompatibleProvider:
         api_key: str,
         client: httpx.AsyncClient | None = None,
         allow_paid: bool = False,
+        local: bool = False,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._model = model
         self._api_key = api_key
         self._provided_client = client
         self._allow_paid = allow_paid
+        self._local = local
 
     @asynccontextmanager
     async def _client(self) -> AsyncIterator[httpx.AsyncClient]:
         if self._provided_client is not None:
             yield self._provided_client
             return
-        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, read=60.0)) as client:
+        # A cold local model can take tens of seconds to load into memory.
+        timeout = (
+            httpx.Timeout(600.0, read=600.0)
+            if self._local
+            else httpx.Timeout(60.0, read=60.0)
+        )
+        async with httpx.AsyncClient(timeout=timeout) as client:
             yield client
 
     async def stream(
@@ -242,6 +250,13 @@ class OpenAICompatibleProvider:
                 if response.status_code != 200:
                     body = await response.aread()
                     detail = body[:200].decode("utf-8", errors="replace")
+                    if response.status_code == 404 and self._local:
+                        raise ProviderError(
+                            f"Local model {self._model!r} was not found at "
+                            f"{self._base_url}. Open Settings → Local models → "
+                            "Library to download it, or choose an installed model.",
+                            status_code=404,
+                        )
                     if response.status_code in {401, 403}:
                         raise ProviderError(
                             "The Kilo gateway rejected the stored credential "
@@ -292,6 +307,13 @@ class OpenAICompatibleProvider:
                         )
                     )
         except httpx.HTTPError as exc:
+            if self._local:
+                raise ProviderError(
+                    f"Local model {self._model!r} did not answer at "
+                    f"{self._base_url}: {exc}. A cold model load can take a "
+                    "minute — check Ollama and try again.",
+                    status_code=503,
+                ) from exc
             raise ProviderError(f"gateway request failed: {exc}") from exc
 
 

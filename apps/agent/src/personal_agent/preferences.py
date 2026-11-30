@@ -44,10 +44,10 @@ class LocalModelSettings:
 
     enabled: bool = False
     base_url: str = "http://127.0.0.1:11434/v1"
-    conversation: str = "llama3.2"
-    planning: str = "llama3.2"
-    coding: str = "qwen2.5-coder"
-    vision: str = "llava"
+    conversation: str = "llama3.2:latest"
+    planning: str = "llama3.2:latest"
+    coding: str = "qwen2.5-coder:1.5b"
+    vision: str = "moondream:1.8b"
     stt: str = "faster-whisper-small"
     tts: str = "piper-en"
 

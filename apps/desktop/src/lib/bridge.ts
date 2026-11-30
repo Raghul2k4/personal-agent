@@ -139,6 +139,8 @@ async function bridge<T>(
     }
     case "get_local_model":
       return http<T>("/settings/local-model");
+    case "list_installed_local_models":
+      return http<T>("/settings/local-model/available");
     case "set_local_model":
       return http<T>("/settings/local-model", {
         method: "PUT",
@@ -470,6 +472,11 @@ export async function notify(title: string, body: string): Promise<void> {
 
 export function getLocalModel(): Promise<LocalModelSettings> {
   return bridge<LocalModelSettings>("get_local_model");
+}
+
+/** Tags currently available on the local model server. */
+export function listInstalledLocalModels(): Promise<string[]> {
+  return bridge<string[]>("list_installed_local_models");
 }
 
 export function setLocalModel(value: LocalModelSettings): Promise<LocalModelSettings> {

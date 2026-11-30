@@ -197,6 +197,19 @@ def test_available_models_keeps_free_models_in_the_picker(
     assert len(body) == 200
 
 
+def test_local_model_options_endpoint_lists_installed_tags(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "personal_agent.api.app.installed_models",
+        lambda: ["llama3.2:latest", "moondream:1.8b"],
+    )
+    assert client.get("/settings/local-model/available", headers=_auth()).json() == [
+        "llama3.2:latest",
+        "moondream:1.8b",
+    ]
+
+
 def test_stream_emits_typed_sse_frames(client: TestClient) -> None:
     conversation_id = _seed_conversation(client)
     with client.stream(

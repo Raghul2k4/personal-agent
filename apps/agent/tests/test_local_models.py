@@ -157,3 +157,20 @@ def test_delete_without_ollama_returns_error(monkeypatch: pytest.MonkeyPatch) ->
     )
     result = delete_model("qwen2.5:0.5b")
     assert result["ok"] is False
+
+
+def test_resolve_local_model_maps_bare_names_to_installed_tags(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from personal_agent.local_models import resolve_local_model
+
+    monkeypatch.setattr(
+        "personal_agent.local_models.installed_models",
+        lambda: ["llama3.2:latest", "moondream:1.8b", "qwen2.5:0.5b"],
+    )
+    assert resolve_local_model("llama3.2") == "llama3.2:latest"
+    assert resolve_local_model("moondream:1.8b") == "moondream:1.8b"
+    assert resolve_local_model("qwen2.5") == "qwen2.5:0.5b"
+    assert resolve_local_model("Moondream 1.8B mobile") == "moondream:1.8b"
+    # Not installed -> canonical catalog tag, so the error names a real model.
+    assert resolve_local_model("gemma3") == "gemma3:4b"

@@ -9,10 +9,10 @@ All notable changes are recorded here. Format follows
 
 - Four switchable designs — Blob, Cat, Ghost, Robot — drawn as inline SVG with
   named parts. One Framer Motion rig handles breathing, blinking, thinking,
-  working, verifying, error (X eyes), done (happy eyes) and talking (moving
-  mouth). All monochrome. The Blob is a rounded square again — closer to the
-  original look — not a circle. The blink is a slow, slightly staggered sleepy
-  droop.
+  working, verifying, error (X eyes) and done (happy eyes). All monochrome.
+  No mouths are drawn; the faces are eyes only. The Blob is a rounded square
+  again — closer to the original look — not a circle. The blink is a slow,
+  slightly staggered sleepy droop.
 - Settings → Companion → **Design** applies a preset live and persists it.
   **Alt+Shift+O** cycles designs without opening Settings; **Alt+Shift+P**
   still shows/hides the companion.
@@ -24,6 +24,19 @@ All notable changes are recorded here. Format follows
   Open approvals are never overwritten by idle chatter.
 - Dev-only visual harness at `/?preset=cat&bubble=approval&mood=done` so the
   designs can be inspected in a browser without the Tauri window.
+
+### Fixed (local mode, 2026-11-30)
+
+- Switching to local no longer sends the cloud routing id
+  (`reflection/beam-free`) to Ollama. Local mode now always uses the
+  per-workload local model, resolving bare names and old UI labels such as
+  `Moondream 1.8B mobile` to installed tags (`moondream:1.8b`).
+- Local requests get a 600s read timeout for cold model loads, and failures
+  name the model and endpoint instead of the misleading "gateway returned".
+- Local model fields in Settings are now dropdowns of installed tags, with a
+  Refresh button and a clear "(not installed)" marker. No more hand-typed IDs.
+- Verified live: with local mode enabled, `/chat/stream` streamed a verified
+  local reply from `llama3.2:latest` (no 404).
 
 ### Fixed (Ollama downloads never worked, 2026-11-30)
 

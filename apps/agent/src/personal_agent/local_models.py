@@ -114,6 +114,42 @@ CATALOG: tuple[CatalogEntry, ...] = (
 )
 
 
+def _model_key(value: str) -> str:
+    """Normalise a stored label/tag so old UI labels still resolve."""
+    import re
+
+    return re.sub(r"[^a-z0-9]", "", value.lower().replace("mobile", ""))
+
+
+def resolve_local_model(name: str) -> str:
+    """Map a saved local model name to a concrete, installed Ollama tag.
+
+    Older settings stored bare names such as ``llama3.2`` or ``llava``. Ollama
+    accepts those only when it can infer a tag, and the chat provider must not
+    send a cloud routing id to a local endpoint. Prefer an exact installed tag,
+    then ``:latest``, then the catalog's canonical tag for that base name.
+    """
+    cleaned = name.strip()
+    if not cleaned:
+        cleaned = "llama3.2:latest"
+    installed = set(installed_models())
+    if cleaned in installed:
+        return cleaned
+    if ":" not in cleaned and f"{cleaned}:latest" in installed:
+        return f"{cleaned}:latest"
+    for entry in CATALOG:
+        base = entry.name.split(":", 1)[0]
+        aliases = {_model_key(entry.name), _model_key(entry.label), _model_key(base)}
+        if _model_key(cleaned) in aliases:
+            if entry.name in installed:
+                return entry.name
+            matches = sorted(
+                item for item in installed if item.split(":", 1)[0] == base
+            )
+            return matches[0] if matches else entry.name
+    return cleaned
+
+
 def catalog() -> list[dict[str, object]]:
     return [asdict(item) for item in CATALOG]
 

@@ -39,6 +39,49 @@ def test_factory_selects_mock_and_rejects_unknown(monkeypatch: pytest.MonkeyPatc
         get_provider()
 
 
+def test_local_mode_never_sends_cloud_routing_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    from personal_agent.preferences import LocalModelSettings
+
+    monkeypatch.delenv("AGENT_PROVIDER", raising=False)
+    monkeypatch.setattr(
+        "personal_agent.preferences.get_local_model",
+        lambda: LocalModelSettings(
+            enabled=True,
+            base_url="http://127.0.0.1:11434/v1",
+            conversation="llama3.2",
+        ),
+    )
+    monkeypatch.setattr(
+        "personal_agent.local_models.installed_models",
+        lambda: ["llama3.2:latest"],
+    )
+    provider = get_provider(model="reflection/beam-free", workload="conversation")
+    assert provider._model == "llama3.2:latest"  # type: ignore[attr-defined]
+    assert provider._base_url == "http://127.0.0.1:11434/v1"  # type: ignore[attr-defined]
+
+
+def test_local_404_names_the_missing_local_model() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            404, json={"error": {"message": "model 'gone:tag' not found"}}
+        )
+
+    async def run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAICompatibleProvider(
+                "http://127.0.0.1:11434/v1",
+                "gone:tag",
+                "local",
+                client=client,
+                allow_paid=True,
+                local=True,
+            )
+            with pytest.raises(ProviderError, match="Local model.*Library"):
+                [chunk async for chunk in provider.stream([Message("user", "hi")])]
+
+    asyncio.run(run())
+
+
 def _client(handler: httpx.MockTransport) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=handler)
 

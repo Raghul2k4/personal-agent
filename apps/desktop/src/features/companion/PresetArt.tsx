@@ -131,55 +131,6 @@ function Eyes({
   );
 }
 
-type MouthKind = "line" | "oval" | "cat" | "bars";
-
-function Mouth({
-  kind,
-  cx,
-  cy,
-  talking,
-}: {
-  kind: MouthKind;
-  cx: number;
-  cy: number;
-  talking: boolean;
-}) {
-  const loop = talking
-    ? { animate: { scaleY: [1, 1.9, 1] }, transition: { duration: 0.34, repeat: Infinity } }
-    : { animate: { scaleY: 1 } };
-
-  return (
-    <motion.g
-      style={{ transformBox: "view-box", transformOrigin: `${cx}px ${cy}px` }}
-      {...loop}
-    >
-      {kind === "line" && (
-        <path
-          d={`M${cx - 10} ${cy} Q${cx} ${cy + 6} ${cx + 10} ${cy}`}
-          fill="none"
-          stroke="white"
-          strokeWidth={4.5}
-          strokeLinecap="round"
-        />
-      )}
-      {kind === "oval" && <ellipse cx={cx} cy={cy} rx={7} ry={6} fill="white" />}
-      {kind === "cat" && (
-        <g stroke="white" strokeWidth={4} strokeLinecap="round" fill="none">
-          <path d={`M${cx} ${cy} q-5 6 -10 0`} />
-          <path d={`M${cx} ${cy} q5 6 10 0`} />
-        </g>
-      )}
-      {kind === "bars" && (
-        <g fill="white">
-          <rect x={cx - 16} y={cy - 2} width={9} height={4} rx={2} />
-          <rect x={cx - 4.5} y={cy - 2} width={9} height={4} rx={2} />
-          <rect x={cx + 7} y={cy - 2} width={9} height={4} rx={2} />
-        </g>
-      )}
-    </motion.g>
-  );
-}
-
 export function PresencePreset({
   preset,
   mood,
@@ -188,7 +139,6 @@ export function PresencePreset({
   mood: Mood;
 }) {
   const blink = mood !== "working";
-  const talking = mood === "talking";
 
   return (
     <svg viewBox="0 0 200 200" className="h-24 w-24 overflow-visible" aria-hidden="true">
@@ -207,7 +157,6 @@ export function PresencePreset({
               strokeLinejoin="round"
             />
             <Eyes left={78} right={122} y={96} shape="dot" blink={blink} mood={mood} />
-            <Mouth kind="line" cx={100} cy={128} talking={talking} />
           </>
         )}
 
@@ -235,7 +184,6 @@ export function PresencePreset({
             />
             <Eyes left={80} right={120} y={92} shape="dot" blink={blink} mood={mood} />
             <path d="M94 112h12l-6 7Z" fill="white" />
-            <Mouth kind="cat" cx={100} cy={118} talking={talking} />
             <g stroke="white" strokeWidth={3.5} strokeLinecap="round" opacity={0.75}>
               <path d="M62 108 30 102" />
               <path d="M62 118 30 120" />
@@ -255,7 +203,6 @@ export function PresencePreset({
               strokeLinejoin="round"
             />
             <Eyes left={80} right={120} y={94} shape="dot" blink={blink} mood={mood} />
-            <Mouth kind="oval" cx={100} cy={122} talking={talking} />
           </>
         )}
 
@@ -284,7 +231,6 @@ export function PresencePreset({
               strokeWidth={6}
             />
             <Eyes left={76} right={124} y={92} shape="slot" blink={blink} mood={mood} />
-            <Mouth kind="bars" cx={100} cy={128} talking={talking} />
             <g stroke="white" strokeWidth={4} strokeLinecap="round" opacity={0.6}>
               <path d="M52 76h14" />
               <path d="M52 88h14" />

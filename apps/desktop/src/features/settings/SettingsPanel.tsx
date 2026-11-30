@@ -24,6 +24,7 @@ import {
   getScheduling,
   getSettings,
   listAvailableModels,
+  listInstalledLocalModels,
   listModelCatalog,
   pullModel,
   removeModel,
@@ -98,6 +99,7 @@ export function SettingsPanel() {
   const [scheduling, setSchedulingState] = useState<SchedulingSettings | null>(null);
   const [roots, setRootsState] = useState<RootsSettings | null>(null);
   const [localModel, setLocalModelState] = useState<LocalModelSettings | null>(null);
+  const [installedLocal, setInstalledLocal] = useState<string[]>([]);
   const [companion, setCompanionState] = useState<CompanionSettings | null>(null);
   const [catalog, setCatalog] = useState<ModelCatalogItem[]>([]);
   const [catalogKind, setCatalogKind] = useState("all");
@@ -123,6 +125,7 @@ export function SettingsPanel() {
     getLocalModel()
       .then(setLocalModelState)
       .catch((cause: unknown) => setError(String(cause)));
+    listInstalledLocalModels().then(setInstalledLocal).catch(() => setInstalledLocal([]));
     getCompanion()
       .then(setCompanionState)
       .catch((cause: unknown) => setError(String(cause)));
@@ -222,6 +225,7 @@ export function SettingsPanel() {
       if (!result.ok) setError(result.message);
       else setSaved(result.message);
       await refreshCatalog();
+      listInstalledLocalModels().then(setInstalledLocal).catch(() => setInstalledLocal([]));
     } catch (cause) {
       setError(String(cause));
     } finally {
@@ -236,6 +240,7 @@ export function SettingsPanel() {
       if (!result.ok) setError(result.message);
       else setSaved(result.message);
       await refreshCatalog();
+      listInstalledLocalModels().then(setInstalledLocal).catch(() => setInstalledLocal([]));
     } catch (cause) {
       setError(String(cause));
     } finally {
@@ -788,7 +793,7 @@ export function SettingsPanel() {
 
       <Section
         title="Local models"
-        hint="Use Ollama/LM Studio offline. Pick a model per workload, then download from the library. Sub-2B models are marked mobile-friendly."
+        hint="Local mode uses the six models below; cloud routing IDs are ignored while it is on. Pick installed tags from the dropdowns, then download more from the library. Sub-2B models are marked mobile-friendly."
       >
         {localModel ? (
           <div className="space-y-2">
@@ -820,17 +825,36 @@ export function SettingsPanel() {
                   ["stt", "Speech to text"],
                   ["tts", "Text to speech"],
                 ] as const
-              ).map(([key, label]) => (
-                <Field key={key} label={label}>
-                  <input
-                    value={localModel[key]}
-                    onChange={(event) =>
-                      setLocalModelState({ ...localModel, [key]: event.target.value })
-                    }
-                    className={inputClass}
-                  />
-                </Field>
-              ))}
+              ).map(([key, label]) => {
+                const audio = key === "stt" || key === "tts";
+                const options = Array.from(
+                  new Set([
+                    ...installedLocal.filter((name) =>
+                      audio
+                        ? /^(faster-whisper|piper)/i.test(name)
+                        : !/^(faster-whisper|piper)/i.test(name),
+                    ),
+                    localModel[key],
+                  ]),
+                );
+                return (
+                  <Field key={key} label={label}>
+                    <select
+                      value={localModel[key]}
+                      onChange={(event) =>
+                        setLocalModelState({ ...localModel, [key]: event.target.value })
+                      }
+                      className={inputClass}
+                    >
+                      {options.map((name) => (
+                        <option key={name} value={name}>
+                          {installedLocal.includes(name) ? name : `${name} (not installed)`}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                );
+              })}
             </div>
             <Button size="sm" onClick={() => void saveLocalSettings()} disabled={busy}>
               Save local models
@@ -839,6 +863,18 @@ export function SettingsPanel() {
             <div className="border-t border-line/60 pt-2">
               <div className="mb-2 flex items-center gap-1.5">
                 <span className="text-[11px] text-white/50">Library</span>
+                <button
+                  type="button"
+                  title="Refresh the installed model dropdowns"
+                  onClick={() =>
+                    listInstalledLocalModels()
+                      .then(setInstalledLocal)
+                      .catch(() => setInstalledLocal([]))
+                  }
+                  className="rounded-full border border-line px-1.5 py-0.5 text-[11px] text-white/50 hover:border-white/30"
+                >
+                  Refresh
+                </button>
                 {["all", "chat", "coding", "vision", "stt", "tts"].map((kind) => (
                   <button
                     key={kind}
