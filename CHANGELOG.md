@@ -5,6 +5,17 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (UX + Phase 7 foundation, 2026-11-30)
+
+- Settings now opens with a prominent **Cloud / Local** switch and a plain
+  explanation of each mode. The toggle saves immediately and applies to the
+  next model call. The buried checkbox in the Local models section now uses the
+  same switch.
+- Added a **Companion** section: proactive check-in enable/interval/prompt and
+  notification preference, persisted locally and exposed through the bridge.
+- Phase 7 foundation only: check-in settings are stored but no scheduler sends
+  them yet — that is the next slice.
+
 ### Added (MCP-4 OAuth, 2026-11-30)
 
 - Remote MCP servers can use OAuth 2.1 PKCE: metadata discovery, dynamic client

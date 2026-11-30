@@ -226,6 +226,13 @@ export interface RootsSettings {
 }
 
 /** Boundaries the scheduler respects. */
+export interface CompanionSettings {
+  checkinsEnabled: boolean;
+  checkinMinutes: number;
+  checkinPrompt: string;
+  proactiveNotifications: boolean;
+}
+
 export interface SchedulingSettings {
   mode: "suggest" | "controlled" | "read_only";
   workStart: string;

@@ -92,6 +92,19 @@ def test_fast_mode_is_accepted(client: TestClient) -> None:
     assert response.json()["reply"]
 
 
+def test_companion_settings_endpoint(client: TestClient) -> None:
+    current = client.get("/settings/companion", headers=_auth()).json()
+    assert current["checkinsEnabled"] is False
+    updated = client.put(
+        "/settings/companion",
+        headers=_auth(),
+        json={**current, "checkinsEnabled": True, "checkinMinutes": 30},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["checkinsEnabled"] is True
+    assert updated.json()["checkinMinutes"] == 30
+
+
 def test_seamless_plan_and_approval_reason_are_readable() -> None:
     assert derive_plan("Check my calendar then draft a summary") == [
         "Check my calendar",

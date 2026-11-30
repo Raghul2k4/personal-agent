@@ -1385,6 +1385,43 @@ async fn set_roots(value: RootsWire) -> Result<RootsWire, String> {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CompanionWire {
+    pub checkins_enabled: bool,
+    pub checkin_minutes: i64,
+    pub checkin_prompt: String,
+    pub proactive_notifications: bool,
+}
+
+pub async fn get_companion_impl() -> Result<CompanionWire, String> {
+    api_request::<CompanionWire>(reqwest::Method::GET, "/settings/companion", None).await
+}
+
+pub async fn set_companion_impl(value: CompanionWire) -> Result<CompanionWire, String> {
+    let token = session_token()?;
+    reqwest::Client::new()
+        .put(format!("{}/settings/companion", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&value)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?
+        .json::<CompanionWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn get_companion() -> Result<CompanionWire, String> {
+    get_companion_impl().await
+}
+
+#[tauri::command]
+async fn set_companion(value: CompanionWire) -> Result<CompanionWire, String> {
+    set_companion_impl(value).await
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SchedulingWire {
     pub mode: String,
     pub work_start: String,
@@ -1984,6 +2021,8 @@ pub fn run() {
             get_conversation_context,
             get_personality,
             set_personality,
+            get_companion,
+            set_companion,
             get_scheduling,
             set_scheduling,
             get_roots,

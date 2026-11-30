@@ -9,10 +9,13 @@ import pytest
 from personal_agent.preferences import (
     TEXT_MODEL,
     VISION_MODEL,
+    CompanionSettings,
     ModelRouting,
     Personality,
+    get_companion,
     get_models,
     get_personality,
+    save_companion,
     save_models,
     save_personality,
     system_prompt,
@@ -42,6 +45,26 @@ def test_personality_roundtrip_and_prompt() -> None:
     assert "Nova" in prompt
     assert "Call me boss." in prompt
     assert "Never send email" in prompt
+
+
+def test_companion_settings_roundtrip_and_bounds(tmp_path: Path) -> None:
+    defaults = get_companion()
+    assert defaults.checkins_enabled is False
+    assert defaults.checkin_minutes == 120
+
+    saved = save_companion(
+        CompanionSettings(
+            checkins_enabled=True,
+            checkin_minutes=9999,
+            checkin_prompt="Ask about my focus",
+            proactive_notifications=False,
+        )
+    )
+    assert saved.checkin_minutes == 1440
+    loaded = get_companion()
+    assert loaded.checkins_enabled is True
+    assert loaded.checkin_prompt == "Ask about my focus"
+    assert loaded.proactive_notifications is False
 
 
 def test_model_routing_roundtrip() -> None:

@@ -12,6 +12,7 @@ PERSONALITY_KEY = "personality"
 MODELS_KEY = "models"
 SCHEDULING_KEY = "scheduling"
 LOCAL_MODEL_KEY = "local_model"
+COMPANION_KEY = "companion"
 ROOTS_KEY = "allowed_roots"
 EXCLUDED_KEY = "excluded_paths"
 
@@ -49,6 +50,16 @@ class LocalModelSettings:
     vision: str = "llava"
     stt: str = "faster-whisper-small"
     tts: str = "piper-en"
+
+
+@dataclass(frozen=True)
+class CompanionSettings:
+    """Phase 7: how the companion behaves between explicit requests."""
+
+    checkins_enabled: bool = False
+    checkin_minutes: int = 120
+    checkin_prompt: str = "Check in: what should I focus on next?"
+    proactive_notifications: bool = True
 
 
 @dataclass(frozen=True)
@@ -182,6 +193,29 @@ def get_scheduling() -> SchedulingSettings:
 def save_scheduling(value: SchedulingSettings) -> SchedulingSettings:
     _write(SCHEDULING_KEY, asdict(value))
     return value
+
+
+def get_companion() -> CompanionSettings:
+    raw = _read(COMPANION_KEY)
+    fields = {k: v for k, v in raw.items() if k in CompanionSettings.__dataclass_fields__}
+    try:
+        minutes = max(15, min(int(fields.get("checkin_minutes", 120)), 1440))
+    except (TypeError, ValueError):
+        minutes = 120
+    fields["checkin_minutes"] = minutes
+    return CompanionSettings(**fields)  # type: ignore[arg-type]
+
+
+def save_companion(value: CompanionSettings) -> CompanionSettings:
+    normalized = CompanionSettings(
+        checkins_enabled=bool(value.checkins_enabled),
+        checkin_minutes=max(15, min(int(value.checkin_minutes), 1440)),
+        checkin_prompt=str(value.checkin_prompt).strip()[:200]
+        or "Check in: what should I focus on next?",
+        proactive_notifications=bool(value.proactive_notifications),
+    )
+    _write(COMPANION_KEY, asdict(normalized))
+    return normalized
 
 
 def system_prompt(personality: Personality | None = None) -> str:

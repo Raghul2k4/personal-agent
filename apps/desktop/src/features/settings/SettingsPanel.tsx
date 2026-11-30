@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import type {
   AgentSettings,
   AvailableModel,
+  CompanionSettings,
   LocalModelSettings,
   ModelCatalogItem,
   ModelRouting,
@@ -14,6 +15,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import {
   getLocalModel,
+  getCompanion,
   getModelRouting,
   getPersonality,
   getRoots,
@@ -24,6 +26,7 @@ import {
   pullModel,
   removeModel,
   setKiloKey,
+  setCompanion,
   setLocalModel,
   setModelRouting,
   setPersonality,
@@ -92,6 +95,7 @@ export function SettingsPanel() {
   const [scheduling, setSchedulingState] = useState<SchedulingSettings | null>(null);
   const [roots, setRootsState] = useState<RootsSettings | null>(null);
   const [localModel, setLocalModelState] = useState<LocalModelSettings | null>(null);
+  const [companion, setCompanionState] = useState<CompanionSettings | null>(null);
   const [catalog, setCatalog] = useState<ModelCatalogItem[]>([]);
   const [catalogKind, setCatalogKind] = useState("all");
   const [catalogBusy, setCatalogBusy] = useState("");
@@ -116,6 +120,9 @@ export function SettingsPanel() {
     getLocalModel()
       .then(setLocalModelState)
       .catch((cause: unknown) => setError(String(cause)));
+    getCompanion()
+      .then(setCompanionState)
+      .catch((cause: unknown) => setError(String(cause)));
     listModelCatalog().then(setCatalog).catch(() => setCatalog([]));
     getRoots()
       .then((value) => {
@@ -125,6 +132,35 @@ export function SettingsPanel() {
       })
       .catch((cause: unknown) => setError(String(cause)));
   }, []);
+
+  async function switchAccess(local: boolean) {
+    if (!localModel || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await setLocalModel({ ...localModel, enabled: local });
+      setLocalModelState(next);
+      setSaved(local ? "Switched to local models (offline capable)." : "Switched to the cloud gateway.");
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveCompanionSettings() {
+    if (!companion || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setCompanionState(await setCompanion(companion));
+      setSaved("Companion behaviour saved.");
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function saveKey(event: FormEvent) {
     event.preventDefault();
@@ -269,16 +305,57 @@ export function SettingsPanel() {
 
   return (
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-lg border border-line/70 bg-white/[0.02] p-2.5">
-          <p className="text-[11px] tracking-wide text-muted/60 uppercase">Model access</p>
-          <p className="mt-1 text-xs text-white">
-            {localModel?.enabled ? "Local models" : "Cloud gateway"}
-          </p>
-          <p className="mt-0.5 text-[11px] text-muted/70">
-            {localModel?.enabled ? "Works offline" : (settings?.hasApiKey ? "Key configured" : "Key missing")}
-          </p>
+      <div className="rounded-xl border border-white/20 bg-white/[0.04] p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-[13px] font-medium text-white">Where your AI runs</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-muted/70">
+              Cloud needs an API key. Local runs offline through Ollama or LM Studio.
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[10px] text-muted">
+            {localModel?.enabled ? "Offline ready" : "Online"}
+          </span>
         </div>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            aria-label="Use cloud gateway"
+            aria-pressed={!localModel?.enabled}
+            disabled={busy || !localModel}
+            onClick={() => void switchAccess(false)}
+            className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
+              !localModel?.enabled
+                ? "border-white/60 bg-white/15 text-white"
+                : "border-line text-muted hover:border-white/30 hover:text-white"
+            }`}
+          >
+            <span className="block text-xs font-medium">Cloud</span>
+            <span className="mt-0.5 block text-[10px] opacity-70">
+              {settings?.hasApiKey ? "Key ready" : "Needs a key"}
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label="Use local models"
+            aria-pressed={Boolean(localModel?.enabled)}
+            disabled={busy || !localModel}
+            onClick={() => void switchAccess(true)}
+            className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
+              localModel?.enabled
+                ? "border-white/60 bg-white/15 text-white"
+                : "border-line text-muted hover:border-white/30 hover:text-white"
+            }`}
+          >
+            <span className="block text-xs font-medium">Local</span>
+            <span className="mt-0.5 block text-[10px] opacity-70">
+              {localModel?.enabled ? "Running offline" : "Ollama / LM Studio"}
+            </span>
+          </button>
+        </div>
+        {saved && <p className="mt-2 text-[10px] text-success">{saved}</p>}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
         <div className="rounded-lg border border-line/70 bg-white/[0.02] p-2.5">
           <p className="text-[11px] tracking-wide text-muted/60 uppercase">Personality</p>
           <p className="mt-1 truncate text-xs text-white">{personality?.name ?? "…"}</p>
@@ -286,9 +363,18 @@ export function SettingsPanel() {
             {personality?.verbosity ?? "…"} responses
           </p>
         </div>
+        <div className="rounded-lg border border-line/70 bg-white/[0.02] p-2.5">
+          <p className="text-[11px] tracking-wide text-muted/60 uppercase">Check-ins</p>
+          <p className="mt-1 text-xs text-white">
+            {companion?.checkinsEnabled ? "On" : "Off"}
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted/70">
+            {companion?.checkinMinutes ?? 120} min interval
+          </p>
+        </div>
       </div>
       <p className="px-1 text-[11px] leading-relaxed text-muted/60">
-        Open a section to change it. Each section saves independently.
+        The switch above takes effect immediately. Open a section below to change details.
       </p>
 
       <Section
@@ -578,6 +664,67 @@ export function SettingsPanel() {
       </Section>
 
       <Section
+        title="Companion"
+        hint="Personality, proactive check-ins and notifications. The switch above controls local vs cloud."
+      >
+        {companion ? (
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-[11px] text-white/70">
+              <input
+                type="checkbox"
+                checked={companion.checkinsEnabled}
+                onChange={(event) =>
+                  setCompanionState({ ...companion, checkinsEnabled: event.target.checked })
+                }
+                className="accent-white"
+              />
+              Periodic check-ins
+            </label>
+            <Field label="Check-in interval (minutes)">
+              <input
+                type="number"
+                min={15}
+                max={1440}
+                value={companion.checkinMinutes}
+                onChange={(event) =>
+                  setCompanionState({ ...companion, checkinMinutes: Number(event.target.value) })
+                }
+                className={inputClass}
+              />
+            </Field>
+            <Field label="What the check-in should ask">
+              <input
+                value={companion.checkinPrompt}
+                onChange={(event) =>
+                  setCompanionState({ ...companion, checkinPrompt: event.target.value })
+                }
+                className={inputClass}
+              />
+            </Field>
+            <label className="flex items-center gap-2 text-[11px] text-white/70">
+              <input
+                type="checkbox"
+                checked={companion.proactiveNotifications}
+                onChange={(event) =>
+                  setCompanionState({
+                    ...companion,
+                    proactiveNotifications: event.target.checked,
+                  })
+                }
+                className="accent-white"
+              />
+              Notify me about task results and check-ins
+            </label>
+            <Button size="sm" onClick={() => void saveCompanionSettings()} disabled={busy}>
+              Save companion
+            </Button>
+          </div>
+        ) : (
+          <p className="text-[11px] text-muted">Loading…</p>
+        )}
+      </Section>
+
+      <Section
         title="Local models"
         hint="Use Ollama/LM Studio offline. Pick a model per workload, then download from the library. Sub-2B models are marked mobile-friendly."
       >
@@ -587,9 +734,7 @@ export function SettingsPanel() {
               <input
                 type="checkbox"
                 checked={localModel.enabled}
-                onChange={(event) =>
-                  setLocalModelState({ ...localModel, enabled: event.target.checked })
-                }
+                onChange={(event) => void switchAccess(event.target.checked)}
                 className="accent-white"
               />
               Use local models instead of the cloud gateway

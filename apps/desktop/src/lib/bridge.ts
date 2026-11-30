@@ -26,6 +26,7 @@ import type {
   ChatEvent,
   ChatRequest,
   ChatResponse,
+  CompanionSettings,
   ConversationContext,
   ConversationSummary,
   DesktopContext,
@@ -140,6 +141,13 @@ async function bridge<T>(
       return http<T>("/settings/local-model");
     case "set_local_model":
       return http<T>("/settings/local-model", {
+        method: "PUT",
+        body: JSON.stringify(args.value),
+      });
+    case "get_companion":
+      return http<T>("/settings/companion");
+    case "set_companion":
+      return http<T>("/settings/companion", {
         method: "PUT",
         body: JSON.stringify(args.value),
       });
@@ -514,6 +522,14 @@ export function setModelRouting(value: ModelRouting): Promise<ModelRouting> {
 
 export function listAvailableModels(): Promise<AvailableModel[]> {
   return bridge<AvailableModel[]>("list_available_models");
+}
+
+export function getCompanion(): Promise<CompanionSettings> {
+  return bridge<CompanionSettings>("get_companion");
+}
+
+export function setCompanion(value: CompanionSettings): Promise<CompanionSettings> {
+  return bridge<CompanionSettings>("set_companion", { value });
 }
 
 export function getScheduling(): Promise<SchedulingSettings> {

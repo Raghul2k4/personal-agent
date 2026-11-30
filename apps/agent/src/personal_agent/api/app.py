@@ -85,12 +85,14 @@ from personal_agent.preferences import (
     ModelRouting,
     Personality,
     get_allowed_roots,
+    get_companion,
     get_excluded_paths,
     get_local_model,
     get_models,
     get_personality,
     get_scheduling,
     save_allowed_roots,
+    save_companion,
     save_excluded_paths,
     save_local_model,
     save_models,
@@ -137,6 +139,7 @@ from .schemas import (
     CalendarModeRequest,
     ChatRequest,
     ChatResponse,
+    CompanionSettingsRecord,
     ConversationContext,
     ConversationSummary,
     DesktopContextRecord,
@@ -327,6 +330,19 @@ def create_app() -> FastAPI:
 
         save_scheduling(SchedulingSettings(**payload.model_dump()))
         return SchedulingRecord(**vars(get_scheduling()))
+
+    @app.get("/settings/companion", dependencies=[Depends(verify_token)])
+    def get_companion_settings() -> CompanionSettingsRecord:
+        return CompanionSettingsRecord(**vars(get_companion()))
+
+    @app.put("/settings/companion", dependencies=[Depends(verify_token)])
+    def put_companion_settings(
+        payload: CompanionSettingsRecord,
+    ) -> CompanionSettingsRecord:
+        from personal_agent.preferences import CompanionSettings
+
+        save_companion(CompanionSettings(**payload.model_dump()))
+        return CompanionSettingsRecord(**vars(get_companion()))
 
     @app.get("/settings/local-model", dependencies=[Depends(verify_token)])
     def get_local_model_settings() -> LocalModelRecord:

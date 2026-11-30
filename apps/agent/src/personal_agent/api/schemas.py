@@ -295,6 +295,13 @@ class SchedulingRecord(ContractModel):
     allow_moving_meetings: bool
 
 
+class CompanionSettingsRecord(ContractModel):
+    checkins_enabled: bool
+    checkin_minutes: int
+    checkin_prompt: str
+    proactive_notifications: bool
+
+
 class PersonalityRecord(ContractModel):
     name: str
     tone: str
