@@ -5,13 +5,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   addMcpServer,
+  cancelMcpOAuth,
   checkMcpServer,
   disconnectMcpServer,
+  finishMcpOAuth,
   listMcpServers,
   listMcpTools,
   reconnectMcpServer,
   removeMcpServer,
   setMcpTool,
+  startMcpOAuth,
   testMcpServer,
 } from "@/lib/bridge";
 
@@ -37,6 +40,7 @@ export function McpPanel() {
   const [transport, setTransport] = useState<"stdio" | "http" | "sse">("stdio");
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
+  const [oauth, setOauth] = useState<{ serverId: string; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function refresh() {
@@ -76,6 +80,36 @@ export function McpPanel() {
       await refresh();
     } catch (cause) {
       setError(String(cause));
+    }
+  }
+
+  async function connectOAuth(serverId: string) {
+    try {
+      const result = await startMcpOAuth(serverId);
+      setOauth({ serverId, url: result.authorizationUrl });
+      await refresh();
+    } catch (cause) {
+      setError(String(cause));
+    }
+  }
+
+  async function finishOAuth() {
+    if (!oauth) return;
+    try {
+      await finishMcpOAuth(oauth.serverId);
+      setOauth(null);
+      await refresh();
+    } catch (cause) {
+      setError(String(cause));
+    }
+  }
+
+  async function cancelOAuthFlow() {
+    if (!oauth) return;
+    try {
+      await cancelMcpOAuth(oauth.serverId);
+    } finally {
+      setOauth(null);
     }
   }
 
@@ -129,6 +163,28 @@ export function McpPanel() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="mcp-panel">
+      {oauth && (
+        <div className="mb-3 rounded-lg border border-white/25 bg-white/[0.04] p-3">
+          <p className="text-[11px] text-white/80">
+            Open this URL, approve access, then press Finish. Tokens stay in your
+            OS credential store.
+          </p>
+          <a
+            href={oauth.url}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-2 block break-all text-[10px] text-white underline"
+          >
+            {oauth.url}
+          </a>
+          <div className="mt-2 flex gap-2">
+            <Button size="xs" onClick={() => void finishOAuth()}>Finish</Button>
+            <Button size="xs" variant="ghost" onClick={() => void cancelOAuthFlow()}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
       <details open className="group rounded-xl border border-line/70 bg-white/[0.02] p-3">
         <summary className="cursor-pointer list-none text-xs font-medium text-white [&::-webkit-details-marker]:hidden">
           Add a local MCP server
@@ -251,6 +307,15 @@ export function McpPanel() {
               <Button size="xs" variant="outline" onClick={() => void check(server.id)}>
                 Check
               </Button>
+              {server.transport !== "stdio" && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => void connectOAuth(server.id)}
+                >
+                  {server.authMode === "oauth" ? "Re-authorize" : "Connect OAuth"}
+                </Button>
+              )}
               <Button size="xs" variant="ghost" onClick={() => void reconnect(server.id)}>
                 Reconnect
               </Button>

@@ -741,6 +741,12 @@ pub struct MCPServerWire {
     pub last_connected_at: Option<String>,
     #[serde(default)]
     pub tool_count: i64,
+    #[serde(default = "default_auth_mode")]
+    pub auth_mode: String,
+}
+
+fn default_auth_mode() -> String {
+    "bearer".to_string()
 }
 
 fn default_transport() -> String {
@@ -921,6 +927,73 @@ async fn disconnect_mcp_server(server_id: String) -> Result<(), String> {
         .send()
         .await
         .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    Ok(())
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MCPOAuthStartWire {
+    pub authorization_url: String,
+    pub state: String,
+    pub redirect_uri: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MCPOAuthFinishWire {
+    pub expires_in: Option<i64>,
+    pub scope: Option<String>,
+    pub has_refresh_token: bool,
+}
+
+async fn mcp_oauth_action(
+    server_id: &str,
+    action: &str,
+) -> Result<reqwest::Response, String> {
+    let token = session_token()?;
+    reqwest::Client::new()
+        .post(format!(
+            "{}/mcp/servers/{}/oauth/{}",
+            bridge_base_url(),
+            server_id,
+            action
+        ))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))
+}
+
+#[tauri::command]
+async fn start_mcp_oauth(server_id: String) -> Result<MCPOAuthStartWire, String> {
+    let response = mcp_oauth_action(&server_id, "start").await?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<MCPOAuthStartWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn finish_mcp_oauth(server_id: String) -> Result<MCPOAuthFinishWire, String> {
+    let response = mcp_oauth_action(&server_id, "finish").await?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<MCPOAuthFinishWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn cancel_mcp_oauth(server_id: String) -> Result<(), String> {
+    let response = mcp_oauth_action(&server_id, "cancel").await?;
     if !response.status().is_success() {
         return Err(format!("agent bridge returned {}", response.status()));
     }
@@ -1940,6 +2013,9 @@ pub fn run() {
             test_mcp_server,
             reconnect_mcp_server,
             check_mcp_server,
+            start_mcp_oauth,
+            finish_mcp_oauth,
+            cancel_mcp_oauth,
             disconnect_mcp_server,
             list_mcp_tools,
             set_mcp_tool,

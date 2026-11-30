@@ -68,6 +68,7 @@ def test_rollback_is_reversible(db: Path) -> None:
         }
     assert {"audit_log", "approvals"} <= tables
 
+    assert rollback_last(db) == "015_mcp_auth_mode"
     assert rollback_last(db) == "014_mcp_tool_permission"
     assert rollback_last(db) == "013_mcp_transport"
     assert rollback_last(db) == "012_checkpoints"

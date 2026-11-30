@@ -44,6 +44,7 @@ class MCPServer:
     auth_key_id: str | None = None
     last_connected_at: str | None = None
     tool_count: int = 0
+    auth_mode: str = "bearer"
 
 
 TOOL_PERMISSIONS = ("read", "write", "execute", "delete", "admin")
@@ -103,6 +104,7 @@ def _server(row: object) -> MCPServer:
         row["auth_key_id"] if "auth_key_id" in fields else None,  # type: ignore[index]
         row["last_connected_at"] if "last_connected_at" in fields else None,  # type: ignore[index]
         int(row["tool_count"]) if "tool_count" in fields else 0,  # type: ignore[index]
+        str(row["auth_mode"]) if "auth_mode" in fields else "bearer",  # type: ignore[index]
     )
 
 
@@ -170,11 +172,14 @@ class MCPManager:
         transport: str = "stdio",
         url: str | None = None,
         token: str | None = None,
+        auth_mode: str = "bearer",
     ) -> MCPServer:
         if not name.strip():
             raise ValueError("name is required")
         if transport not in {"stdio", "http", "sse"}:
             raise ValueError("transport must be stdio, http or sse")
+        if auth_mode not in {"bearer", "oauth"}:
+            raise ValueError("auth_mode must be bearer or oauth")
         if transport != "stdio" and not url:
             raise ValueError("url is required for remote transports")
         command = command.strip() or ("mcp-remote" if transport != "stdio" else "")
@@ -188,17 +193,18 @@ class MCPManager:
         server = MCPServer(
             uuid.uuid4().hex, name.strip(), command, list(args or []), cwd,
             "disconnected", None, _now(), transport, url, auth_key_id, None, 0,
+            auth_mode,
         )
         with open_database() as connection:
             connection.execute(
                 "INSERT INTO mcp_servers(id, name, command, args_json, cwd, status, "
                 "last_error, created_at, transport, url, auth_key_id, "
-                "last_connected_at, tool_count) VALUES "
-                "(?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, 0)",
+                "last_connected_at, tool_count, auth_mode) VALUES "
+                "(?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, 0, ?)",
                 (
                     server.id, server.name, server.command, json.dumps(server.args),
                     server.cwd, server.status, server.created_at, server.transport,
-                    server.url, server.auth_key_id,
+                    server.url, server.auth_key_id, server.auth_mode,
                 ),
             )
             connection.commit()
@@ -211,10 +217,15 @@ class MCPManager:
                 "DELETE FROM mcp_servers WHERE id = ?", (server_id,)
             )
             connection.commit()
-        if cursor.rowcount > 0 and server is not None and server.auth_key_id:
+        if cursor.rowcount > 0 and server is not None:
             from personal_agent.credentials import delete_secret
+            from personal_agent.mcp.oauth import cancel_oauth, client_key, token_key
 
-            delete_secret(server.auth_key_id)
+            cancel_oauth(server.id)
+            delete_secret(token_key(server.id))
+            delete_secret(client_key(server.id))
+            if server.auth_key_id:
+                delete_secret(server.auth_key_id)
         return cursor.rowcount > 0
 
     def list_servers(self) -> list[MCPServer]:
@@ -264,6 +275,38 @@ class MCPManager:
         self.register_tools()
         return cursor.rowcount > 0
 
+    def set_auth_mode(self, server_id: str, mode: str) -> bool:
+        if mode not in {"bearer", "oauth"}:
+            raise ValueError("auth_mode must be bearer or oauth")
+        with open_database() as connection:
+            cursor = connection.execute(
+                "UPDATE mcp_servers SET auth_mode = ? WHERE id = ?", (mode, server_id)
+            )
+            connection.commit()
+        return cursor.rowcount > 0
+
+    def start_oauth(self, server_id: str) -> dict[str, object]:
+        from personal_agent.mcp.oauth import start_oauth
+
+        server = self.get_server(server_id)
+        if server is None or not server.url:
+            raise ValueError("unknown server or missing URL")
+        self.set_auth_mode(server_id, "oauth")
+        return start_oauth(server_id, server.url)
+
+    def finish_oauth(self, server_id: str, timeout: int = 180) -> dict[str, object]:
+        from personal_agent.mcp.oauth import finish_oauth
+
+        result = finish_oauth(server_id, timeout)
+        self.set_auth_mode(server_id, "oauth")
+        self._set_status(server_id, "disconnected", None)
+        return result
+
+    def cancel_oauth(self, server_id: str) -> bool:
+        from personal_agent.mcp.oauth import cancel_oauth
+
+        return cancel_oauth(server_id)
+
     @asynccontextmanager
     async def _session(self, server: MCPServer):
         if server.transport == "stdio":
@@ -279,7 +322,13 @@ class MCPManager:
         # Remote transports read the bearer token from the OS credential store
         # at connection time. The token is never copied into SQLite or logs.
         headers: dict[str, str] = {}
-        if server.auth_key_id:
+        if server.auth_mode == "oauth":
+            from personal_agent.mcp.oauth import refresh_if_needed
+
+            access = refresh_if_needed(server.id)
+            if access:
+                headers["Authorization"] = f"Bearer {access}"
+        elif server.auth_key_id:
             from personal_agent.credentials import get_secret
 
             token = get_secret(server.auth_key_id)
@@ -342,7 +391,13 @@ class MCPManager:
         if server.transport == "stdio":
             return await self.test_server(server_id)
         headers: dict[str, str] = {}
-        if server.auth_key_id:
+        if server.auth_mode == "oauth":
+            from personal_agent.mcp.oauth import refresh_if_needed
+
+            access = refresh_if_needed(server.id)
+            if access:
+                headers["Authorization"] = f"Bearer {access}"
+        elif server.auth_key_id:
             from personal_agent.credentials import get_secret
 
             token = get_secret(server.auth_key_id)

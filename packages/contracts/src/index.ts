@@ -124,6 +124,20 @@ export interface MCPServerSummary {
   hasToken: boolean;
   lastConnectedAt: string | null;
   toolCount: number;
+  authMode: "bearer" | "oauth";
+}
+
+/** OAuth PKCE flow started for an MCP server. */
+export interface MCPOAuthStart {
+  authorizationUrl: string;
+  state: string;
+  redirectUri: string;
+}
+
+export interface MCPOAuthFinish {
+  expiresIn: number | null;
+  scope: string | null;
+  hasRefreshToken: boolean;
 }
 
 /** A tool discovered from an MCP server. */

@@ -316,6 +316,7 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-11-30 | MCP-1 checks + live bridge | 224 tests, Ruff, typecheck, lint, cargo check pass; remote server token absent from API responses and SQLite |
 | 2026-11-30 | MCP-2 checks + live bridge | 227 tests, Ruff, typecheck, lint, cargo check pass; live tool PATCH changed permission to `delete`, invalid level rejected |
 | 2026-11-30 | MCP-3 checks + live bridge | 231 tests, Ruff, typecheck, lint, cargo check pass; `/mcp/health` and active check of an unreachable server verified |
+| 2026-11-30 | MCP-4 checks + live bridge | 234 tests, Ruff, typecheck, lint, cargo check pass; OAuth-capable server recorded, discovery failure returned a clear 400 |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".

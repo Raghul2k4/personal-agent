@@ -31,6 +31,8 @@ import type {
   DesktopContext,
   GoogleConnectResponse,
   GoogleConnectorStatus,
+  MCPOAuthFinish,
+  MCPOAuthStart,
   MCPServerSummary,
   MCPToolSummary,
   ManageSleepReport,
@@ -317,6 +319,12 @@ async function bridge<T>(
       return http<T>(`/mcp/servers/${args.serverId}/disconnect`, { method: "POST" });
     case "check_mcp_server":
       return http<T>(`/mcp/servers/${args.serverId}/check`, { method: "POST" });
+    case "start_mcp_oauth":
+      return http<T>(`/mcp/servers/${args.serverId}/oauth/start`, { method: "POST" });
+    case "finish_mcp_oauth":
+      return http<T>(`/mcp/servers/${args.serverId}/oauth/finish`, { method: "POST" });
+    case "cancel_mcp_oauth":
+      return http<T>(`/mcp/servers/${args.serverId}/oauth/cancel`, { method: "POST" });
     case "list_mcp_tools":
       return http<T>("/mcp/tools");
     case "set_mcp_tool":
@@ -673,6 +681,18 @@ export function disconnectMcpServer(serverId: string): Promise<void> {
 
 export function checkMcpServer(serverId: string): Promise<MCPServerSummary> {
   return bridge<MCPServerSummary>("check_mcp_server", { serverId });
+}
+
+export function startMcpOAuth(serverId: string): Promise<MCPOAuthStart> {
+  return bridge<MCPOAuthStart>("start_mcp_oauth", { serverId });
+}
+
+export function finishMcpOAuth(serverId: string): Promise<MCPOAuthFinish> {
+  return bridge<MCPOAuthFinish>("finish_mcp_oauth", { serverId });
+}
+
+export function cancelMcpOAuth(serverId: string): Promise<void> {
+  return bridge<void>("cancel_mcp_oauth", { serverId });
 }
 
 export function listMcpTools(): Promise<MCPToolSummary[]> {

@@ -160,6 +160,7 @@ class MCPServerRecord(ContractModel):
     has_token: bool = False
     last_connected_at: str | None = None
     tool_count: int = 0
+    auth_mode: str = "bearer"
 
 
 class MCPToolRecordSchema(ContractModel):
@@ -180,6 +181,19 @@ class MCPServerCreateRequest(ContractModel):
     transport: str = "stdio"
     url: str | None = None
     token: str | None = None
+    auth_mode: str = "bearer"
+
+
+class MCPOAuthStart(ContractModel):
+    authorization_url: str
+    state: str
+    redirect_uri: str
+
+
+class MCPOAuthFinish(ContractModel):
+    expires_in: int | None = None
+    scope: str | None = None
+    has_refresh_token: bool = False
 
 
 class MCPToolUpdateRequest(ContractModel):

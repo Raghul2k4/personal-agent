@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -147,6 +148,8 @@ from .schemas import (
     KiloKeyRequest,
     LocalModelRecord,
     ManageSleepReport,
+    MCPOAuthFinish,
+    MCPOAuthStart,
     MCPServerCreateRequest,
     MCPServerRecord,
     MCPToolRecordSchema,
@@ -719,6 +722,7 @@ def create_app() -> FastAPI:
             has_token=bool(item.auth_key_id),  # type: ignore[attr-defined]
             last_connected_at=item.last_connected_at,  # type: ignore[attr-defined]
             tool_count=item.tool_count,  # type: ignore[attr-defined]
+            auth_mode=item.auth_mode,  # type: ignore[attr-defined]
         )
 
     @app.get("/mcp/servers", dependencies=[Depends(verify_token)])
@@ -736,6 +740,7 @@ def create_app() -> FastAPI:
                 transport=request.transport,
                 url=request.url,
                 token=request.token,
+                auth_mode=request.auth_mode,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -779,6 +784,40 @@ def create_app() -> FastAPI:
     def mcp_health() -> list[MCPServerRecord]:
         """Last known state of every server, for monitoring views."""
         return [_mcp_record(item) for item in mcp_manager.list_servers()]
+
+    @app.post("/mcp/servers/{server_id}/oauth/start", dependencies=[Depends(verify_token)])
+    def start_mcp_oauth(server_id: str) -> MCPOAuthStart:
+        try:
+            result = mcp_manager.start_oauth(server_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return MCPOAuthStart(
+            authorization_url=str(result["authorizationUrl"]),
+            state=str(result["state"]),
+            redirect_uri=str(result["redirectUri"]),
+        )
+
+    @app.post("/mcp/servers/{server_id}/oauth/finish", dependencies=[Depends(verify_token)])
+    async def finish_mcp_oauth(
+        server_id: str, timeout: int = 180
+    ) -> MCPOAuthFinish:
+        try:
+            result = await asyncio.to_thread(
+                mcp_manager.finish_oauth, server_id, min(max(timeout, 10), 300)
+            )
+        except RuntimeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return MCPOAuthFinish(
+            expires_in=result.get("expiresIn"),  # type: ignore[arg-type]
+            scope=result.get("scope"),  # type: ignore[arg-type]
+            has_refresh_token=bool(result.get("hasRefreshToken")),
+        )
+
+    @app.post("/mcp/servers/{server_id}/oauth/cancel", dependencies=[Depends(verify_token)])
+    def cancel_mcp_oauth(server_id: str) -> dict[str, bool]:
+        return {"ok": mcp_manager.cancel_oauth(server_id)}
 
     @app.get("/mcp/tools", dependencies=[Depends(verify_token)])
     def mcp_tools() -> list[MCPToolRecordSchema]:

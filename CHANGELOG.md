@@ -5,6 +5,15 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (MCP-4 OAuth, 2026-11-30)
+
+- Remote MCP servers can use OAuth 2.1 PKCE: metadata discovery, dynamic client
+  registration, a local loopback redirect, code exchange, and token refresh.
+- Client registration and tokens are stored only in the OS credential store;
+  SQLite records just the auth mode.
+- Added `authMode` to the server contract/UI and OAuth start/finish/cancel
+  endpoints. Added migration `015_mcp_auth_mode`.
+
 ### Added (MCP-3 intent routing + health, 2026-11-30)
 
 - Tool selection now scores intent phrases and explicit tool names in addition

@@ -47,6 +47,7 @@ def test_schema_has_remote_columns(env: Path) -> None:
             row[1] for row in connection.execute("PRAGMA table_info(mcp_servers)")
         }
     assert {"transport", "url", "auth_key_id", "last_connected_at", "tool_count"} <= columns
+    assert "auth_mode" in columns
 
 
 def test_remote_server_stores_token_only_in_keyring(env: Path) -> None:
@@ -219,4 +220,67 @@ def test_remote_health_check_updates_status(
     updated = asyncio.run(manager.check_server(server.id))
     assert updated.status == "connected"
     assert updated.last_connected_at is not None
+
+
+def test_oauth_tokens_live_in_keyring_only(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from personal_agent.mcp import oauth
+
+    oauth.store_secret(oauth.token_key("srv"), json.dumps({
+        "access_token": "access-123",
+        "refresh_token": "refresh-123",
+        "expires_at": 9_999_999_999.0,
+    }))
+    assert oauth.access_token("srv") == "access-123"
+    assert oauth.refresh_if_needed("srv") == "access-123"
+    with open_database() as connection:
+        rows = connection.execute("SELECT * FROM mcp_servers").fetchall()
+    assert "access-123" not in json.dumps(rows)
+
+
+def test_auth_mode_can_be_set(env: Path) -> None:
+    manager = manager_module.MCPManager()
+    server = manager.add_server(
+        "OAuth", "", transport="http", url="https://mcp.example.test/mcp"
+    )
+    assert server.auth_mode == "bearer"
+    assert manager.set_auth_mode(server.id, "oauth") is True
+    updated = manager.get_server(server.id)
+    assert updated is not None and updated.auth_mode == "oauth"
+    with pytest.raises(ValueError, match="auth_mode"):
+        manager.set_auth_mode(server.id, "magic")
+
+
+def test_api_exposes_oauth_start_and_finish(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = manager_module.MCPManager()
+    server = manager.add_server(
+        "OAuth API", "", transport="http", url="https://mcp.example.test/mcp"
+    )
+    monkeypatch.setattr(
+        manager_module.manager,
+        "start_oauth",
+        lambda _id: {
+            "authorizationUrl": "https://auth.example.test/authorize?state=x",
+            "state": "x",
+            "redirectUri": "http://127.0.0.1:1234/callback",
+        },
+    )
+    monkeypatch.setattr(
+        manager_module.manager,
+        "finish_oauth",
+        lambda _id, timeout: {"expiresIn": 3600, "scope": "read", "hasRefreshToken": True},
+    )
+
+    client = TestClient(create_app())
+    headers = {"Authorization": "Bearer mcp-token"}
+    started = client.post(f"/mcp/servers/{server.id}/oauth/start", headers=headers)
+    assert started.status_code == 200
+    assert started.json()["state"] == "x"
+
+    finished = client.post(f"/mcp/servers/{server.id}/oauth/finish", headers=headers)
+    assert finished.status_code == 200
+    assert finished.json()["hasRefreshToken"] is True
 

@@ -308,6 +308,29 @@ DROP TABLE mcp_tools;
 ALTER TABLE mcp_tools_old RENAME TO mcp_tools;
 """
 
+MCP_AUTH_DOWN = """
+CREATE TABLE mcp_servers_old (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    command TEXT NOT NULL,
+    args_json TEXT NOT NULL,
+    cwd TEXT,
+    status TEXT NOT NULL,
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    transport TEXT NOT NULL DEFAULT 'stdio',
+    url TEXT,
+    auth_key_id TEXT,
+    last_connected_at TEXT,
+    tool_count INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO mcp_servers_old SELECT id, name, command, args_json, cwd, status,
+    last_error, created_at, transport, url, auth_key_id, last_connected_at,
+    tool_count FROM mcp_servers;
+DROP TABLE mcp_servers;
+ALTER TABLE mcp_servers_old RENAME TO mcp_servers;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
@@ -336,5 +359,10 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
         "014_mcp_tool_permission",
         "ALTER TABLE mcp_tools ADD COLUMN permission TEXT NOT NULL DEFAULT 'execute';",
         MCP_PERMISSION_DOWN,
+    ),
+    (
+        "015_mcp_auth_mode",
+        "ALTER TABLE mcp_servers ADD COLUMN auth_mode TEXT NOT NULL DEFAULT 'bearer';",
+        MCP_AUTH_DOWN,
     ),
 )
