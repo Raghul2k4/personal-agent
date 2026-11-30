@@ -174,3 +174,55 @@ def test_resolve_local_model_maps_bare_names_to_installed_tags(
     assert resolve_local_model("Moondream 1.8B mobile") == "moondream:1.8b"
     # Not installed -> canonical catalog tag, so the error names a real model.
     assert resolve_local_model("gemma3") == "gemma3:4b"
+
+
+def test_pull_reports_progress(monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    import personal_agent.local_models as local
+
+    lines = [
+        json.dumps({"status": "pulling manifest"}),
+        json.dumps({"status": "pulling blob", "total": 1000, "completed": 250}),
+        json.dumps({"status": "success"}),
+    ]
+
+    class FakeResponse:
+        status_code = 200
+
+        def iter_lines(self) -> list[str]:
+            return lines
+
+        def __enter__(self) -> FakeResponse:
+            return self
+
+        def __exit__(self, *args: object) -> bool:
+            return False
+
+    monkeypatch.setattr(local.httpx, "stream", lambda *a, **kw: FakeResponse())
+    updates: list[dict[str, object]] = []
+    result = local.pull_model("moondream:1.8b", progress=updates.append)
+    assert result["ok"] is True
+    assert any(item.get("percent") == 25.0 for item in updates)
+    assert any(item.get("status") == "pulling manifest" for item in updates)
+
+
+def test_background_pull_job_settles(monkeypatch: pytest.MonkeyPatch) -> None:
+    import time
+
+    import personal_agent.local_models as local
+
+    monkeypatch.setattr(
+        local, "pull_model", lambda *a, **kw: {"ok": True, "message": "done"}
+    )
+    job = local.start_pull("moondream:1.8b")
+    assert job["ok"] is True
+    status = local.pull_status(str(job["jobId"]))
+    for _ in range(100):
+        if status["state"] != "running":
+            break
+        time.sleep(0.02)
+        status = local.pull_status(str(job["jobId"]))
+    assert status["state"] == "done"
+    assert status["message"] == "done"
+    assert local.pull_status("nope")["ok"] is False

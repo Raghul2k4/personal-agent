@@ -1302,6 +1302,48 @@ async fn list_model_catalog() -> Result<Vec<ModelCatalogWire>, String> {
     api_request::<Vec<ModelCatalogWire>>(reqwest::Method::GET, "/models/catalog", None).await
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullJobWire {
+    pub ok: bool,
+    pub job_id: Option<String>,
+    pub message: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullStatusWire {
+    pub ok: bool,
+    pub state: String,
+    pub name: Option<String>,
+    pub status: Option<String>,
+    pub percent: Option<f64>,
+    pub completed: Option<u64>,
+    pub total: Option<u64>,
+    pub rate_bps: Option<f64>,
+    pub message: String,
+}
+
+#[tauri::command]
+async fn start_model_pull(name: String) -> Result<PullJobWire, String> {
+    api_request::<PullJobWire>(
+        reqwest::Method::POST,
+        "/models/pull/start",
+        Some(serde_json::json!({ "name": name })),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn get_model_pull_status(job_id: String) -> Result<PullStatusWire, String> {
+    api_request::<PullStatusWire>(
+        reqwest::Method::GET,
+        &format!("/models/pull/status/{job_id}"),
+        None,
+    )
+    .await
+}
+
 #[tauri::command]
 async fn pull_model(name: String) -> Result<ModelActionWire, String> {
     let token = session_token()?;
@@ -2078,6 +2120,8 @@ pub fn run() {
             synthesize_speech,
             list_model_catalog,
             pull_model,
+            start_model_pull,
+            get_model_pull_status,
             remove_model,
             get_model_routing,
             set_model_routing,

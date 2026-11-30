@@ -10,6 +10,10 @@ import importlib.util
 import json
 import subprocess
 import sys
+import threading
+import time
+import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
 import httpx
@@ -167,6 +171,18 @@ def installed_models() -> list[str]:
         )
     except (httpx.HTTPError, ValueError):
         pass
+    if not names:
+        # Colibri / LM Studio expose only the OpenAI-compatible model list.
+        try:
+            response = httpx.get(f"{settings.base_url.rstrip('/')}/models", timeout=10)
+            response.raise_for_status()
+            names.extend(
+                str(item.get("id", ""))
+                for item in response.json().get("data", [])
+                if item.get("id")
+            )
+        except (httpx.HTTPError, ValueError):
+            pass
     if importlib.util.find_spec("faster_whisper"):
         names.append("faster-whisper-small")
     if importlib.util.find_spec("piper"):
@@ -174,7 +190,11 @@ def installed_models() -> list[str]:
     return names
 
 
-def pull_model(name: str, install_runtime: bool = False) -> dict[str, object]:
+def pull_model(
+    name: str,
+    install_runtime: bool = False,
+    progress: Callable[[dict[str, object]], None] | None = None,
+) -> dict[str, object]:
     entry = next((item for item in CATALOG if item.name == name), None)
     if entry is None:
         return {"ok": False, "message": "Unknown model in catalog"}
@@ -210,6 +230,9 @@ def pull_model(name: str, install_runtime: bool = False) -> dict[str, object]:
         attempts.append(f"{name}:latest")
     last_status = ""
     failures: list[str] = []
+    last_total = 0
+    last_bytes = 0
+    last_tick = time.monotonic()
     for attempt_name in attempts:
         try:
             with httpx.stream(
@@ -235,11 +258,87 @@ def pull_model(name: str, install_runtime: bool = False) -> dict[str, object]:
                     last_status = str(payload.get("status", last_status))
                     if payload.get("error"):
                         return {"ok": False, "message": str(payload["error"])}
+                    if progress is None:
+                        continue
+                    total = payload.get("total")
+                    completed = payload.get("completed")
+                    if isinstance(total, int) and isinstance(completed, int) and total > 0:
+                        now = time.monotonic()
+                        if total != last_total:  # a new blob/layer started
+                            last_total, last_bytes, last_tick = total, completed, now
+                        elapsed = max(now - last_tick, 1e-6)
+                        rate = max(completed - last_bytes, 0) / elapsed
+                        last_bytes, last_tick = completed, now
+                        progress(
+                            {
+                                "state": "running",
+                                "status": last_status,
+                                "percent": round(completed * 100 / total, 1),
+                                "completed": completed,
+                                "total": total,
+                                "rateBps": round(rate, 1),
+                            }
+                        )
+                    else:
+                        progress({"state": "running", "status": last_status})
             suffix = " (retried with :latest)" if attempt_name != name else ""
             return {"ok": True, "message": f"Downloaded {attempt_name}. {last_status}{suffix}"}
         except httpx.HTTPError as exc:
             return {"ok": False, "message": f"Ollama unavailable: {exc}"}
     return {"ok": False, "message": failures[-1] if failures else f"Could not pull {name}."}
+
+
+_PULL_LOCK = threading.Lock()
+_PULL_JOBS: dict[str, dict[str, object]] = {}
+
+
+def start_pull(name: str, install_runtime: bool = True) -> dict[str, object]:
+    """Start a model download in the background and return a job id.
+
+    The synchronous ``pull_model`` is still used by tests and other callers;
+    the UI polls ``pull_status`` to render a real progress bar.
+    """
+    job_id = uuid.uuid4().hex[:12]
+    with _PULL_LOCK:
+        _PULL_JOBS[job_id] = {
+            "state": "running",
+            "name": name,
+            "status": "starting",
+            "percent": None,
+            "completed": 0,
+            "total": 0,
+            "rateBps": 0.0,
+            "message": "",
+        }
+
+    def update(patch: dict[str, object]) -> None:
+        with _PULL_LOCK:
+            _PULL_JOBS[job_id].update(patch)
+
+    def worker() -> None:
+        try:
+            result = pull_model(name, install_runtime=install_runtime, progress=update)
+            update(
+                {
+                    "state": "done" if result["ok"] else "error",
+                    "message": str(result["message"]),
+                    "status": "done" if result["ok"] else "error",
+                }
+            )
+        except Exception as exc:  # noqa: BLE001 - the job must always settle
+            update({"state": "error", "message": f"Download crashed: {exc}", "status": "error"})
+
+    threading.Thread(target=worker, name=f"pull-{job_id}", daemon=True).start()
+    return {"ok": True, "jobId": job_id, "message": f"Started downloading {name}."}
+
+
+def pull_status(job_id: str) -> dict[str, object]:
+    """Snapshot of a background download job."""
+    with _PULL_LOCK:
+        job = _PULL_JOBS.get(job_id)
+        if job is None:
+            return {"ok": False, "state": "error", "message": "Unknown download job."}
+        return {"ok": True, **job}
 
 
 def delete_model(name: str) -> dict[str, object]:

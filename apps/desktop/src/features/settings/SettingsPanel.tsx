@@ -6,6 +6,7 @@ import type {
   CompanionSettings,
   LocalModelSettings,
   ModelCatalogItem,
+  ModelPullStatus,
   ModelRouting,
   Personality,
   RootsSettings,
@@ -18,6 +19,7 @@ import {
   applyCompanionPreset,
   getLocalModel,
   getCompanion,
+  getModelPullStatus,
   getModelRouting,
   getPersonality,
   getRoots,
@@ -26,13 +28,13 @@ import {
   listAvailableModels,
   listInstalledLocalModels,
   listModelCatalog,
-  pullModel,
   removeModel,
   setKiloKey,
   setCompanion,
   setCompanionVisible,
   setLocalModel,
   setModelRouting,
+  startModelPull,
   setPersonality,
   setRoots,
   setScheduling,
@@ -90,6 +92,14 @@ function Field({
 const inputClass =
   "h-9 w-full rounded-md border border-line bg-black px-3 text-xs text-white outline-none placeholder:text-white/25 focus:border-white/40";
 
+function formatRate(bytesPerSecond?: number): string {
+  if (!bytesPerSecond || bytesPerSecond <= 0) return "";
+  if (bytesPerSecond >= 1024 * 1024) {
+    return `${(bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s`;
+  }
+  return `${(bytesPerSecond / 1024).toFixed(0)} KB/s`;
+}
+
 export function SettingsPanel() {
   const [settings, setSettings] = useState<AgentSettings | null>(null);
   const [keyDraft, setKeyDraft] = useState("");
@@ -100,6 +110,7 @@ export function SettingsPanel() {
   const [roots, setRootsState] = useState<RootsSettings | null>(null);
   const [localModel, setLocalModelState] = useState<LocalModelSettings | null>(null);
   const [installedLocal, setInstalledLocal] = useState<string[]>([]);
+  const [progress, setProgress] = useState<ModelPullStatus | null>(null);
   const [companion, setCompanionState] = useState<CompanionSettings | null>(null);
   const [catalog, setCatalog] = useState<ModelCatalogItem[]>([]);
   const [catalogKind, setCatalogKind] = useState("all");
@@ -151,6 +162,26 @@ export function SettingsPanel() {
       setError(String(cause));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function switchServer(baseUrl: string) {
+    if (!localModel) return;
+    const next = { ...localModel, baseUrl };
+    setLocalModelState(next);
+    void setLocalModel(next).catch(() => undefined);
+    const available = await listInstalledLocalModels().catch(() => []);
+    setInstalledLocal(available);
+    if (available.length) {
+      const withModels = {
+        ...next,
+        conversation: available[0],
+        planning: available[0],
+        coding: available[0],
+        vision: available[0],
+      };
+      setLocalModelState(withModels);
+      void setLocalModel(withModels).catch(() => undefined);
     }
   }
 
@@ -220,12 +251,39 @@ export function SettingsPanel() {
   async function downloadModel(name: string) {
     setCatalogBusy(name);
     setError(null);
+    setProgress(null);
     try {
-      const result = await pullModel(name);
-      if (!result.ok) setError(result.message);
-      else setSaved(result.message);
-      await refreshCatalog();
-      listInstalledLocalModels().then(setInstalledLocal).catch(() => setInstalledLocal([]));
+      const job = await startModelPull(name);
+      if (!job.ok || !job.jobId) {
+        setError(job.message);
+        return;
+      }
+      setProgress({
+        ok: true,
+        state: "running",
+        name,
+        status: "starting",
+        percent: 0,
+        rateBps: 0,
+        message: job.message,
+      });
+      for (;;) {
+        await new Promise((resolve) => window.setTimeout(resolve, 500));
+        const status = await getModelPullStatus(job.jobId);
+        setProgress(status);
+        if (status.state !== "running") {
+          if (status.state === "done") {
+            setSaved(status.message);
+            await refreshCatalog();
+            listInstalledLocalModels()
+              .then(setInstalledLocal)
+              .catch(() => setInstalledLocal([]));
+          } else {
+            setError(status.message);
+          }
+          break;
+        }
+      }
     } catch (cause) {
       setError(String(cause));
     } finally {
@@ -806,6 +864,29 @@ export function SettingsPanel() {
               />
               Use local models instead of the cloud gateway
             </label>
+            <Field label="Server">
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    ["Ollama", "http://127.0.0.1:11434/v1"],
+                    ["Colibri", "http://127.0.0.1:8000/v1"],
+                  ] as const
+                ).map(([label, url]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => void switchServer(url)}
+                    className={`rounded-md border px-2 py-1.5 text-[11px] transition ${
+                      localModel.baseUrl === url
+                        ? "border-white/60 bg-white/10 text-white"
+                        : "border-line text-white/50 hover:border-white/30"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </Field>
             <Field label="Endpoint (Ollama default)">
               <input
                 value={localModel.baseUrl}
@@ -859,6 +940,29 @@ export function SettingsPanel() {
             <Button size="sm" onClick={() => void saveLocalSettings()} disabled={busy}>
               Save local models
             </Button>
+
+            {progress && (
+              <div className="space-y-1 rounded-md border border-line/60 p-2">
+                <div className="flex items-center justify-between gap-2 text-[10px] text-white/60">
+                  <span className="truncate">
+                    {progress.name}: {progress.status ?? progress.state}
+                  </span>
+                  <span className="shrink-0 tabular-nums">
+                    {progress.state === "running"
+                      ? `${Math.round(progress.percent ?? 0)}% ${formatRate(progress.rateBps)}`
+                      : progress.state}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full bg-white/80 transition-all duration-300"
+                    style={{
+                      width: `${Math.min(100, progress.percent ?? (progress.state === "done" ? 100 : 0))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="border-t border-line/60 pt-2">
               <div className="mb-2 flex items-center gap-1.5">

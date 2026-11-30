@@ -5,6 +5,22 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (Colibri tooling and download progress, 2026-11-30)
+
+- Colibri is installed project-locally at `tools/colibri/` (gitignored, source
+  unmodified). `scripts\colibri.ps1` exposes `status`, `list`, `start`, `stop`
+  and `install-model`; the last one refuses to download without `-Yes`.
+- Hardware report recorded in `docs/COLIBRI.md`: 7.24 GB RAM (0.43 GB free at
+  measurement), 55 GB disk. Only `inkling2-mini-iq2` (9.1 GB) and
+  `inkling2-mini` (18.3 GB) fit, both "tight". **No model was downloaded.**
+- Settings → Local models has **Ollama / Colibri** server buttons. The model
+  dropdowns read `/api/tags` from Ollama or `/v1/models` from the configured
+  OpenAI-compatible endpoint.
+- Downloads now run as background jobs with a real progress bar showing
+  percentage and transfer speed in Settings. Ollama's `/api/pull` stream feeds
+  the job; `POST /models/pull/start` and `GET /models/pull/status/{id}` are
+  exposed through the bridge and Tauri.
+
 ### Added (companion designs + interactive bubbles, 2026-11-30)
 
 - Four switchable designs — Blob, Cat, Ghost, Robot — drawn as inline SVG with

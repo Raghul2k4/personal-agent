@@ -54,7 +54,13 @@ from personal_agent.google_auth import (
 )
 from personal_agent.health import probe
 from personal_agent.local_models import catalog as model_catalog
-from personal_agent.local_models import delete_model, installed_models, pull_model
+from personal_agent.local_models import (
+    delete_model,
+    installed_models,
+    pull_model,
+    pull_status,
+    start_pull,
+)
 from personal_agent.mcp.manager import manager as mcp_manager
 from personal_agent.memory.manage import (
     approve_proposal,
@@ -402,6 +408,15 @@ def create_app() -> FastAPI:
     def pull_model_endpoint(payload: ModelActionRequest) -> ModelActionResponse:
         result = pull_model(payload.name, install_runtime=True)
         return ModelActionResponse(**result)
+
+    @app.post("/models/pull/start", dependencies=[Depends(verify_token)])
+    def start_pull_endpoint(payload: ModelActionRequest) -> dict[str, object]:
+        """Kick off a download in the background so the UI can show progress."""
+        return start_pull(payload.name, install_runtime=True)
+
+    @app.get("/models/pull/status/{job_id}", dependencies=[Depends(verify_token)])
+    def pull_status_endpoint(job_id: str) -> dict[str, object]:
+        return pull_status(job_id)
 
     @app.delete("/models/{name:path}", dependencies=[Depends(verify_token)])
     def delete_model_endpoint(name: str) -> ModelActionResponse:

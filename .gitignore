@@ -31,6 +31,9 @@ apps/agent/build/
 apps/agent/*.spec
 .pyinstaller/
 
+# Third-party tools installed alongside the project (never vendored)
+tools/colibri/
+
 # IDE and OS
 .vscode/
 .idea/

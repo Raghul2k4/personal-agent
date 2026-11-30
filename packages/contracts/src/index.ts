@@ -212,6 +212,24 @@ export interface ModelActionResult {
   message: string;
 }
 
+export interface ModelPullJob {
+  ok: boolean;
+  jobId?: string;
+  message: string;
+}
+
+export interface ModelPullStatus {
+  ok: boolean;
+  state: "running" | "done" | "error";
+  name?: string;
+  status?: string;
+  percent?: number;
+  completed?: number;
+  total?: number;
+  rateBps?: number;
+  message: string;
+}
+
 /** Best-effort snapshot of what is on screen for the overlay. */
 export interface DesktopContext {
   windowTitle: string;

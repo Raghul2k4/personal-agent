@@ -14,6 +14,8 @@ import type {
   LocalModelSettings,
   ModelActionResult,
   ModelCatalogItem,
+  ModelPullJob,
+  ModelPullStatus,
   ModelRouting,
   Personality,
   SchedulingSettings,
@@ -106,6 +108,13 @@ async function bridge<T>(
       return http<T>(`/conversations/${args.conversationId}/messages`);
     case "list_model_catalog":
       return http<T>("/models/catalog");
+    case "start_model_pull":
+      return http<T>("/models/pull/start", {
+        method: "POST",
+        body: JSON.stringify({ name: args.name }),
+      });
+    case "get_model_pull_status":
+      return http<T>(`/models/pull/status/${encodeURIComponent(args.jobId as string)}`);
     case "pull_model":
       return http<T>("/models/pull", {
         method: "POST",
@@ -501,6 +510,14 @@ export function synthesizeSpeech(text: string): Promise<string> {
 
 export function listModelCatalog(): Promise<ModelCatalogItem[]> {
   return bridge<ModelCatalogItem[]>("list_model_catalog");
+}
+
+export function startModelPull(name: string): Promise<ModelPullJob> {
+  return bridge<ModelPullJob>("start_model_pull", { name });
+}
+
+export function getModelPullStatus(jobId: string): Promise<ModelPullStatus> {
+  return bridge<ModelPullStatus>("get_model_pull_status", { jobId });
 }
 
 export function pullModel(name: string): Promise<ModelActionResult> {

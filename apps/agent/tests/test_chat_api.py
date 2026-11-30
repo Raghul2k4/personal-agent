@@ -210,6 +210,23 @@ def test_local_model_options_endpoint_lists_installed_tags(
     ]
 
 
+def test_pull_job_endpoints(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "personal_agent.api.app.start_pull",
+        lambda name, install_runtime=True: {"ok": True, "jobId": "abc123", "message": "started"},
+    )
+    monkeypatch.setattr(
+        "personal_agent.api.app.pull_status",
+        lambda job_id: {"ok": True, "state": "running", "percent": 42.5},
+    )
+    started = client.post(
+        "/models/pull/start", headers=_auth(), json={"name": "moondream:1.8b"}
+    ).json()
+    assert started["jobId"] == "abc123"
+    status = client.get("/models/pull/status/abc123", headers=_auth()).json()
+    assert status["percent"] == 42.5
+
+
 def test_stream_emits_typed_sse_frames(client: TestClient) -> None:
     conversation_id = _seed_conversation(client)
     with client.stream(

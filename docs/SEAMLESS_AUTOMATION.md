@@ -325,6 +325,7 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-11-30 | Blob shape and slow blink | Blob restored to a rounded square and all four presets re-checked in the browser; idle blink stretched to a 6.4s gradual droop with a 0.14s eye stagger |
 | 2026-11-30 | Mouths removed | All four presets re-checked in the browser harness with no mouth paths; cat keeps only its nose |
 | 2026-11-30 | Local mode model routing | Live `/chat/stream` with local enabled streamed a verified reply from `llama3.2:latest`; cloud routing id no longer reaches Ollama; installed-tag dropdowns added; 246 tests pass |
+| 2026-11-30 | Colibri tooling + download progress | Hardware list run without downloading; live pull job reported `pulling manifest` → 100%; progress bar visually checked in browser (mocked status, no download); 249 tests pass |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".
