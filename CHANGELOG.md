@@ -5,6 +5,27 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (hybrid routing, 2026-11-30)
+
+- **Cloud / Hybrid / Local** switch at the top of Settings. Hybrid picks the
+  runtime per workload (chat, planning, coding, vision) with four dropdowns.
+- If the selected runtime fails in hybrid mode, the request retries once on the
+  other runtime. A `runtime-selected` / `runtime-fallback` event is emitted;
+  the Activity Center lists the switch with the reason and the companion says
+  it in a bubble.
+- Live verified: hybrid chat selected local, local failed on a missing tag,
+  fell back to cloud, streamed the reply, and restored the prior mode.
+
+### Fixed (downloads, 2026-11-30)
+
+- Two simultaneous downloads no longer interleave: the second is queued and
+  starts automatically when the first finishes. Download buttons stay disabled
+  per model, and only the active job owns the progress bar.
+- A completed download now selects the model for the matching workload and
+  saves it, so "downloaded but not used" no longer happens.
+- Model-name resolution no longer invents a tag when Ollama cannot be queried
+  during a download; it reports the name you actually selected.
+
 ### Added (Colibri tooling and download progress, 2026-11-30)
 
 - Colibri is installed project-locally at `tools/colibri/` (gitignored, source

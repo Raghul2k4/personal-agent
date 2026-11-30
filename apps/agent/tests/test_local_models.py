@@ -226,3 +226,32 @@ def test_background_pull_job_settles(monkeypatch: pytest.MonkeyPatch) -> None:
     assert status["state"] == "done"
     assert status["message"] == "done"
     assert local.pull_status("nope")["ok"] is False
+
+
+def test_second_pull_waits_in_queue(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+    import time
+
+    import personal_agent.local_models as local
+
+    gate = threading.Event()
+
+    def fake_pull(name: str, **kwargs: object) -> dict[str, object]:
+        gate.wait(3)
+        return {"ok": True, "message": f"done {name}"}
+
+    monkeypatch.setattr(local, "pull_model", fake_pull)
+    first = local.start_pull("first:1b")
+    second = local.start_pull("second:1b")
+    assert local.pull_status(str(second["jobId"]))["state"] == "queued"
+    assert local.pull_status(str(second["jobId"]))["position"] == 1
+    gate.set()
+    for _ in range(200):
+        states = (
+            local.pull_status(str(first["jobId"]))["state"],
+            local.pull_status(str(second["jobId"]))["state"],
+        )
+        if states == ("done", "done"):
+            break
+        time.sleep(0.02)
+    assert states == ("done", "done")

@@ -137,6 +137,8 @@ def resolve_local_model(name: str) -> str:
     if not cleaned:
         cleaned = "llama3.2:latest"
     installed = set(installed_models())
+    if not installed:
+        return cleaned  # endpoint unavailable; don't invent a tag
     if cleaned in installed:
         return cleaned
     if ":" not in cleaned and f"{cleaned}:latest" in installed:
@@ -290,55 +292,96 @@ def pull_model(
 
 _PULL_LOCK = threading.Lock()
 _PULL_JOBS: dict[str, dict[str, object]] = {}
+_PULL_QUEUE: list[tuple[str, str, bool]] = []
+
+
+def _run_pull_job(job_id: str, name: str, install_runtime: bool) -> None:
+    def update(patch: dict[str, object]) -> None:
+        with _PULL_LOCK:
+            _PULL_JOBS[job_id].update(patch)
+
+    try:
+        result = pull_model(name, install_runtime=install_runtime, progress=update)
+        update(
+            {
+                "state": "done" if result["ok"] else "error",
+                "message": str(result["message"]),
+                "status": "done" if result["ok"] else "error",
+            }
+        )
+    except Exception as exc:  # noqa: BLE001 - the job must always settle
+        update({"state": "error", "message": f"Download crashed: {exc}", "status": "error"})
+
+    # Start the next queued download only after this one has settled.
+    with _PULL_LOCK:
+        next_job = _PULL_QUEUE.pop(0) if _PULL_QUEUE else None
+    if next_job:
+        next_id, next_name, next_runtime = next_job
+        with _PULL_LOCK:
+            _PULL_JOBS[next_id].update(
+                {"state": "running", "status": "starting", "position": 0}
+            )
+        threading.Thread(
+            target=_run_pull_job,
+            args=(next_id, next_name, next_runtime),
+            name=f"pull-{next_id}",
+            daemon=True,
+        ).start()
 
 
 def start_pull(name: str, install_runtime: bool = True) -> dict[str, object]:
-    """Start a model download in the background and return a job id.
+    """Queue a model download and return a job id.
 
-    The synchronous ``pull_model`` is still used by tests and other callers;
-    the UI polls ``pull_status`` to render a real progress bar.
+    Only one pull runs at a time. A second request stays in ``queued`` state and
+    starts automatically when the active one finishes, so two UI clicks cannot
+    interleave Ollama's progress streams.
     """
     job_id = uuid.uuid4().hex[:12]
     with _PULL_LOCK:
+        busy = any(job["state"] == "running" for job in _PULL_JOBS.values())
         _PULL_JOBS[job_id] = {
-            "state": "running",
+            "state": "queued" if busy else "running",
             "name": name,
-            "status": "starting",
+            "status": "waiting" if busy else "starting",
             "percent": None,
             "completed": 0,
             "total": 0,
             "rateBps": 0.0,
             "message": "",
+            "position": 0,
         }
-
-    def update(patch: dict[str, object]) -> None:
-        with _PULL_LOCK:
-            _PULL_JOBS[job_id].update(patch)
-
-    def worker() -> None:
-        try:
-            result = pull_model(name, install_runtime=install_runtime, progress=update)
-            update(
-                {
-                    "state": "done" if result["ok"] else "error",
-                    "message": str(result["message"]),
-                    "status": "done" if result["ok"] else "error",
-                }
-            )
-        except Exception as exc:  # noqa: BLE001 - the job must always settle
-            update({"state": "error", "message": f"Download crashed: {exc}", "status": "error"})
-
-    threading.Thread(target=worker, name=f"pull-{job_id}", daemon=True).start()
-    return {"ok": True, "jobId": job_id, "message": f"Started downloading {name}."}
+        if busy:
+            _PULL_QUEUE.append((job_id, name, install_runtime))
+    if not busy:
+        threading.Thread(
+            target=_run_pull_job,
+            args=(job_id, name, install_runtime),
+            name=f"pull-{job_id}",
+            daemon=True,
+        ).start()
+    return {
+        "ok": True,
+        "jobId": job_id,
+        "message": (
+            f"Queued {name} behind the active download."
+            if busy
+            else f"Started downloading {name}."
+        ),
+    }
 
 
 def pull_status(job_id: str) -> dict[str, object]:
-    """Snapshot of a background download job."""
+    """Snapshot of a background download job, including its queue position."""
     with _PULL_LOCK:
         job = _PULL_JOBS.get(job_id)
         if job is None:
             return {"ok": False, "state": "error", "message": "Unknown download job."}
-        return {"ok": True, **job}
+        snapshot = dict(job)
+        snapshot["position"] = next(
+            (index + 1 for index, item in enumerate(_PULL_QUEUE) if item[0] == job_id),
+            0,
+        )
+        return {"ok": True, **snapshot}
 
 
 def delete_model(name: str) -> dict[str, object]:

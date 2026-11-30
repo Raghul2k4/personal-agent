@@ -3,13 +3,44 @@
 from __future__ import annotations
 
 import os
+from collections.abc import AsyncIterator, Callable
 
-from .base import ModelProvider, ProviderError
+from .base import Message, ModelProvider, ProviderError, StreamChunk
 from .mock import MockProvider
 from .openai_compatible import create_provider
 
 PROVIDER_ENV = "AGENT_PROVIDER"
 DEFAULT_PROVIDER = "openai"
+
+FallbackNotice = Callable[[str, str, str], None]
+
+
+def _selected_runtime(workload: str) -> str:
+    """Which runtime a workload uses, accounting for hybrid mode."""
+    from personal_agent.preferences import get_local_model
+
+    local = get_local_model()
+    if local.mode == "local":
+        return "local"
+    if local.mode == "hybrid":
+        return local.workloads.get(workload, "cloud")
+    return "cloud"
+
+
+def get_runtime(workload: str = "conversation") -> str:
+    """Public helper for activity events ("local" or "cloud")."""
+    return _selected_runtime(workload)
+
+
+def _build(
+    runtime: str,
+    model: str | None,
+    allow_paid: bool,
+    workload: str,
+) -> ModelProvider:
+    if runtime == "local":
+        return create_local_provider(workload=workload)
+    return create_provider(model=model, allow_paid=allow_paid)
 
 
 def get_provider(
@@ -22,17 +53,63 @@ def get_provider(
     if name == "mock":
         return MockProvider()
     if name == "local":
-        # An explicit model here would normally be a cloud routing id from
-        # ModelRouting. Never send those to a local endpoint.
-        return create_local_provider(workload=workload)
-    if name == "openai":
-        from personal_agent.preferences import get_local_model
+        return _build("local", model, allow_paid, workload)
+    if name != "openai":
+        raise ProviderError(f"unknown provider: {name!r}")
+    return _build(_selected_runtime(workload), model, allow_paid, workload)
 
-        local = get_local_model()
-        if local.enabled:
-            return create_local_provider(workload=workload)
-        return create_provider(model=model, allow_paid=allow_paid)
-    raise ProviderError(f"unknown provider: {name!r}")
+
+def get_fallback_provider(
+    workload: str = "conversation",
+    model: str | None = None,
+    allow_paid: bool = False,
+) -> ModelProvider | None:
+    """The other runtime in hybrid mode, or None when fallback is disabled."""
+    from personal_agent.preferences import get_local_model
+
+    if get_local_model().mode != "hybrid":
+        return None
+    chosen = _selected_runtime(workload)
+    other = "cloud" if chosen == "local" else "local"
+    return _build(other, model, allow_paid, workload)
+
+
+class FallbackProvider:
+    """Try one runtime, then the other, announcing the switch.
+
+    Used only in hybrid mode. A cloud routing id is never sent to the local
+    endpoint and vice versa: each provider is built from its own runtime.
+    """
+
+    def __init__(
+        self,
+        primary: ModelProvider,
+        fallback: ModelProvider,
+        primary_name: str,
+        fallback_name: str,
+        on_fallback: FallbackNotice | None = None,
+    ) -> None:
+        self._primary = primary
+        self._fallback = fallback
+        self._primary_name = primary_name
+        self._fallback_name = fallback_name
+        self._on_fallback = on_fallback
+
+    async def stream(
+        self,
+        messages: list[Message],
+        tools: list[dict[str, object]] | None = None,
+    ) -> AsyncIterator[StreamChunk]:
+        try:
+            async for chunk in self._primary.stream(messages, tools):
+                yield chunk
+            return
+        except Exception as exc:
+            if self._on_fallback:
+                self._on_fallback(self._primary_name, self._fallback_name, str(exc))
+
+        async for chunk in self._fallback.stream(messages, tools):
+            yield chunk
 
 
 def create_local_provider(

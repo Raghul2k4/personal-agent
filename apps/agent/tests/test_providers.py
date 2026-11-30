@@ -8,8 +8,8 @@ import json
 import httpx
 import pytest
 
-from personal_agent.providers.base import Message, ProviderError
-from personal_agent.providers.factory import get_provider
+from personal_agent.providers.base import Message, ProviderError, StreamChunk
+from personal_agent.providers.factory import FallbackProvider, get_provider
 from personal_agent.providers.mock import MockProvider
 from personal_agent.providers.openai_compatible import (
     CompletionChunk,
@@ -39,6 +39,54 @@ def test_factory_selects_mock_and_rejects_unknown(monkeypatch: pytest.MonkeyPatc
         get_provider()
 
 
+def test_hybrid_uses_runtime_per_workload(monkeypatch: pytest.MonkeyPatch) -> None:
+    import personal_agent.providers.factory as factory
+    from personal_agent.preferences import LocalModelSettings
+
+    monkeypatch.delenv("AGENT_PROVIDER", raising=False)
+    monkeypatch.setattr(
+        "personal_agent.preferences.get_local_model",
+        lambda: LocalModelSettings(
+            enabled=True,
+            mode="hybrid",
+            workloads={
+                "conversation": "local",
+                "planning": "cloud",
+                "coding": "local",
+                "vision": "cloud",
+            },
+        ),
+    )
+    local, cloud = object(), object()
+    monkeypatch.setattr(factory, "create_local_provider", lambda **kw: local)
+    monkeypatch.setattr(factory, "create_provider", lambda **kw: cloud)
+    assert get_provider(workload="coding") is local
+    assert get_provider(workload="planning") is cloud
+    assert factory.get_runtime("vision") == "cloud"
+
+
+def test_fallback_provider_announces_the_switch() -> None:
+    class Failing:
+        async def stream(self, messages: object, tools: object = None) -> object:
+            raise ProviderError("local unavailable")
+            yield  # pragma: no cover - makes this an async generator
+
+    class Working:
+        async def stream(self, messages: object, tools: object = None) -> object:
+            yield StreamChunk(text="ok")
+
+    notices: list[tuple[str, str, str]] = []
+    provider = FallbackProvider(
+        Failing(), Working(), "local", "cloud", lambda a, b, r: notices.append((a, b, r))
+    )
+
+    async def run() -> list[str]:
+        return [chunk.text async for chunk in provider.stream([])]  # type: ignore[arg-type]
+
+    assert asyncio.run(run()) == ["ok"]
+    assert notices and notices[0][:2] == ("local", "cloud")
+
+
 def test_local_mode_never_sends_cloud_routing_id(monkeypatch: pytest.MonkeyPatch) -> None:
     from personal_agent.preferences import LocalModelSettings
 
@@ -47,6 +95,7 @@ def test_local_mode_never_sends_cloud_routing_id(monkeypatch: pytest.MonkeyPatch
         "personal_agent.preferences.get_local_model",
         lambda: LocalModelSettings(
             enabled=True,
+            mode="local",
             base_url="http://127.0.0.1:11434/v1",
             conversation="llama3.2",
         ),

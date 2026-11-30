@@ -266,6 +266,8 @@ class SpeakRequest(ContractModel):
 
 class LocalModelRecord(ContractModel):
     enabled: bool
+    mode: str = "cloud"
+    workloads: dict[str, str] = Field(default_factory=dict)
     base_url: str
     conversation: str
     planning: str

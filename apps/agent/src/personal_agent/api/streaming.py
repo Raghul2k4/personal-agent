@@ -14,7 +14,12 @@ from personal_agent.memory.extract import extract_memories
 from personal_agent.memory.store import save_memory, search_memories
 from personal_agent.preferences import get_models, system_prompt
 from personal_agent.providers.base import Message
-from personal_agent.providers.factory import get_provider
+from personal_agent.providers.factory import (
+    FallbackProvider,
+    get_fallback_provider,
+    get_provider,
+    get_runtime,
+)
 from personal_agent.runtime import broker, cancellations, registry
 from personal_agent.seamless import (
     ExecutionContext,
@@ -273,9 +278,38 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
         block = await asyncio.to_thread(installed_apps_block)
         if block:
             system_parts.append(block)
+    runtime = get_runtime("conversation")
+    emit(
+        {
+            "type": "runtime-selected",
+            "conversationId": conversation_id,
+            "runtime": runtime,
+            "workload": "conversation",
+        }
+    )
     provider = get_provider(
         model=routing.conversation, allow_paid=routing.allow_paid, workload="conversation"
     )
+    fallback = get_fallback_provider(
+        workload="conversation", model=routing.conversation, allow_paid=routing.allow_paid
+    )
+    if fallback is not None:
+        other = "cloud" if runtime == "local" else "local"
+
+        def announce(primary: str, secondary: str, reason: str) -> None:
+            emit(
+                {
+                    "type": "runtime-fallback",
+                    "conversationId": conversation_id,
+                    "from": primary,
+                    "to": secondary,
+                    "reason": reason[:300],
+                }
+            )
+
+        provider = FallbackProvider(
+            provider, fallback, runtime, other, on_fallback=announce
+        )
     # Compact older turns once enough new messages have accumulated. The
     # summary is stored in SQLite so it survives restarts and is inspectable.
     with open_database() as connection:

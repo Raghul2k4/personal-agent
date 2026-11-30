@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 
 from personal_agent.storage.database import open_database
@@ -43,6 +43,15 @@ class LocalModelSettings:
     """Optional local OpenAI-compatible endpoint (Ollama / LM Studio)."""
 
     enabled: bool = False
+    mode: str = "cloud"  # cloud | local | hybrid
+    workloads: dict[str, str] = field(
+        default_factory=lambda: {
+            "conversation": "cloud",
+            "planning": "cloud",
+            "coding": "cloud",
+            "vision": "cloud",
+        }
+    )
     base_url: str = "http://127.0.0.1:11434/v1"
     conversation: str = "llama3.2:latest"
     planning: str = "llama3.2:latest"
@@ -149,6 +158,23 @@ def save_models(value: ModelRouting) -> ModelRouting:
     return normalized
 
 
+def _normalize_local(value: LocalModelSettings) -> LocalModelSettings:
+    mode = str(value.mode).strip().lower()
+    if mode not in {"cloud", "local", "hybrid"}:
+        mode = "local" if value.enabled else "cloud"
+    # Older clients only sent `enabled`; treat that as the local mode.
+    if mode == "cloud" and value.enabled:
+        mode = "local"
+    raw_workloads = value.workloads if isinstance(value.workloads, dict) else {}
+    workloads = {
+        key: "local" if str(raw_workloads.get(key, "cloud")).strip().lower() == "local" else "cloud"
+        for key in ("conversation", "planning", "coding", "vision")
+    }
+    return LocalModelSettings(
+        **{**asdict(value), "enabled": mode != "cloud", "mode": mode, "workloads": workloads}
+    )
+
+
 def get_local_model() -> LocalModelSettings:
     raw = _read(LOCAL_MODEL_KEY)
     fields = {
@@ -156,12 +182,15 @@ def get_local_model() -> LocalModelSettings:
         for k, v in raw.items()
         if k in LocalModelSettings.__dataclass_fields__  # type: ignore[attr-defined]
     }
-    return LocalModelSettings(**fields)  # type: ignore[arg-type]
+    if "mode" not in fields:
+        fields["mode"] = "local" if fields.get("enabled") else "cloud"
+    return _normalize_local(LocalModelSettings(**fields))  # type: ignore[arg-type]
 
 
 def save_local_model(value: LocalModelSettings) -> LocalModelSettings:
-    _write(LOCAL_MODEL_KEY, asdict(value))
-    return value
+    normalized = _normalize_local(value)
+    _write(LOCAL_MODEL_KEY, asdict(normalized))
+    return normalized
 
 
 def get_allowed_roots() -> list[str]:

@@ -1321,6 +1321,7 @@ pub struct PullStatusWire {
     pub completed: Option<u64>,
     pub total: Option<u64>,
     pub rate_bps: Option<f64>,
+    pub position: Option<u32>,
     pub message: String,
 }
 

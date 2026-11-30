@@ -51,6 +51,7 @@ export function ActivityCenter() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  const [runtimeFeed, setRuntimeFeed] = useState<string[]>([]);
 
   useEffect(() => {
     let disposed = false;
@@ -68,6 +69,10 @@ export function ActivityCenter() {
     void refresh();
     let unsubscribe: (() => void) | undefined;
     subscribeChatEvents((event) => {
+      if (event.type === "runtime-fallback") {
+        const line = `${event.from} → ${event.to} for this request: ${event.reason.slice(0, 90)}`;
+        setRuntimeFeed((current) => [line, ...current].slice(0, 8));
+      }
       if (
         event.type === "task-started" ||
         event.type === "task-step" ||
@@ -194,6 +199,16 @@ export function ActivityCenter() {
             </button>
           ))}
         </div>
+        {runtimeFeed.length > 0 && (
+          <div className="space-y-1 rounded-md border border-line/60 p-2">
+            <p className="text-[10px] tracking-wide text-muted/60 uppercase">Runtime switches</p>
+            {runtimeFeed.map((line, index) => (
+              <p key={`${index}-${line}`} className="text-[10px] leading-snug text-white/60">
+                {line}
+              </p>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">

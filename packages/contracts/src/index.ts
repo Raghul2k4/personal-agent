@@ -186,6 +186,8 @@ export interface VoiceStatus {
 /** Local Ollama / LM Studio configuration. */
 export interface LocalModelSettings {
   enabled: boolean;
+  mode: "cloud" | "local" | "hybrid";
+  workloads: Record<"conversation" | "planning" | "coding" | "vision", "local" | "cloud">;
   baseUrl: string;
   conversation: string;
   planning: string;
@@ -220,13 +222,14 @@ export interface ModelPullJob {
 
 export interface ModelPullStatus {
   ok: boolean;
-  state: "running" | "done" | "error";
+  state: "running" | "queued" | "done" | "error";
   name?: string;
   status?: string;
   percent?: number;
   completed?: number;
   total?: number;
   rateBps?: number;
+  position?: number;
   message: string;
 }
 
@@ -367,6 +370,19 @@ export interface TaskDetail extends TaskSummary {
 /** Typed events emitted while a chat turn streams. */
 export type ChatEvent =
   | { type: "start"; conversationId: string }
+  | {
+      type: "runtime-selected";
+      conversationId: string;
+      runtime: "local" | "cloud";
+      workload: string;
+    }
+  | {
+      type: "runtime-fallback";
+      conversationId: string;
+      from: "local" | "cloud";
+      to: "local" | "cloud";
+      reason: string;
+    }
   | { type: "delta"; conversationId: string; text: string }
   | { type: "done"; conversationId: string }
   | { type: "error"; conversationId: string; message: string }

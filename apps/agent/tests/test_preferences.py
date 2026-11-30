@@ -10,12 +10,15 @@ from personal_agent.preferences import (
     TEXT_MODEL,
     VISION_MODEL,
     CompanionSettings,
+    LocalModelSettings,
     ModelRouting,
     Personality,
     get_companion,
+    get_local_model,
     get_models,
     get_personality,
     save_companion,
+    save_local_model,
     save_models,
     save_personality,
     system_prompt,
@@ -76,6 +79,25 @@ def test_companion_preset_is_validated() -> None:
     saved = save_companion(CompanionSettings(presence_preset=" Ghost "))
     assert saved.presence_preset == "ghost"
     assert get_companion().presence_preset == "ghost"
+
+
+def test_hybrid_local_settings_roundtrip() -> None:
+    saved = save_local_model(
+        LocalModelSettings(
+            mode="hybrid",
+            workloads={
+                "conversation": "local",
+                "planning": "cloud",
+                "coding": "local",
+                "vision": "cloud",
+            },
+        )
+    )
+    assert saved.enabled is True
+    loaded = get_local_model()
+    assert loaded.mode == "hybrid"
+    assert loaded.workloads["conversation"] == "local"
+    assert loaded.workloads["planning"] == "cloud"
 
 
 def test_model_routing_roundtrip() -> None:

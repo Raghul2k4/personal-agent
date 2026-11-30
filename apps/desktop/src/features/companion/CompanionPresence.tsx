@@ -211,6 +211,14 @@ export function CompanionPresence() {
       const next = moodFromEvent(event);
       if (!next) return;
 
+      if (event.type === "runtime-fallback") {
+        say("thinking", `Local wasn't available — switching to ${event.to}.`);
+        return;
+      }
+      if (event.type === "runtime-selected") {
+        lastEvent.current = Date.now();
+        return;
+      }
       if (event.type === "approval-request") {
         lastEvent.current = Date.now();
         setMood("approval");

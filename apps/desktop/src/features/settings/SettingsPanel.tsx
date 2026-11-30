@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import type {
   AgentSettings,
@@ -114,7 +114,8 @@ export function SettingsPanel() {
   const [companion, setCompanionState] = useState<CompanionSettings | null>(null);
   const [catalog, setCatalog] = useState<ModelCatalogItem[]>([]);
   const [catalogKind, setCatalogKind] = useState("all");
-  const [catalogBusy, setCatalogBusy] = useState("");
+  const [catalogBusy, setCatalogBusy] = useState<string[]>([]);
+  const activeJob = useRef<string | null>(null);
   const [rootsDraft, setRootsDraft] = useState("");
   const [excludedDraft, setExcludedDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -150,14 +151,28 @@ export function SettingsPanel() {
       .catch((cause: unknown) => setError(String(cause)));
   }, []);
 
-  async function switchAccess(local: boolean) {
+  async function switchAccess(mode: "cloud" | "local" | "hybrid") {
     if (!localModel || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const next = await setLocalModel({ ...localModel, enabled: local });
+      const workloads = Object.fromEntries(
+        Object.entries(localModel.workloads).map(([key]) => [key, mode === "hybrid" ? "local" : mode]),
+      ) as LocalModelSettings["workloads"];
+      const next = await setLocalModel({
+        ...localModel,
+        mode,
+        enabled: mode !== "cloud",
+        workloads,
+      });
       setLocalModelState(next);
-      setSaved(local ? "Switched to local models (offline capable)." : "Switched to the cloud gateway.");
+      setSaved(
+        mode === "hybrid"
+          ? "Hybrid on — choose local or cloud per workload below."
+          : mode === "local"
+            ? "Switched to local models (offline capable)."
+            : "Switched to the cloud gateway.",
+      );
     } catch (cause) {
       setError(String(cause));
     } finally {
@@ -249,50 +264,73 @@ export function SettingsPanel() {
   }
 
   async function downloadModel(name: string) {
-    setCatalogBusy(name);
+    setCatalogBusy((current) => [...new Set([...current, name])]);
     setError(null);
-    setProgress(null);
     try {
       const job = await startModelPull(name);
       if (!job.ok || !job.jobId) {
         setError(job.message);
         return;
       }
-      setProgress({
-        ok: true,
-        state: "running",
-        name,
-        status: "starting",
-        percent: 0,
-        rateBps: 0,
-        message: job.message,
-      });
+      const ownsBar = activeJob.current === null;
+      if (ownsBar) {
+        activeJob.current = job.jobId;
+        setProgress({
+          ok: true,
+          state: "running",
+          name,
+          status: job.message,
+          percent: 0,
+          rateBps: 0,
+          message: job.message,
+        });
+      }
       for (;;) {
         await new Promise((resolve) => window.setTimeout(resolve, 500));
         const status = await getModelPullStatus(job.jobId);
-        setProgress(status);
-        if (status.state !== "running") {
+        if (activeJob.current === job.jobId) setProgress(status);
+        if (status.state !== "running" && status.state !== "queued") {
           if (status.state === "done") {
-            setSaved(status.message);
-            await refreshCatalog();
-            listInstalledLocalModels()
-              .then(setInstalledLocal)
-              .catch(() => setInstalledLocal([]));
+            const updatedCatalog = await listModelCatalog();
+            setCatalog(updatedCatalog);
+            const available = await listInstalledLocalModels().catch(() => []);
+            setInstalledLocal(available);
+            const entry = updatedCatalog.find((item) => item.name === name);
+            if (entry && localModel) {
+              const patch: Partial<LocalModelSettings> =
+                entry.kind === "chat"
+                  ? { conversation: name, planning: name }
+                  : entry.kind === "coding"
+                    ? { coding: name }
+                    : entry.kind === "vision"
+                      ? { vision: name }
+                      : entry.kind === "stt"
+                        ? { stt: name }
+                        : { tts: name };
+              const next = { ...localModel, ...patch };
+              setLocalModelState(next);
+              void setLocalModel(next).catch(() => undefined);
+              setSaved(`${status.message} Selected for ${entry.kind}.`);
+            } else {
+              setSaved(status.message);
+            }
           } else {
             setError(status.message);
           }
+          if (activeJob.current === job.jobId) activeJob.current = null;
           break;
         }
       }
     } catch (cause) {
       setError(String(cause));
+      if (activeJob.current) activeJob.current = null;
     } finally {
-      setCatalogBusy("");
+      setCatalogBusy((current) => current.filter((item) => item !== name));
     }
   }
 
   async function deleteModelFile(name: string) {
-    setCatalogBusy(name);
+    setCatalogBusy((current) => [...new Set([...current, name])]);
     try {
       const result = await removeModel(name);
       if (!result.ok) setError(result.message);
@@ -302,8 +340,23 @@ export function SettingsPanel() {
     } catch (cause) {
       setError(String(cause));
     } finally {
-      setCatalogBusy("");
+      setCatalogBusy((current) => current.filter((item) => item !== name));
     }
+  }
+
+  function setWorkloadRuntime(
+    key: keyof LocalModelSettings["workloads"],
+    value: "local" | "cloud",
+  ) {
+    if (!localModel) return;
+    const next = {
+      ...localModel,
+      mode: "hybrid" as const,
+      enabled: true,
+      workloads: { ...localModel.workloads, [key]: value },
+    };
+    setLocalModelState(next);
+    void setLocalModel(next).catch(() => undefined);
   }
 
   async function saveSchedulingSettings() {
@@ -380,18 +433,22 @@ export function SettingsPanel() {
             </p>
           </div>
           <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[10px] text-muted">
-            {localModel?.enabled ? "Offline ready" : "Online"}
+            {localModel?.mode === "hybrid"
+              ? "Hybrid"
+              : localModel?.mode === "local"
+                ? "Offline ready"
+                : "Online"}
           </span>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="mt-3 grid grid-cols-3 gap-2">
           <button
             type="button"
             aria-label="Use cloud gateway"
-            aria-pressed={!localModel?.enabled}
+            aria-pressed={localModel?.mode === "cloud"}
             disabled={busy || !localModel}
-            onClick={() => void switchAccess(false)}
+            onClick={() => void switchAccess("cloud")}
             className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
-              !localModel?.enabled
+              localModel?.mode === "cloud"
                 ? "border-white/60 bg-white/15 text-white"
                 : "border-line text-muted hover:border-white/30 hover:text-white"
             }`}
@@ -403,22 +460,62 @@ export function SettingsPanel() {
           </button>
           <button
             type="button"
-            aria-label="Use local models"
-            aria-pressed={Boolean(localModel?.enabled)}
+            aria-label="Use hybrid routing"
+            aria-pressed={localModel?.mode === "hybrid"}
             disabled={busy || !localModel}
-            onClick={() => void switchAccess(true)}
+            onClick={() => void switchAccess("hybrid")}
             className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
-              localModel?.enabled
+              localModel?.mode === "hybrid"
+                ? "border-white/60 bg-white/15 text-white"
+                : "border-line text-muted hover:border-white/30 hover:text-white"
+            }`}
+          >
+            <span className="block text-xs font-medium">Hybrid</span>
+            <span className="mt-0.5 block text-[10px] opacity-70">Pick per workload</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Use local models"
+            aria-pressed={localModel?.mode === "local"}
+            disabled={busy || !localModel}
+            onClick={() => void switchAccess("local")}
+            className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
+              localModel?.mode === "local"
                 ? "border-white/60 bg-white/15 text-white"
                 : "border-line text-muted hover:border-white/30 hover:text-white"
             }`}
           >
             <span className="block text-xs font-medium">Local</span>
-            <span className="mt-0.5 block text-[10px] opacity-70">
-              {localModel?.enabled ? "Running offline" : "Ollama / LM Studio"}
-            </span>
+            <span className="mt-0.5 block text-[10px] opacity-70">Ollama / LM Studio</span>
           </button>
         </div>
+        {localModel?.mode === "hybrid" && (
+          <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line/60 pt-3">
+            {(
+              [
+                ["conversation", "Chat"],
+                ["planning", "Planning"],
+                ["coding", "Coding"],
+                ["vision", "Vision"],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="flex items-center justify-between gap-2 text-[11px] text-white/70">
+                <span>{label}</span>
+                <select
+                  aria-label={`${label} runtime`}
+                  value={localModel.workloads[key] ?? "cloud"}
+                  onChange={(event) =>
+                    setWorkloadRuntime(key, event.target.value as "local" | "cloud")
+                  }
+                  className="rounded border border-line bg-black/60 px-1.5 py-1 text-[10px] text-white"
+                >
+                  <option value="cloud">Cloud</option>
+                  <option value="local">Local</option>
+                </select>
+              </label>
+            ))}
+          </div>
+        )}
         {saved && <p className="mt-2 text-[10px] text-success">{saved}</p>}
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -855,15 +952,10 @@ export function SettingsPanel() {
       >
         {localModel ? (
           <div className="space-y-2">
-            <label className="flex items-center gap-2 text-[11px] text-white/50">
-              <input
-                type="checkbox"
-                checked={localModel.enabled}
-                onChange={(event) => void switchAccess(event.target.checked)}
-                className="accent-white"
-              />
-              Use local models instead of the cloud gateway
-            </label>
+            <p className="text-[11px] text-white/50">
+              Mode: {localModel.mode === "hybrid" ? "Hybrid (per workload)" : localModel.mode === "local" ? "Local" : "Cloud"}.
+              Change it at the top of Settings.
+            </p>
             <Field label="Server">
               <div className="grid grid-cols-2 gap-1.5">
                 {(
@@ -1017,7 +1109,7 @@ export function SettingsPanel() {
                         <button
                           type="button"
                           onClick={() => void deleteModelFile(item.name)}
-                          disabled={catalogBusy === item.name}
+                          disabled={catalogBusy.includes(item.name)}
                           className="text-[11px] text-white/40 hover:text-danger"
                         >
                           remove
@@ -1026,10 +1118,10 @@ export function SettingsPanel() {
                         <button
                           type="button"
                           onClick={() => void downloadModel(item.name)}
-                          disabled={catalogBusy === item.name}
+                          disabled={catalogBusy.includes(item.name)}
                           className="text-[11px] text-accent hover:text-white"
                         >
-                          {catalogBusy === item.name ? "..." : "download"}
+                          {catalogBusy.includes(item.name) ? "..." : "download"}
                         </button>
                       )}
                     </div>
