@@ -204,6 +204,8 @@ update is at
 
 ## Documentation
 
+- [`docs/COLIBRI.md`](./docs/COLIBRI.md) — optional project-local Colibri runtime and hardware report
+- [`docs/COMPOSIO_AUTONOMY_PLAN.md`](./docs/COMPOSIO_AUTONOMY_PLAN.md) — researched plan for scoped, autonomy-gated Composio tools
 - [`PLAN.md`](./PLAN.md) — slice-by-slice implementation plan (source of truth)
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — architecture and communication flow
 - [`SECURITY.md`](./SECURITY.md) — permission and approval model

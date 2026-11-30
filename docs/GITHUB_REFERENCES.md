@@ -124,3 +124,27 @@ published benchmark numbers are for the hosted platform, not OSS.
 MEM-0, MEM-1, MEM-2 and MEM-3 implemented 2026-11-30. Apply the nine invariants
 above when implementing the memory layer. Keep it local-first and separate from
 raw conversation history.
+
+---
+
+## 5. Tool provider: `ComposioHQ/composio` (MIT, reviewed 2026-11-30)
+
+Source: GitHub README via Agent Reach, plus docs for configuring sessions and
+sessions via MCP. Not vendored; no account or API key used. Full adoption plan:
+[`docs/COMPOSIO_AUTONOMY_PLAN.md`](./COMPOSIO_AUTONOMY_PLAN.md).
+
+Patterns worth borrowing:
+
+| Pattern | Why it matters here |
+|---|---|
+| Per-user sessions with `create()` / `use()`, instead of tool calls bound to a raw user id | Our MCP manager already models connections per user; sessions give a natural mapping |
+| `mcp: true` → hosted MCP URL + headers | Reuses our existing MCP transport, permissions and health checks rather than adding a provider SDK |
+| Direct-tools preset → one URL exposing only an explicit tool allowlist | Autonomy bounded by server-side scope, not by prompt instructions |
+| Managed auth handles OAuth and refresh; credentials never exported | Fits our keyring-only secret rule |
+| `no_elicitation_support_fallback: "deny"` | Our MCP client has no elicitation; fail closed at Composio and decide locally |
+| Meta tools for discovery instead of dumping 1000+ tool definitions | Matches our intent router |
+
+Do **not** adopt: SDK-side `beforeExecute`/`afterExecute` gating over MCP (those
+hooks do not run), user-wide API keys, or unrestricted `require_approval: never`
+outside a written policy. Python SDK requires 3.11+ while our venv is 3.10 — use
+the v3.1 REST API until that changes.
