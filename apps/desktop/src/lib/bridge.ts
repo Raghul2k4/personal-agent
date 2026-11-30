@@ -315,6 +315,8 @@ async function bridge<T>(
       return http<T>(`/mcp/servers/${args.serverId}/reconnect`, { method: "POST" });
     case "disconnect_mcp_server":
       return http<T>(`/mcp/servers/${args.serverId}/disconnect`, { method: "POST" });
+    case "check_mcp_server":
+      return http<T>(`/mcp/servers/${args.serverId}/check`, { method: "POST" });
     case "list_mcp_tools":
       return http<T>("/mcp/tools");
     case "set_mcp_tool":
@@ -667,6 +669,10 @@ export function reconnectMcpServer(serverId: string): Promise<MCPServerSummary> 
 
 export function disconnectMcpServer(serverId: string): Promise<void> {
   return bridge<void>("disconnect_mcp_server", { serverId });
+}
+
+export function checkMcpServer(serverId: string): Promise<MCPServerSummary> {
+  return bridge<MCPServerSummary>("check_mcp_server", { serverId });
 }
 
 export function listMcpTools(): Promise<MCPToolSummary[]> {

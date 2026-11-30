@@ -77,6 +77,74 @@ def _text(definition: dict[str, object]) -> str:
     return f"{name} {description} {extras}".lower()
 
 
+# Intent phrases give a stronger signal than single-word overlap, which matters
+# when a tool's description uses different vocabulary from the request.
+INTENTS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
+    (
+        re.compile(
+            r"\b(schedule|book|reschedul|appointment|meeting|calendar|availability|"
+            r"free time|busy|agenda)\b",
+            re.IGNORECASE,
+        ),
+        ("calendar_list", "calendar_create", "google_calendar_events", "plan_schedule"),
+    ),
+    (
+        re.compile(r"\b(email|inbox|mail|gmail|draft a reply|unread)\b", re.IGNORECASE),
+        ("google_gmail_search", "google_gmail_draft"),
+    ),
+    (
+        re.compile(r"\b(drive|docs|document|spreadsheet|report|xlsx|csv)\b", re.IGNORECASE),
+        ("google_drive_search", "google_doc_create", "create_report"),
+    ),
+    (
+        re.compile(
+            r"\b(screenshot|look at the screen|see what.?s on|vision|read the screen)\b",
+            re.IGNORECASE,
+        ),
+        ("screen_capture",),
+    ),
+    (
+        re.compile(
+            r"\b(click|double.?click|right.?click|type into|press a key|scroll|"
+            r"hotkey|keyboard|mouse)\b",
+            re.IGNORECASE,
+        ),
+        ("desktop_input", "ui_automation"),
+    ),
+    (
+        re.compile(
+            r"\b(open|launch|start) (an? )?(app|application|program)\b", re.IGNORECASE
+        ),
+        ("launch_application", "list_installed_apps"),
+    ),
+    (
+        re.compile(
+            r"\b(filesystem|file|folder|directory|find a file|read a file)\b",
+            re.IGNORECASE,
+        ),
+        ("search_files", "read_file"),
+    ),
+    (
+        re.compile(r"\b(terminal|powershell|run a command|execute a script)\b", re.IGNORECASE),
+        ("run_terminal",),
+    ),
+)
+
+# An explicit tool name in the request is the strongest possible signal.
+_EXPLICIT_TOOL = re.compile(r"\b(mcp_[a-z0-9_]+|[a-z][a-z0-9_]{3,})\b")
+
+
+def _score_definition(
+    definition: dict[str, object], tokens: set[str], intent_boost: dict[str, int]
+) -> int:
+    function = definition.get("function", {})
+    name = str(function.get("name", "")) if isinstance(function, dict) else ""
+    text = _text(definition)
+    score = 2 * sum(1 for token in tokens if re.search(rf"\b{re.escape(token)}\b", text))
+    score += intent_boost.get(name, 0)
+    return score
+
+
 def select_tools(
     message: str,
     definitions: list[dict[str, object]],
@@ -92,6 +160,14 @@ def select_tools(
         return list(definitions)
 
     tokens = {token for token in re.findall(r"\w+", message.lower()) if len(token) > 2}
+    intent_boost: dict[str, int] = {}
+    for pattern, names in INTENTS:
+        if pattern.search(message):
+            for tool_name in names:
+                intent_boost[tool_name] = intent_boost.get(tool_name, 0) + 6
+    for explicit in set(_EXPLICIT_TOOL.findall(message.lower())):
+        intent_boost[explicit] = intent_boost.get(explicit, 0) + 20
+
     scored: list[tuple[int, int, dict[str, object]]] = []
     core: list[tuple[int, dict[str, object]]] = []
     # The core guarantee only applies to realistic catalog sizes. A caller that
@@ -104,8 +180,7 @@ def select_tools(
         if keep_core and name in CORE_TOOLS:
             core.append((index, definition))
             continue
-        text = _text(definition)
-        score = sum(1 for token in tokens if token in text)
+        score = _score_definition(definition, tokens, intent_boost)
         scored.append((score, index, definition))
 
     chosen: list[dict[str, object]] = [item for _, item in sorted(core)]

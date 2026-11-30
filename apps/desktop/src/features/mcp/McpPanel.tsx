@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   addMcpServer,
+  checkMcpServer,
   disconnectMcpServer,
   listMcpServers,
   listMcpTools,
@@ -72,6 +73,15 @@ export function McpPanel() {
   async function test(id: string) {
     try {
       await testMcpServer(id);
+      await refresh();
+    } catch (cause) {
+      setError(String(cause));
+    }
+  }
+
+  async function check(id: string) {
+    try {
+      await checkMcpServer(id);
       await refresh();
     } catch (cause) {
       setError(String(cause));
@@ -208,7 +218,7 @@ export function McpPanel() {
       </details>
 
       <h3 className="mb-2 mt-5 text-[10px] font-semibold tracking-[0.12em] text-muted/60 uppercase">
-        Servers
+        Servers · {servers.filter((item) => item.status === "connected").length}/{servers.length} reachable
       </h3>
       {servers.length === 0 && (
         <p className="rounded-lg border border-dashed border-line/70 p-3 text-xs leading-relaxed text-muted/60">
@@ -237,6 +247,9 @@ export function McpPanel() {
             <div className="mt-2 flex flex-wrap gap-2">
               <Button size="xs" variant="outline" onClick={() => void test(server.id)}>
                 Test & discover
+              </Button>
+              <Button size="xs" variant="outline" onClick={() => void check(server.id)}>
+                Check
               </Button>
               <Button size="xs" variant="ghost" onClick={() => void reconnect(server.id)}>
                 Reconnect

@@ -895,6 +895,24 @@ async fn reconnect_mcp_server(server_id: String) -> Result<MCPServerWire, String
 }
 
 #[tauri::command]
+async fn check_mcp_server(server_id: String) -> Result<MCPServerWire, String> {
+    let token = session_token()?;
+    let response = reqwest::Client::new()
+        .post(format!("{}/mcp/servers/{}/check", bridge_base_url(), server_id))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<MCPServerWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
 async fn disconnect_mcp_server(server_id: String) -> Result<(), String> {
     let token = session_token()?;
     let response = reqwest::Client::new()
@@ -1921,6 +1939,7 @@ pub fn run() {
             remove_mcp_server,
             test_mcp_server,
             reconnect_mcp_server,
+            check_mcp_server,
             disconnect_mcp_server,
             list_mcp_tools,
             set_mcp_tool,

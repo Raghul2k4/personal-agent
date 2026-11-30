@@ -190,3 +190,33 @@ def test_api_can_change_tool_permission(env: Path) -> None:
         f"/mcp/tools/{tool.id}", headers=headers, json={"permission": "nope"}
     )
     assert invalid.status_code == 400
+
+
+def test_remote_health_check_updates_status(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+
+    manager = manager_module.MCPManager()
+    server = manager.add_server(
+        "Health", "", transport="http", url="https://mcp.example.test/mcp"
+    )
+
+    class FakeResponse:
+        status_code = 200
+
+    class FakeClient:
+        async def __aenter__(self) -> FakeClient:
+            return self
+
+        async def __aexit__(self, *args: object) -> bool:
+            return False
+
+        async def get(self, url: str) -> FakeResponse:
+            return FakeResponse()
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: FakeClient())
+    updated = asyncio.run(manager.check_server(server.id))
+    assert updated.status == "connected"
+    assert updated.last_connected_at is not None
+

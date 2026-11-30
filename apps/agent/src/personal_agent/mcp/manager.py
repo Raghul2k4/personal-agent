@@ -334,6 +334,40 @@ class MCPManager:
         assert updated is not None
         return updated
 
+    async def check_server(self, server_id: str) -> MCPServer:
+        """Actively check reachability, without a full discovery where possible."""
+        server = self.get_server(server_id)
+        if server is None:
+            raise ValueError("unknown MCP server")
+        if server.transport == "stdio":
+            return await self.test_server(server_id)
+        headers: dict[str, str] = {}
+        if server.auth_key_id:
+            from personal_agent.credentials import get_secret
+
+            token = get_secret(server.auth_key_id)
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+        try:
+            import httpx
+
+            async with httpx.AsyncClient(headers=headers, timeout=5) as client:
+                response = await client.get(server.url or "")
+            if response.status_code >= 500:
+                raise RuntimeError(f"server returned {response.status_code}")
+            self._set_status(server_id, "connected", None)
+            with open_database() as connection:
+                connection.execute(
+                    "UPDATE mcp_servers SET last_connected_at = ? WHERE id = ?",
+                    (_now(), server_id),
+                )
+                connection.commit()
+        except Exception as exc:
+            self._set_status(server_id, "error", str(exc)[:500])
+        updated = self.get_server(server_id)
+        assert updated is not None
+        return updated
+
     def disconnect(self, server_id: str) -> bool:
         """Mark a server as intentionally disconnected.
 

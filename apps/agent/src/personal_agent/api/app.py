@@ -767,6 +767,19 @@ def create_app() -> FastAPI:
     def disconnect_mcp_server(server_id: str) -> dict[str, bool]:
         return {"ok": mcp_manager.disconnect(server_id)}
 
+    @app.post("/mcp/servers/{server_id}/check", dependencies=[Depends(verify_token)])
+    async def check_mcp_server(server_id: str) -> MCPServerRecord:
+        try:
+            item = await mcp_manager.check_server(server_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return _mcp_record(item)
+
+    @app.get("/mcp/health", dependencies=[Depends(verify_token)])
+    def mcp_health() -> list[MCPServerRecord]:
+        """Last known state of every server, for monitoring views."""
+        return [_mcp_record(item) for item in mcp_manager.list_servers()]
+
     @app.get("/mcp/tools", dependencies=[Depends(verify_token)])
     def mcp_tools() -> list[MCPToolRecordSchema]:
         return [

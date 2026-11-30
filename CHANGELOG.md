@@ -5,6 +5,15 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (MCP-3 intent routing + health, 2026-11-30)
+
+- Tool selection now scores intent phrases and explicit tool names in addition
+  to keyword overlap, so requests like "book a meeting" surface calendar tools
+  even when the description uses different words.
+- Added an active `POST /mcp/servers/{id}/check` reachability check and a
+  `GET /mcp/health` monitoring view; the MCP panel shows reachability counts and
+  a Check button.
+
 ### Added (MCP-2 per-tool permissions, 2026-11-30)
 
 - Discovered MCP tools now carry a permission level (`read`, `write`, `execute`,
