@@ -34,6 +34,11 @@ Conclusion: their snapshot/labelling and security stack are worth borrowing; our
 name-based UIA read is stronger for document controls. Keep our engine, adopt
 the labelled-snapshot idea and policy/audit concepts selectively.
 
+**Adopted 2026-12-01:** numbered labels are now in our `ui_automation` tool
+(`label` argument, descriptors re-resolved each action). The policy/egress/kill
+stack was *not* adopted — our approval broker already covers gating, and device
+posture checks need admin rights we intentionally avoid.
+
 Verified patterns:
 
 | Pattern | Why it matters here |

@@ -20,6 +20,13 @@ from .base import Tool, ToolDefinition, ToolResult
 MAX_ELEMENTS = 1500
 MAX_DEPTH = 12
 
+# Labeled snapshot, borrowed from deploymenttheory/windows-mcp-server: an
+# action can target "[3]" from the last `list` instead of a fragile name match.
+# We store (role, name) descriptors, never live UIA elements, then re-find the
+# control on the current tree so a stale label fails loudly rather than acting
+# on a dead element.
+_LABELS: dict[str, dict[int, tuple[str, str]]] = {}
+
 # Natural role names the model uses, mapped to the UIA control types Windows
 # actually exposes. Modern Notepad, for example, calls its text box a
 # DocumentControl rather than an EditControl.
@@ -376,6 +383,48 @@ def _foreground_title(auto: Any) -> str:
         return ""
 
 
+def _snapshot_key(window_title: str, root: Any) -> str:
+    return _name_of(root) or window_title or "foreground"
+
+
+def _refresh_labels(auto: Any, root: Any, key: str, limit: int = 200) -> list[Any]:
+    elements = _collect(root, "", "")[:limit]
+    _LABELS[key] = {
+        index: (str(element.ControlTypeName or ""), _name_of(element))
+        for index, element in enumerate(elements)
+    }
+    return elements
+
+
+def _resolve_element(
+    auto: Any,
+    root: Any,
+    key: str,
+    args: dict[str, object],
+    name: str,
+    role: str,
+) -> Any:
+    """Resolve a target by snapshot label first, then by name/role."""
+    raw_label = args.get("label")
+    if raw_label not in (None, ""):
+        try:
+            index = int(raw_label)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            raise ValueError("'label' must be an integer from the last 'list'") from None
+        target = _LABELS.get(key, {}).get(index)
+        if target is None:
+            raise ValueError(f"Label [{index}] is stale — call 'list' again")
+        target_role, target_name = target
+        matches = _collect(root, target_name, target_role or role)
+        if not matches:
+            raise ValueError(f"Label [{index}] no longer matches — call 'list' again")
+        return matches[0]
+    matches = _collect(root, name, role)
+    if not matches:
+        raise ValueError(f"No UI element matches '{name}'")
+    return matches[0]
+
+
 def _run(action: str, args: dict[str, object]) -> str:
     auto = _automation()
     window_title = str(args.get("window", "")).strip()
@@ -397,31 +446,38 @@ def _run(action: str, args: dict[str, object]) -> str:
     if window_title:
         root = _prepare_window(auto, root, window_title)
 
+    key = _snapshot_key(window_title, root)
+    elements = _refresh_labels(auto, root, key)
+
     if action == "list":
         role = str(args.get("role", "")).strip()
         limit = min(_safe_int(args.get("limit"), 60), 200)
-        elements = _collect(root, str(args.get("name", "")), role)[:limit]
-        if not elements:
+        wanted = str(args.get("name", "")).strip().lower()
+        results: list[str] = []
+        for index, element in enumerate(elements[:limit]):
+            described = _describe(auto, element)
+            if wanted and wanted not in str(described["name"]).lower():
+                continue
+            if role and role not in str(described["role"]):
+                continue
+            results.append(
+                f"- [{index}] {described['role']}: {described['name']!r} {described['bounds']}"
+                + (f" value={described['value']!r}" if described["value"] else "")
+            )
+        if not results:
             return (
                 "No visible UI elements. The window may still be loading, or it "
                 "may be a canvas app with no accessibility tree — use "
                 "screen_capture with this window title to see it instead."
             )
-        return "\n".join(
-            f"- {item['role']}: {item['name']!r} {item['bounds']}"
-            + (f" value={item['value']!r}" if item["value"] else "")
-            for item in (_describe(auto, element) for element in elements)
-        )
+        return "\n".join(results)
 
     name = str(args.get("name", "")).strip()
     role = str(args.get("role", "")).strip()
 
     if action == "read":
-        if name:
-            matches = _collect(root, name, role)
-            if not matches:
-                raise ValueError(f"No UI element matches '{name}'")
-            element = matches[0]
+        if name or args.get("label") not in (None, ""):
+            element = _resolve_element(auto, root, key, args, name, role)
             text = _element_value(auto, element)
             return (
                 f"{element.ControlTypeName} '{_name_of(element)}': "
@@ -457,12 +513,9 @@ def _run(action: str, args: dict[str, object]) -> str:
             time.sleep(0.4)
         raise ValueError(f"'{name}' did not appear within {timeout}s")
 
-    if not name:
-        raise ValueError("An element name is required")
-    matches = _collect(root, name, role)
-    if not matches:
-        raise ValueError(f"No UI element matches '{name}'")
-    element = matches[0]
+    if not name and args.get("label") in (None, ""):
+        raise ValueError("An element name or label is required")
+    element = _resolve_element(auto, root, key, args, name, role)
     label = _name_of(element)
 
     if action in {"click", "right_click", "double_click", "invoke"}:
@@ -644,7 +697,8 @@ class UIAutomationTool(Tool):
             "select, wait. Always pass 'window' (part of the app's title) so the "
             "right app is restored and focused. Use 'list' to discover element "
             "names, 'read' to read what a control says, 'wait' for a control to "
-            "appear, and 'keys' for shortcuts. Prefer this over coordinate clicks."
+            "appear, and 'keys' for shortcuts. After 'list', use the numbered "
+            "[label] to target an element precisely. Prefer this over coordinate clicks."
         ),
         parameters={
             "type": "object",
@@ -652,6 +706,10 @@ class UIAutomationTool(Tool):
                 "action": {"type": "string", "enum": list(ACTIONS)},
                 "window": {"type": "string", "description": "Window title or part of it."},
                 "name": {"type": "string", "description": "Element name or part of it."},
+                "label": {
+                    "type": "integer",
+                    "description": "Numbered [label] from the last 'list'. Refreshed every action.",
+                },
                 "role": {"type": "string", "description": "UIA control type filter."},
                 "value": {"type": "string", "description": "Value for set_value/set_text."},
                 "keys": {

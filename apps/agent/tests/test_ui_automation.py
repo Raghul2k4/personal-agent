@@ -85,8 +85,33 @@ def test_list_elements() -> None:
         uia_tool.UIAutomationTool().execute({"action": "list", "window": "Note"})
     )
     assert result.ok is True
+    assert "[0]" in result.message
+    assert "[1]" in result.message
     assert "Save" in result.message
     assert "Text Editor" in result.message
+
+
+def test_click_by_snapshot_label() -> None:
+    auto = sys.modules["uiautomation"]
+    window = auto.GetForegroundControl()
+    save = window.GetChildren()[0]
+    pattern = FakePattern("invoke")
+    save.patterns[auto.PatternId.InvokePattern] = pattern
+    tool = uia_tool.UIAutomationTool()
+    import re
+
+    listed = asyncio.run(tool.execute({"action": "list", "window": "Note"}))
+    match = re.search(r"\[(\d+)\] ButtonControl: 'Save'", listed.message)
+    assert match is not None
+    result = asyncio.run(tool.execute({"action": "click", "label": int(match.group(1))}))
+    assert result.ok is True
+    assert pattern.calls == ["invoke"]
+
+
+def test_stale_label_is_refused() -> None:
+    result = asyncio.run(uia_tool.UIAutomationTool().execute({"action": "click", "label": 99}))
+    assert result.ok is False
+    assert "stale" in result.message
 
 
 def test_click_uses_invoke_pattern() -> None:

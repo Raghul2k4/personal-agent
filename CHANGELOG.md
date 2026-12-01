@@ -5,6 +5,18 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (labelled UI snapshots, 2026-12-01)
+
+- Borrowed the numbered-snapshot pattern from
+  `deploymenttheory/windows-mcp-server`: `ui_automation list` now prints
+  `[N] Role: 'Name' bounds`, and any action can target `[N]` via a `label`
+  argument instead of a name match.
+- Labels are stored as role/name descriptors and re-resolved on the current
+  tree every action, so a stale label fails with "call 'list' again" rather
+  than acting on a dead element. No live UIA objects are cached.
+- Verified live on Notepad: listed `[2] DocumentControl 'Text editor'`, read,
+  set and re-read by label; stale label refused. 255 tests pass.
+
 ### Added (hybrid routing, 2026-11-30)
 
 - **Cloud / Hybrid / Local** switch at the top of Settings. Hybrid picks the
