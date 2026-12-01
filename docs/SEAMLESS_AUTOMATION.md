@@ -332,6 +332,7 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-12-01 | Labelled UI snapshots adopted | 255 tests pass; live Notepad: `[2] DocumentControl 'Text editor'` read → set → re-read by label; stale label refused |
 | 2026-12-01 | COM security adopted | `CoInitializeSecurity` on the STA thread; live out-of-proc WMI query returned `Microsoft Windows 11 Home`; 257 tests pass |
 | 2026-12-01 | User autonomy rules added | Open Dot-style rules persisted via `/settings/autonomy-rules`, applied in the registry before approval; 261 tests pass |
+| 2026-12-01 | Plan-and-apply adopted | Live: one approval for a 2-step plan, `approval-resolved: true`, task succeeded; 261 tests pass |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".

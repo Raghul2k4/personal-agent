@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 import time
+import uuid
 from collections.abc import AsyncIterator, Callable
 
 from personal_agent.agent.graph import run_graph
@@ -25,6 +26,7 @@ from personal_agent.seamless import (
     ExecutionContext,
     GraphCheckpoint,
     StepStore,
+    new_grant,
     task_grants,
 )
 from personal_agent.storage.conversations import append_message, get_messages
@@ -101,6 +103,13 @@ def installed_apps_block(limit_chars: int = 4000) -> str:
         "Use these names with launch_application. Never say an app is not "
         "installed before calling list_installed_apps."
     )
+
+
+def _safe_json(value: str) -> object:
+    try:
+        return json.loads(value)
+    except (json.JSONDecodeError, TypeError):
+        return value
 
 
 def _approval_reason(tool: str, action_class: str, args: dict[str, object], risk: str) -> str:
@@ -386,6 +395,68 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
         if not tool_calls:
             break
 
+        # Plan-and-apply (borrowed from windows-mcp-server's Plan/Apply toolset):
+        # in seamless mode, adjudicate a multi-step proposal once up front
+        # instead of asking for approval on every individual action. Each tool
+        # is granted task scope on approval, so the execution loop below runs
+        # without re-prompting. A denial skips every step in the plan.
+        plan_approval_id: str | None = None
+        plan_approved = True
+        if seamless and len(tool_calls) > 1:
+            plan_approval_id = f"plan-{uuid.uuid4().hex[:12]}"
+            broker.register(plan_approval_id)
+            plan_steps = [
+                {"tool": call.name, "args": _safe_json(call.arguments)}
+                for call in tool_calls
+            ]
+            emit(
+                {
+                    "type": "approval-request",
+                    "conversationId": conversation_id,
+                    "approvalId": plan_approval_id,
+                    "tool": "plan",
+                    "args": {"steps": plan_steps},
+                    "reason": _approval_reason(
+                        "plan", "execute", {"steps": plan_steps}, "sensitive"
+                    ),
+                }
+            )
+            approval_result = await broker.wait_until(
+                plan_approval_id, lambda: cancellations.is_cancelled(task_id)
+            )
+            plan_approved = bool(approval_result and approval_result[0])
+            emit(
+                {
+                    "type": "approval-resolved",
+                    "conversationId": conversation_id,
+                    "approvalId": plan_approval_id,
+                    "approved": plan_approved,
+                }
+            )
+            if approval_result is None:
+                emit(_end_step(task_id, model_id, "Call model", "cancelled"))
+                return {
+                    "reply": reply,
+                    "error": None,
+                    "cancelled": True,
+                    "tool_failed": last_tool_ok is False or action_failed,
+                    "observations": observations,
+                    "context": context.to_dict(),
+                }
+            if plan_approved:
+                for call in tool_calls:
+                    try:
+                        tool = registry.get(call.name)
+                        parsed = json.loads(call.arguments)
+                        if not isinstance(parsed, dict):
+                            parsed = {}
+                        resource = tool.resource_for(parsed)
+                        task_grants.grant(
+                            new_grant(task_id, call.name, tool.definition.action_class, resource)
+                        )
+                    except Exception:
+                        continue
+
         messages.append(
             Message(
                 role="assistant",
@@ -398,6 +469,17 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             tool_title = f"Call {call.name}"
             tool_step_id, tool_event = _begin_step(task_id, tool_title)
             emit(tool_event)
+            if plan_approved is False:
+                emit(_end_step(task_id, tool_step_id, tool_title, "failed", "plan denied"))
+                messages.append(
+                    Message(
+                        role="tool",
+                        content="plan was denied by the user",
+                        tool_call_id=call.id or call.name,
+                        name=call.name,
+                    )
+                )
+                continue
             prepared = registry.prepare(call.name, call.arguments, task_id=task_id)
             if fast and call.name == "screen_capture":
                 if fast_captures >= 2:

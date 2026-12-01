@@ -5,6 +5,15 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (plan-and-apply, 2026-12-01)
+
+- In seamless mode a multi-tool proposal is adjudicated once up front: a single
+  `approval-request` with `tool: "plan"` lists every step, and only runs the
+  sequence after approval. Each step is granted task scope, so no second prompt
+  appears. A denial skips every step.
+- Live verified: one approval for a 2-step plan, `approval-resolved: true`,
+  `task-finished: succeeded`.
+
 ### Added (user autonomy rules, 2026-12-01)
 
 - Open Dot-style user rules: add/remove rules in Settings → Autonomy rules.
