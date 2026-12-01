@@ -5,6 +5,15 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (visual overlays, 2026-12-01)
+
+- Borrowed windows-mcp-server's green-focus / orange-click overlays: a
+  click-through, top-most outline is drawn on screen during `list`, `read`,
+  `wait`, `keys`, `scroll`, `click`, `invoke`, `toggle`, `expand`, `select`,
+  `set_value` and `set_text`. Best-effort only, disabled under pytest or with
+  `UI_OVERLAY=0`.
+- Live Notepad run completed without drawing errors.
+
 ### Added (auto-verification after writes, 2026-12-01)
 
 - Mutating UI actions now refresh the labelled snapshot and read the affected

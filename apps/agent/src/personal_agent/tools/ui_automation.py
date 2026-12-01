@@ -10,7 +10,10 @@ exposes an empty accessibility tree (the cause of "the agent sees nothing").
 from __future__ import annotations
 
 import asyncio
+import ctypes
+import os
 import re
+import sys
 import time
 import traceback
 from typing import Any
@@ -64,6 +67,41 @@ ACTIONS = (
     "select",
     "wait",
 )
+
+
+# Visual overlays default to on in real use and off under pytest, so tests do not
+# paint the developer's screen. Set UI_OVERLAY=0 to disable at runtime.
+_OVERLAY_ENABLED = (
+    sys.platform == "win32"
+    and os.environ.get("UI_OVERLAY", "1") != "0"
+    and "PYTEST_CURRENT_TEST" not in os.environ
+)
+
+
+def _flash(bounds: tuple[int, int, int, int], color: int, seconds: float = 0.25) -> None:
+    """Draw a click-through, top-most outline on screen. Best-effort only."""
+    if not _OVERLAY_ENABLED:
+        return
+    left, top, width, height = bounds
+    if width <= 0 or height <= 0:
+        return
+    try:
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        gdi32 = ctypes.windll.gdi32  # type: ignore[attr-defined]
+        dc = user32.GetDC(0)
+        if not dc:
+            return
+        pen = gdi32.CreatePen(0, 4, color)  # PS_SOLID
+        old_pen = gdi32.SelectObject(dc, pen)
+        old_brush = gdi32.SelectObject(dc, gdi32.GetStockObject(5))  # NULL_BRUSH
+        gdi32.Rectangle(dc, left, top, left + width, top + height)
+        time.sleep(seconds)
+        gdi32.SelectObject(dc, old_pen)
+        gdi32.SelectObject(dc, old_brush)
+        gdi32.DeleteObject(pen)
+        user32.ReleaseDC(0, dc)
+    except Exception:
+        pass
 
 
 def _safe_int(value: object, default: int) -> int:
@@ -467,6 +505,9 @@ def _run(action: str, args: dict[str, object]) -> str:
     key = _snapshot_key(window_title, root)
     elements = _refresh_labels(auto, root, key)
 
+    if action in {"list", "read", "wait"}:
+        _flash(rect_bounds(root), 0x00FF00, 0.12)
+
     if action == "list":
         role = str(args.get("role", "")).strip()
         limit = min(_safe_int(args.get("limit"), 60), 200)
@@ -535,6 +576,21 @@ def _run(action: str, args: dict[str, object]) -> str:
         raise ValueError("An element name or label is required")
     element = _resolve_element(auto, root, key, args, name, role)
     label = _name_of(element)
+
+    if action in {
+        "click",
+        "right_click",
+        "double_click",
+        "invoke",
+        "toggle",
+        "expand",
+        "select",
+        "set_value",
+        "set_text",
+        "scroll",
+        "keys",
+    }:
+        _flash(rect_bounds(element), 0x00A5FF, 0.18)
 
     if action in {"click", "right_click", "double_click", "invoke"}:
         before = _foreground_title(auto)
