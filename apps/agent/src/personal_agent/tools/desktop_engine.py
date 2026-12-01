@@ -2,7 +2,8 @@
 
 COM objects and UI Automation elements are apartment-affine: creating them on
 one thread and using them on another silently returns empty trees or deadlocks.
-This engine owns a single OS thread, initializes COM there once, sets DPI
+This engine owns a single OS thread, initializes COM there once, sets process
+security before any COM object (so out-of-proc WMI calls are admitted), sets DPI
 awareness before any coordinate work, and serializes every submitted job onto
 that thread.
 
@@ -27,6 +28,29 @@ T = TypeVar("T")
 # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 == -4. Passing an integer where a
 # context handle is expected requires an explicit void-pointer cast on 64-bit.
 _DPI_AWARENESS_PER_MONITOR_V2 = ctypes.c_void_p(-4)
+
+
+def initialize_com_security(pythoncom: Any) -> tuple[bool, str]:
+    """Set process-wide COM security on the first STA thread, before objects.
+
+    Without this, out-of-proc COM calls (notably WMI) can fail with
+    ``WBEM_E_ACCESS_DENIED``. Pywin32's binding needs the full eight-argument
+    form; ``EOAC_NONE`` with Connect/Identify is the standard local default.
+    Security is process-wide, so a process that initialized it earlier will
+    refuse the second call — that is not a startup failure, only a note.
+    """
+    try:
+        setter = pythoncom.CoInitializeSecurity
+        authn = pythoncom.RPC_C_AUTHN_LEVEL_CONNECT
+        imp = pythoncom.RPC_C_IMP_LEVEL_IDENTIFY
+        capabilities = pythoncom.EOAC_NONE
+    except AttributeError as exc:
+        return False, f"unavailable: {exc}"
+    try:
+        setter(None, None, None, authn, imp, None, capabilities, None)
+        return True, "ok"
+    except Exception as exc:
+        return False, str(exc)
 
 
 def set_dpi_awareness() -> bool:
@@ -72,6 +96,7 @@ class DesktopEngine:
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
         self._startup_error: str | None = None
+        self._security_note: str | None = None
         self._closed = False
 
     # -- lifecycle ---------------------------------------------------------
@@ -125,6 +150,8 @@ class DesktopEngine:
 
                 pythoncom = module
                 pythoncom.CoInitialize()
+                applied, note = initialize_com_security(pythoncom)
+                self._security_note = "ok" if applied else f"not applied: {note}"
         except Exception as exc:
             self._startup_error = f"desktop engine init failed: {exc}"
             self._ready.set()

@@ -5,6 +5,16 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Fixed (COM security, 2026-12-01)
+
+- The desktop engine now calls `CoInitializeSecurity` on the STA thread before
+  any COM object is created, using the local Connect/Identify defaults. Failure
+  is a recorded note, not a startup error, because security is process-wide and
+  may already be set.
+- Live verified: WMI `Win32_OperatingSystem.Caption` returned
+  `Microsoft Windows 11 Home` through the engine with security status `ok`.
+  257 tests pass.
+
 ### Added (labelled UI snapshots, 2026-12-01)
 
 - Borrowed the numbered-snapshot pattern from

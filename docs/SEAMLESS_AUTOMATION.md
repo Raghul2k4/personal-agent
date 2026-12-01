@@ -330,6 +330,7 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-12-01 | Hard stress pass | 253 tests + Ruff/typecheck/lint/cargo check clean; live: 3 concurrent pulls (running/queued/queued → all done), hybrid selected local, forced local failure emitted `runtime-fallback` and still completed; settings restored |
 | 2026-12-01 | Deep stress pass | Live: 10 concurrent pulls (1 running / 9 queued → all 10 done), 4 concurrent chat streams all completed with zero errors, 24 concurrent settings PUTs all 200, health 200 before and after, settings restored |
 | 2026-12-01 | Labelled UI snapshots adopted | 255 tests pass; live Notepad: `[2] DocumentControl 'Text editor'` read → set → re-read by label; stale label refused |
+| 2026-12-01 | COM security adopted | `CoInitializeSecurity` on the STA thread; live out-of-proc WMI query returned `Microsoft Windows 11 Home`; 257 tests pass |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".

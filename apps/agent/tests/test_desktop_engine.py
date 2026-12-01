@@ -23,6 +23,37 @@ def engine(monkeypatch: pytest.MonkeyPatch) -> desktop_engine.DesktopEngine:
     instance.shutdown()
 
 
+def test_initialize_com_security_uses_local_defaults() -> None:
+    calls: list[tuple[object, ...]] = []
+
+    class Fake:
+        RPC_C_AUTHN_LEVEL_CONNECT = 2
+        RPC_C_IMP_LEVEL_IDENTIFY = 2
+        EOAC_NONE = 0
+
+        def CoInitializeSecurity(self, *args: object) -> None:
+            calls.append(args)
+
+    applied, note = desktop_engine.initialize_com_security(Fake())
+    assert applied is True
+    assert note == "ok"
+    assert calls == [(None, None, None, 2, 2, None, 0, None)]
+
+
+def test_com_security_failure_is_only_a_note() -> None:
+    class Fake:
+        RPC_C_AUTHN_LEVEL_CONNECT = 2
+        RPC_C_IMP_LEVEL_IDENTIFY = 2
+        EOAC_NONE = 0
+
+        def CoInitializeSecurity(self, *args: object) -> None:
+            raise RuntimeError("already initialized")
+
+    applied, note = desktop_engine.initialize_com_security(Fake())
+    assert applied is False
+    assert "already initialized" in note
+
+
 def test_jobs_run_serially_on_one_thread(engine: desktop_engine.DesktopEngine) -> None:
     def identify() -> int:
         return threading.get_ident()

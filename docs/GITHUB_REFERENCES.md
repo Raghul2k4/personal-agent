@@ -35,9 +35,11 @@ name-based UIA read is stronger for document controls. Keep our engine, adopt
 the labelled-snapshot idea and policy/audit concepts selectively.
 
 **Adopted 2026-12-01:** numbered labels are now in our `ui_automation` tool
-(`label` argument, descriptors re-resolved each action). The policy/egress/kill
-stack was *not* adopted — our approval broker already covers gating, and device
-posture checks need admin rights we intentionally avoid.
+(`label` argument, descriptors re-resolved each action), and
+`CoInitializeSecurity` now runs on the STA thread before COM objects. Both were
+implemented against our own engine with tests and live checks. The
+policy/egress/kill stack was *not* adopted — our approval broker already covers
+gating, and device posture checks need admin rights we intentionally avoid.
 
 Verified patterns:
 
