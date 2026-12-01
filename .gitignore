@@ -33,6 +33,7 @@ apps/agent/*.spec
 
 # Third-party tools installed alongside the project (never vendored)
 tools/colibri/
+tools/windows-mcp-server/
 
 # IDE and OS
 .vscode/

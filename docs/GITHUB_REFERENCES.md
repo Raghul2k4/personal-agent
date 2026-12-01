@@ -14,7 +14,25 @@ scopes, checkpoints and local-first constraints stay authoritative.
 ## 1. Windows desktop control
 
 ### `deploymenttheory/windows-mcp-server` (MIT, Go)
-Source read: `internal/desktop/com.go` at commit `3da251ab`.
+Source read: README and `internal/desktop/com.go` at commit `3da251ab`.
+**Trial run on 2026-12-01:** release v1.4.0 amd64 (SHA-256 verified) installed
+at `tools/windows-mcp-server/`, registered in our MCP manager via
+`POST /mcp/servers`, connected successfully, and discovered **21 tools** through
+`/mcp/tools`. No build was needed (Go is not installed); we used the signed
+upstream release binary. Trial registration was removed afterwards.
+
+Trial comparison on Notepad:
+
+| Check | windows-mcp-server | Our `ui_automation` |
+|---|---|---|
+| Window discovery | `Snapshot` listed 6 windows, foreground title, pid and 22 labelled interactive elements | `list` returned window/control tree with bounds |
+| Type into Notepad | `Type` reported "Typed 17 characters" | `set_value` verified after 1 attempt |
+| Read back the value | `GetText` by name `"Text editor"` failed — the Notepad editor is a `Document`, not a labelled interactive element | `read` by name returned `DocumentControl 'Text editor': our-app-trial` |
+| Extra controls | Personas, device-policy engine, hash-chained audit, egress allowlist, kill switch | Our approval broker, risk scopes, audit log |
+
+Conclusion: their snapshot/labelling and security stack are worth borrowing; our
+name-based UIA read is stronger for document controls. Keep our engine, adopt
+the labelled-snapshot idea and policy/audit concepts selectively.
 
 Verified patterns:
 
