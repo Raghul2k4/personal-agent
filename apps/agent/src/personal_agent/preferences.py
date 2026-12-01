@@ -246,6 +246,60 @@ def get_companion() -> CompanionSettings:
     return CompanionSettings(**fields)  # type: ignore[arg-type]
 
 
+@dataclass(frozen=True)
+class AutonomyRule:
+    """A user rule that tightens or relaxes one class of tool action.
+
+    ``tool`` may be ``*``, an exact tool name, or a prefix ending in ``*``.
+    ``deny`` always wins; rules can never allow a delete/send/share/admin action
+    or a destructive/admin risk without approval.
+    """
+
+    id: str
+    tool: str
+    action_class: str
+    effect: str
+    note: str = ""
+
+
+def get_autonomy_rules() -> list[AutonomyRule]:
+    raw = _read("autonomy_rules").get("rules", [])
+    rules: list[AutonomyRule] = []
+    for index, item in enumerate(raw if isinstance(raw, list) else []):
+        if not isinstance(item, dict):
+            continue
+        effect = str(item.get("effect", "")).strip().lower()
+        if effect not in {"ask", "deny", "allow"}:
+            continue
+        rules.append(
+            AutonomyRule(
+                id=str(item.get("id", f"rule-{index + 1}")),
+                tool=str(item.get("tool", "*")).strip() or "*",
+                action_class=str(item.get("action_class", "*")).strip().lower() or "*",
+                effect=effect,
+                note=str(item.get("note", ""))[:200],
+            )
+        )
+    return rules
+
+
+def save_autonomy_rules(rules: list[AutonomyRule]) -> list[AutonomyRule]:
+    cleaned = [
+        AutonomyRule(
+            id=rule.id.strip() or f"rule-{index + 1}",
+            tool=rule.tool.strip() or "*",
+            action_class=rule.action_class.strip().lower() or "*",
+            effect=rule.effect.strip().lower()
+            if rule.effect.strip().lower() in {"ask", "deny", "allow"}
+            else "ask",
+            note=rule.note.strip()[:200],
+        )
+        for index, rule in enumerate(rules)
+    ]
+    _write("autonomy_rules", {"rules": [asdict(rule) for rule in cleaned]})
+    return cleaned
+
+
 def save_companion(value: CompanionSettings) -> CompanionSettings:
     preset = str(value.presence_preset).strip().lower()
     normalized = CompanionSettings(

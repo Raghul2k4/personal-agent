@@ -1453,6 +1453,53 @@ pub struct CompanionWire {
     pub checkin_minutes: i64,
     pub checkin_prompt: String,
     pub proactive_notifications: bool,
+    #[serde(default)]
+    pub presence_enabled: bool,
+    #[serde(default = "default_sass")]
+    pub sass: String,
+    #[serde(default = "default_preset")]
+    pub presence_preset: String,
+}
+
+fn default_sass() -> String {
+    "playful".to_string()
+}
+
+fn default_preset() -> String {
+    "blob".to_string()
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutonomyRuleWire {
+    pub id: String,
+    pub tool: String,
+    pub action_class: String,
+    pub effect: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+#[tauri::command]
+async fn get_autonomy_rules() -> Result<Vec<AutonomyRuleWire>, String> {
+    api_request::<Vec<AutonomyRuleWire>>(
+        reqwest::Method::GET,
+        "/settings/autonomy-rules",
+        None,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn set_autonomy_rules(
+    rules: Vec<AutonomyRuleWire>,
+) -> Result<Vec<AutonomyRuleWire>, String> {
+    api_request::<Vec<AutonomyRuleWire>>(
+        reqwest::Method::PUT,
+        "/settings/autonomy-rules",
+        Some(serde_json::json!({ "rules": rules })),
+    )
+    .await
 }
 
 pub async fn get_companion_impl() -> Result<CompanionWire, String> {
@@ -2108,6 +2155,8 @@ pub fn run() {
             set_personality,
             get_companion,
             set_companion,
+            get_autonomy_rules,
+            set_autonomy_rules,
             get_scheduling,
             set_scheduling,
             get_roots,

@@ -47,6 +47,55 @@ def decide(
     return PermissionDecision(True, False, f"{action_class} is allowed in scope")
 
 
+def _rule_matches(pattern: str, value: str) -> bool:
+    pattern = pattern.strip().lower()
+    if not pattern or pattern == "*":
+        return True
+    if pattern.endswith("*"):
+        return value.lower().startswith(pattern[:-1])
+    return pattern == value.lower()
+
+
+def apply_rules(
+    *,
+    tool: str,
+    action_class: str,
+    risk: str,
+    decision: PermissionDecision,
+) -> PermissionDecision:
+    """Apply saved user rules on top of the built-in permission decision.
+
+    A ``deny`` rule always wins. Otherwise the first matching ``ask`` or
+    ``allow`` rule decides. Rules can never relax the hard floor for
+    delete/send/share/admin actions or destructive/admin risk.
+    """
+    from personal_agent.preferences import get_autonomy_rules
+
+    first: str | None = None
+    first_detail = ""
+    for rule in get_autonomy_rules():
+        if not _rule_matches(rule.tool, tool):
+            continue
+        if not _rule_matches(rule.action_class, action_class):
+            continue
+        detail = f" by rule '{rule.id}'" + (f": {rule.note}" if rule.note else "")
+        if rule.effect == "deny":
+            return PermissionDecision(False, False, f"blocked{detail}")
+        if first is None:
+            first, first_detail = rule.effect, detail
+
+    if first is None:
+        return decision
+    if first == "ask":
+        return PermissionDecision(True, True, f"approval required{first_detail}")
+    # 'allow' cannot override the hard floor, and cannot re-enable a denied tool.
+    if not decision.allowed:
+        return decision
+    if action_class in ALWAYS_APPROVE or risk in {"destructive", "admin"}:
+        return decision
+    return PermissionDecision(True, False, f"allowed{first_detail}")
+
+
 class ApprovalMemory:
     """Remembers approval decisions for the lifetime of one runtime session."""
 

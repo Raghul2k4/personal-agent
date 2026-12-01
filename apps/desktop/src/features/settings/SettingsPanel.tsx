@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import type {
   AgentSettings,
   AvailableModel,
+  AutonomyRule,
   CompanionSettings,
   LocalModelSettings,
   ModelCatalogItem,
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { PRESETS } from "@/features/companion/presets";
 import {
   applyCompanionPreset,
+  getAutonomyRules,
   getLocalModel,
   getCompanion,
   getModelPullStatus,
@@ -32,6 +34,7 @@ import {
   setKiloKey,
   setCompanion,
   setCompanionVisible,
+  setAutonomyRules,
   setLocalModel,
   setModelRouting,
   startModelPull,
@@ -111,6 +114,11 @@ export function SettingsPanel() {
   const [localModel, setLocalModelState] = useState<LocalModelSettings | null>(null);
   const [installedLocal, setInstalledLocal] = useState<string[]>([]);
   const [progress, setProgress] = useState<ModelPullStatus | null>(null);
+  const [rules, setRules] = useState<AutonomyRule[]>([]);
+  const [ruleTool, setRuleTool] = useState("*");
+  const [ruleClass, setRuleClass] = useState("*");
+  const [ruleEffect, setRuleEffect] = useState<AutonomyRule["effect"]>("ask");
+  const [ruleNote, setRuleNote] = useState("");
   const [companion, setCompanionState] = useState<CompanionSettings | null>(null);
   const [catalog, setCatalog] = useState<ModelCatalogItem[]>([]);
   const [catalogKind, setCatalogKind] = useState("all");
@@ -141,6 +149,7 @@ export function SettingsPanel() {
     getCompanion()
       .then(setCompanionState)
       .catch((cause: unknown) => setError(String(cause)));
+    getAutonomyRules().then(setRules).catch(() => setRules([]));
     listModelCatalog().then(setCatalog).catch(() => setCatalog([]));
     getRoots()
       .then((value) => {
@@ -409,6 +418,32 @@ export function SettingsPanel() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function persistRules(next: AutonomyRule[]) {
+    setRules(next);
+    void setAutonomyRules(next)
+      .then(setRules)
+      .catch((cause: unknown) => setError(String(cause)));
+  }
+
+  function addRule() {
+    const next = [
+      ...rules,
+      {
+        id: `rule-${Date.now()}`,
+        tool: ruleTool.trim() || "*",
+        actionClass: ruleClass.trim() || "*",
+        effect: ruleEffect,
+        note: ruleNote.trim(),
+      },
+    ];
+    persistRules(next);
+    setRuleNote("");
+  }
+
+  function removeRule(id: string) {
+    persistRules(rules.filter((rule) => rule.id !== id));
   }
 
   const visibleModels = models.filter((model) => !model.free || routing?.allowPaid);
@@ -824,6 +859,78 @@ export function SettingsPanel() {
         ) : (
           <p className="text-[11px] text-muted">Loading…</p>
         )}
+      </Section>
+
+      <Section
+        title="Autonomy rules"
+        hint="Deterministic rules that tighten or relax tool approvals before the Open Dot-style review. '*' matches everything; deny always wins; rules cannot allow delete/send/share/admin."
+      >
+        <div className="space-y-2">
+          {rules.length === 0 ? (
+            <p className="text-[11px] text-white/40">No rules yet. The built-in policy still applies.</p>
+          ) : (
+            rules.map((rule) => (
+              <div key={rule.id} className="flex items-center justify-between gap-2 rounded-md border border-line/60 px-2 py-1.5">
+                <span className="truncate text-[11px] text-white/70">
+                  {rule.tool} · {rule.actionClass} → {rule.effect}
+                  {rule.note ? ` (${rule.note})` : ""}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove rule ${rule.id}`}
+                  onClick={() => removeRule(rule.id)}
+                  className="text-[11px] text-white/40 hover:text-white"
+                >
+                  Remove
+                </button>
+              </div>
+            ))
+          )}
+          <div className="grid grid-cols-4 gap-1.5">
+            <input
+              aria-label="Rule tool"
+              value={ruleTool}
+              onChange={(event) => setRuleTool(event.target.value)}
+              placeholder="Tool or *"
+              className={inputClass}
+            />
+            <select
+              aria-label="Rule action class"
+              value={ruleClass}
+              onChange={(event) => setRuleClass(event.target.value)}
+              className={inputClass}
+            >
+              <option value="*">Any class</option>
+              <option value="read">read</option>
+              <option value="write">write</option>
+              <option value="execute">execute</option>
+              <option value="delete">delete</option>
+              <option value="send">send</option>
+              <option value="share">share</option>
+              <option value="admin">admin</option>
+            </select>
+            <select
+              aria-label="Rule effect"
+              value={ruleEffect}
+              onChange={(event) => setRuleEffect(event.target.value as AutonomyRule["effect"])}
+              className={inputClass}
+            >
+              <option value="ask">Ask</option>
+              <option value="deny">Deny</option>
+              <option value="allow">Allow</option>
+            </select>
+            <input
+              aria-label="Rule note"
+              value={ruleNote}
+              onChange={(event) => setRuleNote(event.target.value)}
+              placeholder="Note"
+              className={inputClass}
+            />
+          </div>
+          <Button size="sm" onClick={addRule} disabled={!ruleTool.trim()}>
+            Add rule
+          </Button>
+        </div>
       </Section>
 
       <Section

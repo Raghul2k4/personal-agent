@@ -88,9 +88,11 @@ from personal_agent.mobile.store import (
     list_tasks as list_mobile_tasks,
 )
 from personal_agent.preferences import (
+    AutonomyRule,
     ModelRouting,
     Personality,
     get_allowed_roots,
+    get_autonomy_rules,
     get_companion,
     get_excluded_paths,
     get_local_model,
@@ -98,6 +100,7 @@ from personal_agent.preferences import (
     get_personality,
     get_scheduling,
     save_allowed_roots,
+    save_autonomy_rules,
     save_companion,
     save_excluded_paths,
     save_local_model,
@@ -140,6 +143,8 @@ from .schemas import (
     AutomationRecord,
     AutomationRunRecord,
     AutomationUpdateRequest,
+    AutonomyRuleListRequest,
+    AutonomyRuleRecord,
     AvailableModelRecord,
     CalendarEventRecord,
     CalendarModeRequest,
@@ -349,6 +354,17 @@ def create_app() -> FastAPI:
 
         save_companion(CompanionSettings(**payload.model_dump()))
         return CompanionSettingsRecord(**vars(get_companion()))
+
+    @app.get("/settings/autonomy-rules", dependencies=[Depends(verify_token)])
+    def get_rules_endpoint() -> list[AutonomyRuleRecord]:
+        return [AutonomyRuleRecord(**vars(rule)) for rule in get_autonomy_rules()]
+
+    @app.put("/settings/autonomy-rules", dependencies=[Depends(verify_token)])
+    def put_rules_endpoint(payload: AutonomyRuleListRequest) -> list[AutonomyRuleRecord]:
+        saved = save_autonomy_rules(
+            [AutonomyRule(**item.model_dump()) for item in payload.rules]
+        )
+        return [AutonomyRuleRecord(**vars(rule)) for rule in saved]
 
     @app.get("/settings/local-model", dependencies=[Depends(verify_token)])
     def get_local_model_settings() -> LocalModelRecord:

@@ -5,6 +5,17 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (user autonomy rules, 2026-12-01)
+
+- Open Dot-style user rules: add/remove rules in Settings → Autonomy rules.
+  Each rule targets a tool (`*`, exact name, or prefix ending in `*`) and
+  action class, with effect ask / deny / allow and a note.
+- Rules run in `tools/registry.py:prepare()` before the built-in permission
+  decision. `deny` always wins; rules can never relax the hard floor for
+  delete/send/share/admin or destructive/admin risk.
+- Persisted via `/settings/autonomy-rules`, exposed through the bridge and
+  Tauri, with a Settings UI. 261 tests pass.
+
 ### Fixed (COM security, 2026-12-01)
 
 - The desktop engine now calls `CoInitializeSecurity` on the STA thread before

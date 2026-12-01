@@ -23,6 +23,7 @@ import type {
   RootsSettings,
   AutomationRecord,
   AutomationRunRecord,
+  AutonomyRule,
   CalendarEventRecord,
   CalendarMode,
   ChatEvent,
@@ -154,6 +155,13 @@ async function bridge<T>(
       return http<T>("/settings/local-model", {
         method: "PUT",
         body: JSON.stringify(args.value),
+      });
+    case "get_autonomy_rules":
+      return http<T>("/settings/autonomy-rules");
+    case "set_autonomy_rules":
+      return http<T>("/settings/autonomy-rules", {
+        method: "PUT",
+        body: JSON.stringify({ rules: args.rules }),
       });
     case "get_companion":
       return http<T>("/settings/companion");
@@ -550,6 +558,14 @@ export function setModelRouting(value: ModelRouting): Promise<ModelRouting> {
 
 export function listAvailableModels(): Promise<AvailableModel[]> {
   return bridge<AvailableModel[]>("list_available_models");
+}
+
+export function getAutonomyRules(): Promise<AutonomyRule[]> {
+  return bridge<AutonomyRule[]>("get_autonomy_rules");
+}
+
+export function setAutonomyRules(rules: AutonomyRule[]): Promise<AutonomyRule[]> {
+  return bridge<AutonomyRule[]>("set_autonomy_rules", { rules });
 }
 
 export function getCompanion(): Promise<CompanionSettings> {

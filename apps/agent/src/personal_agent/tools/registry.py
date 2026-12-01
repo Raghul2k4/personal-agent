@@ -20,7 +20,11 @@ from personal_agent.security.audit import (
     record_decision,
     resolve_approval,
 )
-from personal_agent.security.permissions import ApprovalMemory, decide
+from personal_agent.security.permissions import (
+    ApprovalMemory,
+    apply_rules,
+    decide,
+)
 
 from .base import CancelCheck, OutputSink, PreparedCall, Tool, ToolResult
 
@@ -90,6 +94,10 @@ class ToolRegistry:
         )
         if self.memory.is_denied(name, action_class):
             decision = type(decision)(False, False, "tool was denied for this session")
+
+        decision = apply_rules(
+            tool=name, action_class=action_class, risk=risk, decision=decision
+        )
 
         approval = None
         if decision.allowed and decision.requires_approval:

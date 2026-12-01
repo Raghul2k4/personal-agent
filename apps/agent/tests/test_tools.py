@@ -9,8 +9,9 @@ from pathlib import Path
 import pytest
 
 from personal_agent.api import app as api_app
+from personal_agent.preferences import AutonomyRule, get_autonomy_rules, save_autonomy_rules
 from personal_agent.security.audit import list_audit
-from personal_agent.security.permissions import ApprovalMemory, decide
+from personal_agent.security.permissions import ApprovalMemory, apply_rules, decide
 from personal_agent.storage.database import initialize, open_database
 from personal_agent.tools.base import Tool, ToolDefinition, ToolResult
 from personal_agent.tools.launch_app import resolve_app
@@ -50,6 +51,81 @@ def test_permission_policy() -> None:
     assert decide("admin", remembered=True).requires_approval is True
     assert decide("mystery").allowed is False
     assert decide("read", scope_allowed=False).allowed is False
+
+
+def test_autonomy_rules_can_deny_and_ask(db: Path) -> None:
+    save_autonomy_rules(
+        [
+            AutonomyRule(
+                id="no-terminal",
+                tool="terminal",
+                action_class="execute",
+                effect="deny",
+                note="no terminal",
+            ),
+            AutonomyRule(
+                id="ask-writes",
+                tool="*",
+                action_class="write",
+                effect="ask",
+                note="",
+            ),
+        ]
+    )
+    denied = apply_rules(
+        tool="terminal",
+        action_class="execute",
+        risk="low",
+        decision=decide("execute", risk="low"),
+    )
+    assert denied.allowed is False
+    assert "blocked" in denied.reason
+
+    asked = apply_rules(
+        tool="fake",
+        action_class="write",
+        risk="low",
+        decision=decide("write"),
+    )
+    assert asked.requires_approval is True
+
+    assert get_autonomy_rules()[0].id == "no-terminal"
+
+
+def test_autonomy_rules_cannot_relax_hard_floor(db: Path) -> None:
+    save_autonomy_rules(
+        [AutonomyRule(id="allow-deletes", tool="*", action_class="delete", effect="allow")]
+    )
+    decision = apply_rules(
+        tool="fake",
+        action_class="delete",
+        risk="low",
+        decision=decide("delete"),
+    )
+    assert decision.requires_approval is True
+
+
+def test_autonomy_rules_wildcard_and_prefix(db: Path) -> None:
+    save_autonomy_rules(
+        [
+            AutonomyRule(id="deny-mcp", tool="mcp_*", action_class="*", effect="deny"),
+            AutonomyRule(id="allow-read", tool="*", action_class="read", effect="allow"),
+        ]
+    )
+    denied = apply_rules(
+        tool="mcp_gmail_send",
+        action_class="execute",
+        risk="low",
+        decision=decide("execute", risk="low"),
+    )
+    assert denied.allowed is False
+    allowed = apply_rules(
+        tool="fake",
+        action_class="read",
+        risk="low",
+        decision=decide("read"),
+    )
+    assert allowed.requires_approval is False
 
 
 def test_approval_memory_is_per_tool_and_class() -> None:

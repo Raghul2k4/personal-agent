@@ -246,6 +246,15 @@ export interface RootsSettings {
   excludedPaths: string[];
 }
 
+/** A user rule that tightens or relaxes a tool action before approval. */
+export interface AutonomyRule {
+  id: string;
+  tool: string;
+  actionClass: string;
+  effect: "ask" | "deny" | "allow";
+  note: string;
+}
+
 /** Boundaries the scheduler respects. */
 export interface CompanionSettings {
   checkinsEnabled: boolean;

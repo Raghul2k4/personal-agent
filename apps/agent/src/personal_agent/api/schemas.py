@@ -264,6 +264,18 @@ class SpeakRequest(ContractModel):
     text: str = Field(min_length=1)
 
 
+class AutonomyRuleRecord(ContractModel):
+    id: str
+    tool: str
+    action_class: str
+    effect: str
+    note: str = ""
+
+
+class AutonomyRuleListRequest(ContractModel):
+    rules: list[AutonomyRuleRecord]
+
+
 class LocalModelRecord(ContractModel):
     enabled: bool
     mode: str = "cloud"

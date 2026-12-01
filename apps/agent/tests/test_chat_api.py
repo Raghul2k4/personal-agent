@@ -227,6 +227,22 @@ def test_pull_job_endpoints(client: TestClient, monkeypatch: pytest.MonkeyPatch)
     assert status["percent"] == 42.5
 
 
+def test_autonomy_rules_roundtrip(client: TestClient) -> None:
+    rules = [
+        {
+            "id": "r1",
+            "tool": "terminal",
+            "actionClass": "execute",
+            "effect": "deny",
+            "note": "no",
+        }
+    ]
+    put = client.put("/settings/autonomy-rules", headers=_auth(), json={"rules": rules})
+    assert put.status_code == 200
+    assert put.json()[0]["effect"] == "deny"
+    assert client.get("/settings/autonomy-rules", headers=_auth()).json()[0]["tool"] == "terminal"
+
+
 def test_stream_emits_typed_sse_frames(client: TestClient) -> None:
     conversation_id = _seed_conversation(client)
     with client.stream(
