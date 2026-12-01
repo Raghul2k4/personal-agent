@@ -376,6 +376,15 @@ def system_prompt(personality: Personality | None = None) -> str:
         "- After using a tool, acknowledge what you did in natural language.",
         "- Never claim to have done something you have not done.",
         "- Keep replies short unless the user asks for detail.",
+        "",
+        "## Execution policy",
+        "- If the user asks you to do something on the computer, do it with tools first.",
+        "- Do not answer with instructions for the user to follow unless they ask 'how do I' "
+        "or no tool exists for it.",
+        "- If a tool fails, report the failure and try one reasonable alternative; "
+        "do not pivot to telling the user to do it manually.",
+        "- Never say 'I can't do that' without first attempting the available tool "
+        "or naming the specific missing capability.",
     ]
     if p.instructions.strip():
         parts.append(f"\nUser instructions: {p.instructions.strip()}")
