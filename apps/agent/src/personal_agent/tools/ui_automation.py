@@ -425,6 +425,24 @@ def _resolve_element(
     return matches[0]
 
 
+def _readback(auto: Any, root: Any, key: str, args: dict[str, object], name: str, role: str) -> str:
+    """Best-effort read of the affected control after a mutating action.
+
+    Borrowed from windows-mcp-server's 'verify each step' loop: a click is not
+    done until the UI state confirms it. We re-snapshot labels first, then
+    read the control; if it has no readable text we say so instead of guessing.
+    """
+    _refresh_labels(auto, root, key)
+    try:
+        element = _resolve_element(auto, root, key, args, name, role)
+        value = _element_value(auto, element)
+    except Exception:
+        return "Readback unavailable — call read or screen_capture to confirm."
+    if value:
+        return f"Readback: {value[:160]!r}."
+    return "Readback: no readable text — use screen_capture to confirm if needed."
+
+
 def _run(action: str, args: dict[str, object]) -> str:
     auto = _automation()
     window_title = str(args.get("window", "")).strip()
@@ -555,26 +573,26 @@ def _run(action: str, args: dict[str, object]) -> str:
             change = f"foreground changed from '{before}' to '{after}'"
         else:
             change = "no foreground change observed"
+        readback = _readback(auto, root, key, args, name, role)
         return (
             f"{used} {element.ControlTypeName} '{label}'. "
-            f"Verification: {change}. If the result is not visible, call read "
-            "or screen_capture to confirm before continuing."
+            f"Verification: {change}. {readback}"
         )
 
     if action == "toggle":
         if not _call_pattern(auto, element, "TogglePattern", "Toggle"):
             raise ValueError(f"Element '{label}' does not support toggle")
-        return f"Toggled '{label}'."
+        return f"Toggled '{label}'. {_readback(auto, root, key, args, name, role)}"
 
     if action == "expand":
         if not _call_pattern(auto, element, "ExpandCollapsePattern", "Expand"):
             raise ValueError(f"Element '{label}' cannot be expanded")
-        return f"Expanded '{label}'."
+        return f"Expanded '{label}'. {_readback(auto, root, key, args, name, role)}"
 
     if action == "select":
         if not _call_pattern(auto, element, "SelectionItemPattern", "Select"):
             raise ValueError(f"Element '{label}' cannot be selected")
-        return f"Selected '{label}'."
+        return f"Selected '{label}'. {_readback(auto, root, key, args, name, role)}"
 
     if action == "focus":
         element.SetFocus()
@@ -597,7 +615,8 @@ def _run(action: str, args: dict[str, object]) -> str:
             except Exception:
                 pass
         time.sleep(0.1)
-        return f"{_press_keys(keys)} (sent to '{label or window_title}')"
+        readback = _readback(auto, root, key, args, name, role)
+        return f"{_press_keys(keys)} (sent to '{label or window_title}'). {readback}"
 
     if action == "scroll":
         amount = _safe_int(args.get("amount"), 3)
@@ -608,7 +627,8 @@ def _run(action: str, args: dict[str, object]) -> str:
         x, y = _centre(element)
         from personal_agent.tools.desktop_input import _mouse_scroll
 
-        return _mouse_scroll(max(-50, min(amount, 50)), x, y)
+        readback = _readback(auto, root, key, args, name, role)
+        return _mouse_scroll(max(-50, min(amount, 50)), x, y) + " " + readback
 
     if action == "set_value":
         value_pattern_id = _pattern_id(auto, "ValuePattern")

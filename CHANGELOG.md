@@ -5,6 +5,13 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (auto-verification after writes, 2026-12-01)
+
+- Mutating UI actions now refresh the labelled snapshot and read the affected
+  control back, so `click`, `invoke`, `toggle`, `expand`, `select`, `scroll`
+  and `keys` report `Readback: ...` instead of claiming success from the call
+  alone. Live Notepad verified: set → readback `label-trial`.
+
 ### Added (plan-and-apply, 2026-12-01)
 
 - In seamless mode a multi-tool proposal is adjudicated once up front: a single
