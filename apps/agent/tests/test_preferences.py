@@ -158,3 +158,41 @@ def test_vision_alias_normalizes_to_gateway_id() -> None:
         )
     )
     assert get_models().vision == VISION_MODEL
+
+
+def test_persona_bundle_overrides_tone_and_filters_tools() -> None:
+    from personal_agent.preferences import (
+        PersonaBundle,
+        active_toolset,
+        get_active_persona,
+        save_personas,
+        set_active_persona,
+    )
+
+    save_personas(
+        [
+            PersonaBundle(
+                id='dev',
+                name='Developer',
+                personality={'tone': 'terse', 'name': 'Snip'},
+                enabled_tools=['run_terminal', 'read_file', 'does_not_exist'],
+                note='coding mode',
+            )
+        ]
+    )
+    set_active_persona('dev')
+    assert get_active_persona() is not None
+    assert active_toolset() == {'run_terminal', 'read_file', 'does_not_exist'}
+    prompt = system_prompt()
+    assert 'You are Snip' in prompt
+    assert 'Tone: terse' in prompt
+    set_active_persona(None)
+    assert active_toolset() is None
+    assert 'You are Companion' in system_prompt() or 'Tone: warm and direct' in system_prompt()
+
+
+def test_set_active_persona_rejects_unknown_id() -> None:
+    from personal_agent.preferences import set_active_persona
+
+    with pytest.raises(ValueError, match='unknown persona'):
+        set_active_persona('nope')

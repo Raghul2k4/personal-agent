@@ -558,6 +558,39 @@ def test_repeated_identical_call_is_skipped_and_turn_stops(
     )
 
 
+def test_persona_toolset_filters_tools_offered_to_the_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A persona bundle's enabled_tools is a real allowlist, not a hint."""
+    from personal_agent.preferences import PersonaBundle, save_personas, set_active_persona
+
+    save_personas(
+        [PersonaBundle(id="readonly", name="Read-only", enabled_tools=["system_status"])]
+    )
+    set_active_persona("readonly")
+    captured_tools: list[object] = []
+
+    class RecordingProvider:
+        async def stream(self, messages: object, tools: object = None) -> object:
+            captured_tools.append(tools)
+            yield StreamChunk(text="ok")
+
+    monkeypatch.setattr(
+        "personal_agent.api.streaming.get_provider", lambda **kw: RecordingProvider()
+    )
+    try:
+        with client.stream(
+            "POST", "/chat/stream", headers=_auth(), json={"message": "hello"}
+        ) as response:
+            list(response.iter_lines())
+    finally:
+        set_active_persona(None)
+
+    offered = captured_tools[-1]
+    names = [item["function"]["name"] for item in offered]  # type: ignore[index,union-attr]
+    assert names == ["system_status"]
+
+
 def test_prompt_lists_allowed_file_roots(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

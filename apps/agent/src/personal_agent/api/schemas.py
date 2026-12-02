@@ -348,6 +348,22 @@ class PersonalityRecord(ContractModel):
     instructions: str
 
 
+class PersonaBundleRecord(ContractModel):
+    id: str
+    name: str
+    personality: dict[str, str] = Field(default_factory=dict)
+    enabled_tools: list[str] = Field(default_factory=list)
+    note: str = ""
+
+
+class PersonaListRequest(ContractModel):
+    items: list[PersonaBundleRecord]
+
+
+class ActivePersonaRequest(ContractModel):
+    persona_id: str | None = None
+
+
 class ModelRoutingRecord(ContractModel):
     conversation: str
     planning: str

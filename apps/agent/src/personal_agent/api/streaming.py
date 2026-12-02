@@ -13,7 +13,7 @@ from personal_agent.agent.graph import run_graph
 from personal_agent.mcp.router import select_tools
 from personal_agent.memory.extract import extract_memories
 from personal_agent.memory.store import save_memory, search_memories
-from personal_agent.preferences import get_models, system_prompt
+from personal_agent.preferences import active_toolset, get_models, system_prompt
 from personal_agent.providers.base import Message
 from personal_agent.providers.factory import (
     FallbackProvider,
@@ -102,6 +102,28 @@ NUDGE_MESSAGE = (
     "steps and do not tell them to do it themselves. Call the correct tool now "
     "and carry the task out."
 )
+
+
+def _toolset_definitions() -> list[dict[str, object]]:
+    """Registered tool definitions, filtered by the active persona bundle."""
+    definitions = registry.definitions()
+    allowlist = active_toolset()
+    if allowlist is None:
+        return definitions
+    names = {
+        str(item.get("function", {}).get("name"))  # type: ignore[union-attr]
+        for item in definitions
+    }
+    chosen = [n for n in allowlist if n in names]
+    if not chosen:
+        # An explicit allowlist that matches nothing offers NO tools; it must
+        # never widen back to everything.
+        return []
+    return [
+        item
+        for item in definitions
+        if item.get("function", {}).get("name") in allowlist  # type: ignore[union-attr]
+    ]
 
 
 def _wants_action(message: str) -> bool:
@@ -425,7 +447,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
         messages.append(Message(role="user", content=message[:MAX_CONTEXT_CHARS]))
     emit(_end_step(task_id, prepare_id, "Prepare request", "succeeded"))
 
-    selected_tools = select_tools(message, registry.definitions())
+    selected_tools = select_tools(message, _toolset_definitions())
     last_tool_output = ""
     wants_action = action_requested
     nudged = False

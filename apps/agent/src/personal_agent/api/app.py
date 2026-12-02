@@ -90,7 +90,10 @@ from personal_agent.mobile.store import (
 from personal_agent.preferences import (
     AutonomyRule,
     ModelRouting,
+    PersonaBundle,
     Personality,
+    get_active_persona,
+    get_active_persona_id,
     get_allowed_roots,
     get_autonomy_rules,
     get_companion,
@@ -98,6 +101,7 @@ from personal_agent.preferences import (
     get_local_model,
     get_models,
     get_personality,
+    get_personas,
     get_scheduling,
     save_allowed_roots,
     save_autonomy_rules,
@@ -106,7 +110,9 @@ from personal_agent.preferences import (
     save_local_model,
     save_models,
     save_personality,
+    save_personas,
     save_scheduling,
+    set_active_persona,
 )
 from personal_agent.providers.factory import PROVIDER_ENV
 from personal_agent.providers.openai_compatible import (
@@ -144,6 +150,7 @@ from personal_agent.voice import local as local_voice
 
 from .config import token_matches
 from .schemas import (
+    ActivePersonaRequest,
     AgentControlRecord,
     AgentControlRequest,
     ApprovalDecisionRequest,
@@ -190,6 +197,8 @@ from .schemas import (
     ModelRoutingRecord,
     MonitoringSettingsRecord,
     NotificationRecord,
+    PersonaBundleRecord,
+    PersonaListRequest,
     PersonalityRecord,
     RootsSettingsRecord,
     SchedulingRecord,
@@ -333,6 +342,44 @@ def create_app() -> FastAPI:
     def put_personality_settings(payload: PersonalityRecord) -> PersonalityRecord:
         save_personality(Personality(**payload.model_dump()))
         return PersonalityRecord(**vars(get_personality()))
+
+    @app.get("/settings/persona/active", dependencies=[Depends(verify_token)])
+    def get_active_persona_settings() -> PersonaBundleRecord | None:
+        bundle = get_active_persona()
+        return PersonaBundleRecord(**vars(bundle)) if bundle is not None else None
+
+    @app.post("/settings/persona/active", dependencies=[Depends(verify_token)])
+    def set_active_persona_settings(
+        payload: ActivePersonaRequest,
+    ) -> PersonaBundleRecord | None:
+        try:
+            bundle = set_active_persona(payload.persona_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return PersonaBundleRecord(**vars(bundle)) if bundle is not None else None
+
+    @app.get("/settings/personas", dependencies=[Depends(verify_token)])
+    def get_personas_settings() -> list[PersonaBundleRecord]:
+        return [PersonaBundleRecord(**vars(b)) for b in get_personas()]
+
+    @app.put("/settings/personas", dependencies=[Depends(verify_token)])
+    def put_personas_settings(payload: PersonaListRequest) -> list[PersonaBundleRecord]:
+        bundles = [
+            PersonaBundle(
+                id=item.id,
+                name=item.name,
+                personality=dict(item.personality),
+                enabled_tools=list(item.enabled_tools),
+                note=item.note,
+            )
+            for item in payload.items
+        ]
+        save_personas(bundles)
+        # Clearing the active persona if it no longer exists keeps state honest.
+        active = get_active_persona_id()
+        if active is not None and all(b.id != active for b in bundles):
+            set_active_persona(None)
+        return [PersonaBundleRecord(**vars(b)) for b in get_personas()]
 
     @app.get("/settings/roots", dependencies=[Depends(verify_token)])
     def get_roots_settings() -> RootsSettingsRecord:

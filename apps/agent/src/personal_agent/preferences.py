@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from personal_agent.storage.database import open_database
 
 PERSONALITY_KEY = "personality"
+PERSONAS_KEY = "personas"
+ACTIVE_PERSONA_KEY = "active_persona"
 MODELS_KEY = "models"
 SCHEDULING_KEY = "scheduling"
 LOCAL_MODEL_KEY = "local_model"
@@ -38,6 +40,23 @@ class Personality:
     verbosity: str = "concise"
     boundaries: str = "Ask before risky actions; never pretend to have done something."
     instructions: str = ""
+
+
+@dataclass(frozen=True)
+class PersonaBundle:
+    """A named persona + toolset bundle.
+
+    `personality` holds overrides for any Personality fields (missing keys keep
+    the current value). `enabled_tools` is a tool allowlist; empty means all
+    registered tools. Applying a bundle never changes permissions, scope or
+    approvals — it only shapes tone and which tools are offered.
+    """
+
+    id: str
+    name: str
+    personality: dict[str, str] = field(default_factory=dict)
+    enabled_tools: list[str] = field(default_factory=list)
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -137,6 +156,82 @@ def get_personality() -> Personality:
 def save_personality(value: Personality) -> Personality:
     _write(PERSONALITY_KEY, asdict(value))
     return value
+
+
+def get_personas() -> list[PersonaBundle]:
+    raw = _read(PERSONAS_KEY).get("items", [])
+    bundles: list[PersonaBundle] = []
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict) or not str(item.get("id", "")).strip():
+                continue
+            fields = {k: v for k, v in item.items() if k in PersonaBundle.__dataclass_fields__}
+            personality = fields.get("personality")
+            if not isinstance(personality, dict):
+                fields["personality"] = {}
+            else:
+                fields["personality"] = {
+                    k: str(v)
+                    for k, v in personality.items()
+                    if k in Personality.__dataclass_fields__
+                }
+            tools = fields.get("enabled_tools")
+            fields["enabled_tools"] = [str(t) for t in tools] if isinstance(tools, list) else []
+            bundles.append(PersonaBundle(**fields))  # type: ignore[arg-type]
+    return bundles
+
+
+def save_personas(bundles: list[PersonaBundle]) -> list[PersonaBundle]:
+    _write(PERSONAS_KEY, {"items": [asdict(b) for b in bundles]})
+    return bundles
+
+
+def get_active_persona_id() -> str | None:
+    value = _read(ACTIVE_PERSONA_KEY).get("id")
+    return str(value) if value else None
+
+
+def get_active_persona() -> PersonaBundle | None:
+    active = get_active_persona_id()
+    if active is None:
+        return None
+    for bundle in get_personas():
+        if bundle.id == active:
+            return bundle
+    return None
+
+
+def set_active_persona(persona_id: str | None) -> PersonaBundle | None:
+    """Activate a bundle by id (or clear). Unknown ids are rejected."""
+    if persona_id is None or not persona_id.strip():
+        _write(ACTIVE_PERSONA_KEY, {})
+        return None
+    bundle = next((b for b in get_personas() if b.id == persona_id), None)
+    if bundle is None:
+        raise ValueError(f"unknown persona: {persona_id}")
+    _write(ACTIVE_PERSONA_KEY, {"id": bundle.id})
+    return bundle
+
+
+def _apply_persona_overrides(personality: Personality) -> Personality:
+    """Overlay the active persona bundle on a personality (never permissions)."""
+    bundle = get_active_persona()
+    if bundle is None or not bundle.personality:
+        return personality
+    merged = asdict(personality)
+    for key, value in bundle.personality.items():
+        if key in Personality.__dataclass_fields__ and value.strip():
+            merged[key] = value
+    return Personality(**merged)  # type: ignore[arg-type]
+
+
+def active_toolset() -> set[str] | None:
+    """Tool allowlist from the active persona bundle; None means all tools."""
+    bundle = get_active_persona()
+    if bundle is None or not bundle.enabled_tools:
+        return None
+    return set(bundle.enabled_tools)
+
 
 
 def get_models() -> ModelRouting:
@@ -334,7 +429,7 @@ def save_companion(value: CompanionSettings) -> CompanionSettings:
 
 
 def system_prompt(personality: Personality | None = None) -> str:
-    p = personality or get_personality()
+    p = personality or _apply_persona_overrides(get_personality())
     parts = [
         f"You are {p.name}, a Windows desktop AI companion and PC operator.",
         f"Tone: {p.tone}. Verbosity: {p.verbosity}. Boundaries: {p.boundaries}",

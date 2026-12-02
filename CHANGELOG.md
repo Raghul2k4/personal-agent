@@ -26,6 +26,19 @@ All notable changes are recorded here. Format follows
   `succeeded`. The model chose `run_terminal` over the file tools and asked for
   approval on each command — correct but noisier than needed.
 
+### Added (personas / toolset bundles, 2026-12-02)
+
+- `PersonaBundle`: a named persona + toolset bundle. `personality` holds
+  overrides for any Personality field (applied only when no explicit personality
+  is passed); `enabled_tools` is a tool allowlist that filters what the model is
+  offered — and a bundle naming only unknown tools offers NO tools, it never
+  widens back. Applying a bundle never changes permissions, scope, approvals,
+  autonomy rules or pause. Persisted + activated via `/settings/personas`
+  (PUT list) and `/settings/persona/active` (POST `{personaId}` / null); unknown
+  ids are rejected (422) and clearing a removed active id is automatic. UI not
+  added yet; backend + streaming are tested.
+- `GET/PUT /settings/personas`, `GET/POST /settings/persona/active`.
+
 ### Added (Phase 7 companion check-ins, 2026-12-02)
 
 - `CompanionSettings.checkins_enabled` etc. now have an engine. `companion.py`
