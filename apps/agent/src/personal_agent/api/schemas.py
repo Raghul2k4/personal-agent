@@ -278,7 +278,9 @@ class AutonomyRuleListRequest(ContractModel):
 
 class LocalModelRecord(ContractModel):
     enabled: bool
-    mode: str = "cloud"
+    # Empty = omitted by the client; the agent then derives cloud/local from
+    # `enabled`. Responses always carry a concrete mode.
+    mode: str = ""
     workloads: dict[str, str] = Field(default_factory=dict)
     base_url: str
     conversation: str

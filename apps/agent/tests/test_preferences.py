@@ -50,6 +50,25 @@ def test_personality_roundtrip_and_prompt() -> None:
     assert "Never send email" in prompt
 
 
+def test_prompt_forces_action_over_instructions() -> None:
+    prompt = system_prompt()
+    # The model must act with tools instead of handing the task back.
+    assert "carry it out" in prompt
+    assert "you can do it yourself" in prompt
+    assert "Act first, explain after" in prompt
+    assert "try ONE alternative" in prompt
+    assert "name the missing capability" in prompt
+
+
+def test_prompt_is_capability_general_not_app_specific() -> None:
+    """Guard against drifting back to a Notepad/Spotify demo prompt."""
+    prompt = system_prompt().lower()
+    for brand in ("notepad", "whatsapp", "spotify", "youtube", "gmail", "discord"):
+        assert brand not in prompt
+    assert "categories, not a fixed script" in prompt
+    assert "exhaustive catalogue" in prompt
+
+
 def test_companion_settings_roundtrip_and_bounds(tmp_path: Path) -> None:
     defaults = get_companion()
     assert defaults.checkins_enabled is False
@@ -98,6 +117,20 @@ def test_hybrid_local_settings_roundtrip() -> None:
     assert loaded.mode == "hybrid"
     assert loaded.workloads["conversation"] == "local"
     assert loaded.workloads["planning"] == "cloud"
+
+
+def test_cloud_mode_wins_over_enabled_local_runtime() -> None:
+    """Regression: cloud was silently rewritten to local while enabled=true."""
+    saved = save_local_model(LocalModelSettings(enabled=True, mode="cloud"))
+    assert saved.mode == "cloud"
+    assert get_local_model().mode == "cloud"
+
+
+def test_legacy_enabled_only_record_still_means_local() -> None:
+    from personal_agent.preferences import LOCAL_MODEL_KEY, _write
+
+    _write(LOCAL_MODEL_KEY, {"enabled": True})
+    assert get_local_model().mode == "local"
 
 
 def test_model_routing_roundtrip() -> None:

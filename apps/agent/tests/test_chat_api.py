@@ -17,8 +17,8 @@ from personal_agent.api.config import (
     token_matches,
 )
 from personal_agent.api.schemas import ChatRequest, ChatResponse
-from personal_agent.api.streaming import _approval_reason, derive_plan
-from personal_agent.providers.base import StreamChunk
+from personal_agent.api.streaming import _approval_reason, _wants_action, derive_plan
+from personal_agent.providers.base import StreamChunk, ToolCall
 
 TOKEN = "test-session-token"
 
@@ -403,3 +403,250 @@ def test_long_conversation_gets_a_rolling_summary(
     assert context["hasSummary"] is True
     assert context["messageCount"] > 0
     assert context["approxTokens"] > 0
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("open notepad", True),
+        ("please create a folder called demo", True),
+        ("can you take a screenshot", True),
+        ("i want you to close chrome", True),
+        ("how do I open notepad", False),
+        ("what can you do", False),
+        ("show me how to zip a folder", False),
+        ("hello there", False),
+    ],
+)
+def test_action_intent_detection(message: str, expected: bool) -> None:
+    assert _wants_action(message) is expected
+
+
+def test_action_request_is_nudged_into_tool_use(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A text-only reply to an action request is replaced by a tool call."""
+
+    class LazyProvider:
+        def __init__(self) -> None:
+            self.rounds = 0
+            self.seen: list[object] = []
+
+        async def stream(self, messages: object, tools: object = None) -> object:
+            self.seen.extend(list(messages))  # type: ignore[arg-type]
+            self.rounds += 1
+            if self.rounds == 1:
+                yield StreamChunk(text="You can open Notepad yourself from the Start menu.")
+                return
+            if self.rounds == 2:
+                yield StreamChunk(
+                    tool_calls=(
+                        ToolCall(id="call-1", name="system_status", arguments="{}"),
+                    )
+                )
+                return
+            yield StreamChunk(text="Notepad is open.")
+
+    provider = LazyProvider()
+    monkeypatch.setattr(
+        "personal_agent.api.streaming.get_provider", lambda **kw: provider
+    )
+
+    with client.stream(
+        "POST",
+        "/chat/stream",
+        headers=_auth(),
+        json={"message": "open notepad"},
+    ) as response:
+        events = [
+            json.loads(line.removeprefix("data:"))
+            for line in response.iter_lines()
+            if line.startswith("data:")
+        ]
+
+    assert provider.rounds == 3
+    deltas = [event["text"] for event in events if event["type"] == "delta"]
+    assert not any("yourself" in text for text in deltas)
+    assert any("Notepad is open." in text for text in deltas)
+    assert any(
+        event.get("type") == "tool-result" and event.get("tool") == "system_status"
+        for event in events
+    )
+    seen_contents = [getattr(item, "content", "") for item in provider.seen]
+    assert any("Do not describe steps" in content for content in seen_contents)
+    assert any("ACTION REQUIRED" in content for content in seen_contents)
+
+
+def test_how_to_question_is_not_nudged(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class AnswerProvider:
+        def __init__(self) -> None:
+            self.rounds = 0
+
+        async def stream(self, messages: object, tools: object = None) -> object:
+            self.rounds += 1
+            yield StreamChunk(text="Start menu, type Notepad, press Enter.")
+
+    provider = AnswerProvider()
+    monkeypatch.setattr(
+        "personal_agent.api.streaming.get_provider", lambda **kw: provider
+    )
+
+    with client.stream(
+        "POST",
+        "/chat/stream",
+        headers=_auth(),
+        json={"message": "how do I open notepad"},
+    ) as response:
+        events = [
+            json.loads(line.removeprefix("data:"))
+            for line in response.iter_lines()
+            if line.startswith("data:")
+        ]
+
+    assert provider.rounds == 1
+    assert any(
+        event["type"] == "delta" and "Start menu" in event["text"] for event in events
+    )
+
+
+def test_repeated_identical_call_is_skipped_and_turn_stops(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A looping model must not re-run a call that already succeeded."""
+
+    class LoopingProvider:
+        def __init__(self) -> None:
+            self.rounds = 0
+
+        async def stream(self, messages: object, tools: object = None) -> object:
+            self.rounds += 1
+            yield StreamChunk(
+                tool_calls=(
+                    ToolCall(id=f"call-{self.rounds}", name="system_status", arguments="{}"),
+                )
+            )
+
+    provider = LoopingProvider()
+    monkeypatch.setattr(
+        "personal_agent.api.streaming.get_provider", lambda **kw: provider
+    )
+
+    with client.stream(
+        "POST",
+        "/chat/stream",
+        headers=_auth(),
+        json={"message": "hello there"},
+    ) as response:
+        events = [
+            json.loads(line.removeprefix("data:"))
+            for line in response.iter_lines()
+            if line.startswith("data:")
+        ]
+
+    executed = [
+        event
+        for event in events
+        if event["type"] == "tool-result" and event.get("tool") == "system_status"
+    ]
+    assert len(executed) == 1
+    assert provider.rounds == 3
+    assert any(
+        event["type"] == "delta" and "repeating a step" in event["text"]
+        for event in events
+    )
+
+
+def test_prompt_lists_allowed_file_roots(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The model must not invent a home folder like C:\\Users\\Companion."""
+    root = tmp_path / "workspace"
+    root.mkdir()
+    monkeypatch.setenv("AGENT_ALLOWED_ROOTS", str(root))
+    captured: list[object] = []
+
+    class RecordingProvider:
+        async def stream(self, messages: object, tools: object = None) -> object:
+            captured.extend(list(messages))  # type: ignore[arg-type]
+            yield StreamChunk(text="ok")
+
+    monkeypatch.setattr(
+        "personal_agent.api.streaming.get_provider", lambda **kw: RecordingProvider()
+    )
+
+    with client.stream(
+        "POST",
+        "/chat/stream",
+        headers=_auth(),
+        json={"message": f"create a file in {root}"},
+    ) as response:
+        list(response.iter_lines())
+
+    contents = [getattr(item, "content", "") for item in captured]
+    assert any("Allowed file roots" in content for content in contents)
+    assert any(str(root) in content for content in contents)
+
+
+def test_action_request_without_any_tool_fails_honestly(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class ChattyProvider:
+        async def stream(self, messages: object, tools: object = None) -> object:
+            yield StreamChunk(text="You can delete that in File Explorer yourself.")
+
+    monkeypatch.setattr(
+        "personal_agent.api.streaming.get_provider", lambda **kw: ChattyProvider()
+    )
+
+    conversation_id = None
+    events = []
+    with client.stream(
+        "POST",
+        "/chat/stream",
+        headers=_auth(),
+        json={"message": "delete the file called nothing.txt in Downloads"},
+    ) as response:
+        for line in response.iter_lines():
+            if line.startswith("data:"):
+                event = json.loads(line.removeprefix("data:"))
+                events.append(event)
+                if event["type"] == "start":
+                    conversation_id = event["conversationId"]
+
+    finished = [event for event in events if event["type"] == "task-finished"]
+    assert finished and finished[-1]["status"] == "failed"
+
+    history = client.get(
+        f"/conversations/{conversation_id}/messages", headers=_auth()
+    ).json()
+    assistant = [item for item in history if item["role"] == "assistant"]
+    assert assistant and "did not run any tool" in assistant[-1]["content"]
+
+
+def test_chat_turn_without_tools_still_succeeds(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class AnswerProvider:
+        async def stream(self, messages: object, tools: object = None) -> object:
+            yield StreamChunk(text="Four.")
+
+    monkeypatch.setattr(
+        "personal_agent.api.streaming.get_provider", lambda **kw: AnswerProvider()
+    )
+
+    with client.stream(
+        "POST",
+        "/chat/stream",
+        headers=_auth(),
+        json={"message": "what is 2+2?"},
+    ) as response:
+        events = [
+            json.loads(line.removeprefix("data:"))
+            for line in response.iter_lines()
+            if line.startswith("data:")
+        ]
+
+    finished = [event for event in events if event["type"] == "task-finished"]
+    assert finished and finished[-1]["status"] == "succeeded"

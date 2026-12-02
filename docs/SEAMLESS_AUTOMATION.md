@@ -335,6 +335,8 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-12-01 | COM security adopted | `CoInitializeSecurity` on the STA thread; live out-of-proc WMI query returned `Microsoft Windows 11 Home`; 257 tests pass |
 | 2026-12-01 | User autonomy rules added | Open Dot-style rules persisted via `/settings/autonomy-rules`, applied in the registry before approval; 261 tests pass |
 | 2026-12-01 | Plan-and-apply adopted | Live: one approval for a 2-step plan, `approval-resolved: true`, task succeeded; 261 tests pass |
+| 2026-12-01 | Files, honest verify, cloud fix | Added `file_operations` / `list_directory`; action turns with no tool now fail instead of "Verified"; cloud mode no longer rewritten to local. Live seamless run: one approval, folder + file created in Downloads with the requested text, cleaned up |
+| 2026-12-01 | Repeat-call guard | Live loop (same successful call ×10) now skipped; second live run halved calls to 8 with no duplicates, read-back verified, task succeeded; rule 9 forbids bonus actions |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".

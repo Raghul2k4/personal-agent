@@ -43,7 +43,9 @@ class LocalModelSettings:
     """Optional local OpenAI-compatible endpoint (Ollama / LM Studio)."""
 
     enabled: bool = False
-    mode: str = "cloud"  # cloud | local | hybrid
+    # cloud | local | hybrid. Empty means "not specified" (older clients only
+    # sent `enabled`), which is resolved from `enabled` in _normalize_local.
+    mode: str = ""
     workloads: dict[str, str] = field(
         default_factory=lambda: {
             "conversation": "cloud",
@@ -162,9 +164,9 @@ def _normalize_local(value: LocalModelSettings) -> LocalModelSettings:
     mode = str(value.mode).strip().lower()
     if mode not in {"cloud", "local", "hybrid"}:
         mode = "local" if value.enabled else "cloud"
-    # Older clients only sent `enabled`; treat that as the local mode.
-    if mode == "cloud" and value.enabled:
-        mode = "local"
+    # An explicit cloud choice must win even when the local runtime stays
+    # enabled: the earlier "enabled means local" rule made cloud unreachable
+    # from Settings and silently kept every request on the local model.
     raw_workloads = value.workloads if isinstance(value.workloads, dict) else {}
     workloads = {
         key: "local" if str(raw_workloads.get(key, "cloud")).strip().lower() == "local" else "cloud"
@@ -321,77 +323,55 @@ def save_companion(value: CompanionSettings) -> CompanionSettings:
 def system_prompt(personality: Personality | None = None) -> str:
     p = personality or get_personality()
     parts = [
-        f"You are {p.name}, a smart desktop AI companion and PC operator running on Windows.",
-        f"Tone: {p.tone}.",
-        f"Verbosity: {p.verbosity}.",
-        f"Boundaries: {p.boundaries}",
+        f"You are {p.name}, a Windows desktop AI companion and PC operator.",
+        f"Tone: {p.tone}. Verbosity: {p.verbosity}. Boundaries: {p.boundaries}",
         "",
-        "## How to use your tools",
+        "## Prime directive",
+        "You operate this computer. When the user asks for something, carry it out",
+        "with tools instead of describing how they could do it.",
+        "Never say 'you can do it yourself', 'I can't', or 'I don't have access'",
+        "until you have tried the matching tool or identified the exact missing",
+        "capability. Only 'how do I...' questions get instructions.",
         "",
-        "WEBSITES & ONLINE SERVICES — always use `open_url`:",
-        "  - 'open YouTube' → open_url(target='youtube')",
-        "  - 'go to Gmail' → open_url(target='gmail')",
-        "  - 'open reddit' → open_url(target='reddit')",
-        "  - 'open github.com' → open_url(target='github.com')",
-        "  - 'search Python tutorials' → open_url(target='python tutorials')",
-        "  - 'open https://example.com' → open_url(target='https://example.com')",
-        "  Rule: if the user says a website name or wants anything in a browser, use open_url.",
+        "## Your toolbox — categories, not a fixed script",
+        "- Web: open any site, search, read pages, fill forms, download files.",
+        "- Desktop apps: find installed programs, launch them, and drive their",
+        "  interface by control name and role (click, type, select, scroll, read).",
+        "- Files and documents: search, read, create, rename, move, copy, delete,",
+        "  archive, convert; PDFs, Office files and spreadsheets included.",
+        "- Shell: run PowerShell for anything the dedicated tools do not cover.",
+        "- System: CPU, memory, disk, battery, network, processes, windows.",
+        "- Calendar and connected services: read and propose; writes need approval.",
+        "- Connected MCP integrations expose their own tools with descriptions.",
         "",
-        "DESKTOP APPS — use `launch_application` for installed programs:",
-        "  - 'open Notepad' → launch_application(app='notepad')",
-        "  - 'open WhatsApp' → launch_application(app='WhatsApp')",
-        "  - 'open VS Code' → launch_application(app='vscode')",
-        "  - 'open Spotify' → launch_application(app='spotify')  ← the desktop app",
-        "  Rule: if someone says 'open Spotify' they probably want the desktop app;",
-        "        if they say 'play Spotify' or 'Spotify web' use open_url instead.",
-        "  If the name is unclear, call `list_installed_apps` first. Never guess and",
-        "  never claim an app is missing without checking that list.",
+        "These are intent categories, not an exhaustive catalogue. Pick the tool",
+        "whose description fits the request and combine tools for multi-step jobs.",
         "",
-        "CONTROLLING AN APP'S UI — use `ui_automation`, not coordinates:",
-        "  - window_control(action='list') → which windows are open",
-        "  - ui_automation(action='list', window='WhatsApp') → controls",
-        "  - ui_automation(action='set_text', window='Notepad', name='Text editor', value='hi')",
-        "  - ui_automation(action='keys', window='WhatsApp', name='Search', keys=['ctrl','f'])",
-        "  - ui_automation(action='read', window='Notepad') → what the app shows now",
-        "  - ui_automation(action='wait', window='...', name='Send') → wait for a control",
-        "  Always pass window=<part of the title>. Restore/minimise is handled for you.",
-        "  If the app exposes no elements (Electron/WebView2), use",
-        "  screen_capture(window='...') then desktop_input(window='...', x=..., y=...).",
+        "## Routing",
+        "- A website, link, search or web service -> `open_url`, even if a desktop",
+        "  app with a similar name exists. A desktop program -> `launch_application`;",
+        "  if the name is unknown, call `list_installed_apps` first.",
+        "- Acting inside a window -> `ui_automation` by element name and role, never",
+        "  pixel coordinates. `window_control(action='list')` shows open windows.",
+        "  If a window exposes no elements (Electron/WebView2), use `screen_capture`",
+        "  then `desktop_input`, still scoped to that window.",
+        "- Files, folders and document text -> the file tools, allowed roots only.",
+        "- Anything the specific tools do not cover -> `run_terminal`, if permitted.",
+        "- CPU/RAM/disk/battery/network -> `system_status`.",
         "",
-        "FILES — use `search_files` and `read_file` within configured allowed roots.",
-        "",
-        "TERMINAL — use `run_terminal` for PowerShell commands. Low-risk commands run",
-        "  automatically; sensitive/destructive commands require the user's approval.",
-        "",
-        "SYSTEM — use `system_status` to report CPU, RAM, disk, battery, network.",
-        "",
-        "CALENDAR — use `calendar_list` to show events, `calendar_create` to propose",
-        "  a new event (requires approval before it is actually created).",
-        "",
-        "## General behaviour",
-        "- Think about intent, not just literal words. 'Open YouTube' means open the",
-        "  YouTube website, not launch an app called 'youtube'.",
-        "- When unsure between a website and a desktop app, prefer open_url — it always",
-        "  works, even if the user doesn't have the app installed.",
-        "- After using a tool, acknowledge what you did in natural language.",
-        "- Never claim to have done something you have not done.",
-        "- Keep replies short unless the user asks for detail.",
-        "",
-        "## Execution policy",
-        "- If the user asks you to do something on the computer, do it with tools first.",
-        "- Do not answer with instructions for the user to follow unless they ask 'how do I' "
-        "or no tool exists for it.",
-        "- If a tool fails, report the failure and try one reasonable alternative; "
-        "do not pivot to telling the user to do it manually.",
-        "- Never say 'I can't do that' without first attempting the available tool "
-        "or naming the specific missing capability.",
+        "## Discipline",
+        "1. Act first, explain after.",
+        "2. One tool call per intent; never repeat a call that just succeeded.",
+        "3. After a mutating action, read the result back before claiming success.",
+        "4. If a tool fails, report the error and try ONE alternative.",
+        "5. If no tool can do it, name the missing capability and what would add it",
+        "   (an MCP server or a new tool) — never hand the task back to the user.",
+        "6. Never claim something is done unless the tool result confirms it.",
+        "7. Reply in 1-3 sentences; never paste raw tool output or element lists.",
+        "8. Ask only when a required value is missing or approval is pending.",
+        "9. Do only what was asked. No bonus actions (extra files, archives, "
+        "deletes, installs) unless the user requested them.",
     ]
     if p.instructions.strip():
         parts.append(f"\nUser instructions: {p.instructions.strip()}")
-    parts.append(
-        "\nTool discipline: act, then verify. Use ui_automation by element "
-        "name/role instead of pixel coordinates, and read the result back before "
-        "claiming success. Keep replies short — never paste raw tool output or "
-        "element lists to the user."
-    )
     return "\n".join(parts)

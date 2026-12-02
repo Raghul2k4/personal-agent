@@ -29,6 +29,7 @@ from personal_agent.seamless import (
     new_grant,
     task_grants,
 )
+from personal_agent.security.scopes import allowed_roots
 from personal_agent.storage.conversations import append_message, get_messages
 from personal_agent.storage.database import open_database
 from personal_agent.storage.summaries import get_summary, save_summary
@@ -52,6 +53,9 @@ SUMMARY_AFTER = 16
 KEEP_RECENT = 8
 MAX_TOOL_ROUNDS = 8
 SEAMLESS_TOOL_ROUNDS = 16
+# A model that loops re-issues the exact same call it already completed. Skip
+# repeats instead of executing them again, and stop the turn if it keeps going.
+MAX_DUPLICATE_CALLS = 2
 _PLAN_SPLIT = re.compile(
     r"\s+then\s+|\s+and\s+then\s+|\s+and\s+|;\s*|,\s*|\n+", re.IGNORECASE
 )
@@ -71,6 +75,42 @@ _ACTION_WORDS = {
     "share": "share",
     "admin": "change system settings",
 }
+
+# A direct request to do something. Anchored at the start (after an optional
+# politeness prefix) so how-to questions are not forced into tool calls.
+_ACTION_REQUEST = re.compile(
+    r"^\s*(?:please\s+|hey\s+[\w ]{1,20}?,\s*|companion,\s*)?"
+    r"(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?"
+    r"|i\s+(?:want|need)\s+you\s+to\s+)?"
+    r"(open|launch|start|close|quit|kill|restart|click|double-?click|right-?click|"
+    r"type|write|paste|create|make|save|rename|move|copy|delete|remove|download|"
+    r"install|uninstall|search|find|look\s+up|go\s+to|navigate\s+to|send|schedule|"
+    r"book|set|turn|play|pause|stop|take|screenshot|capture|read|summari[sz]e|"
+    r"check|list|show|switch|focus|minimi[sz]e|maximi[sz]e|organi[sz]e|sort|clean|"
+    r"export|import|convert|upload|attach|merge|split|extract|compress|backup|"
+    r"print|scan|record|monitor|watch|translate)\b",
+    re.IGNORECASE,
+)
+_HOW_TO = re.compile(
+    r"\bhow\s+(?:do|can|should|would|to)\b|\bhow\s+to\b"
+    r"|^(?:show|tell)\s+me\s+(?:how|what|why|whether)\b",
+    re.IGNORECASE,
+)
+
+NUDGE_MESSAGE = (
+    "You replied with advice, but the user asked you to do it. Do not describe "
+    "steps and do not tell them to do it themselves. Call the correct tool now "
+    "and carry the task out."
+)
+
+
+def _wants_action(message: str) -> bool:
+    """True when the user asked for an action rather than an explanation."""
+    text = message.strip()
+    if not text or _HOW_TO.search(text):
+        return False
+    return bool(_ACTION_REQUEST.match(text))
+
 
 
 def derive_plan(message: str) -> list[str]:
@@ -210,6 +250,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
     message = str(state["message"])
     seamless = bool(state.get("seamless", False))
     fast = bool(state.get("fast", False))
+    action_requested = _wants_action(message)
     raw_context = state.get("context")
     try:
         context = (
@@ -225,8 +266,21 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
     # failure; a subsequent successful action clears the latter.
     last_tool_ok: bool | None = None
     action_failed = False
+    tools_ok = 0
     fast_captures = 0
     reply = ""
+
+    def outcome(*, cancelled: bool) -> dict[str, object]:
+        return {
+            "reply": reply,
+            "error": None,
+            "cancelled": cancelled,
+            "tool_failed": last_tool_ok is False or action_failed,
+            "tools_ok": tools_ok,
+            "action_requested": action_requested,
+            "observations": observations,
+            "context": context.to_dict(),
+        }
 
     prepare_id, prepare_event = _begin_step(task_id, "Prepare request")
     emit(prepare_event)
@@ -287,6 +341,20 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
         block = await asyncio.to_thread(installed_apps_block)
         if block:
             system_parts.append(block)
+    if action_requested:
+        system_parts.append(
+            "ACTION REQUIRED: the user asked you to perform this, not to explain "
+            "it. Call the right tool now and carry it out. Do not reply with "
+            "steps for the user to follow."
+        )
+    # The model otherwise invents a home folder (C:\Users\Companion\...) and the
+    # scope check rejects it. Give it the real roots instead of guessing.
+    roots = allowed_roots()
+    if roots:
+        system_parts.append(
+            "Allowed file roots (use these absolute paths; never guess another "
+            "user folder):\n" + "\n".join(f"- {root}" for root in roots)
+        )
     runtime = get_runtime("conversation")
     emit(
         {
@@ -359,20 +427,37 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
 
     selected_tools = select_tools(message, registry.definitions())
     last_tool_output = ""
+    wants_action = action_requested
+    nudged = False
+    done_calls: dict[str, int] = {}
+    duplicate_skips = 0
+    stalled = False
     max_rounds = SEAMLESS_TOOL_ROUNDS if seamless else MAX_TOOL_ROUNDS
     for _round in range(max_rounds):
         model_id, model_event = _begin_step(task_id, "Call model")
         emit(model_event)
         tool_calls = []
         round_text = ""
+        # For a direct action request, hold prose back until a tool has actually
+        # run. If the model only gives advice, it is dropped: the graph will
+        # retry and, if no tool ever runs, report that honestly. The user never
+        # gets "do it yourself", but a real summary after the action still shows.
+        hold_text = wants_action and tools_ok == 0
         try:
             async for chunk in provider.stream(messages, selected_tools):
                 if cancellations.is_cancelled(task_id):
                     break
                 if chunk.text:
                     round_text += chunk.text
-                    reply += chunk.text
-                    emit({"type": "delta", "conversationId": conversation_id, "text": chunk.text})
+                    if not hold_text:
+                        reply += chunk.text
+                        emit(
+                            {
+                                "type": "delta",
+                                "conversationId": conversation_id,
+                                "text": chunk.text,
+                            }
+                        )
                 tool_calls.extend(chunk.tool_calls)
         except Exception as exc:
             # Without this the step would stay "running" forever and the Activity
@@ -382,18 +467,34 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
 
         if cancellations.is_cancelled(task_id):
             emit(_end_step(task_id, model_id, "Call model", "cancelled"))
-            return {
-                "reply": reply,
-                "error": None,
-                "cancelled": True,
-                "tool_failed": last_tool_ok is False or action_failed,
-                "observations": observations,
-                "context": context.to_dict(),
-            }
+            return outcome(cancelled=True)
         emit(_end_step(task_id, model_id, "Call model", "succeeded"))
 
         if not tool_calls:
+            if hold_text and not nudged:
+                # The model answered an action request with instructions. Drop
+                # that text, tell it to act, and give it one more round.
+                nudged = True
+                nudge_id, nudge_event = _begin_step(task_id, "Act instead of advising")
+                emit(nudge_event)
+                messages.append(Message(role="system", content=NUDGE_MESSAGE))
+                emit(
+                    _end_step(
+                        task_id, nudge_id, "Act instead of advising", "succeeded", NUDGE_MESSAGE
+                    )
+                )
+                continue
             break
+
+        if hold_text and round_text:
+            reply += round_text
+            emit(
+                {
+                    "type": "delta",
+                    "conversationId": conversation_id,
+                    "text": round_text,
+                }
+            )
 
         # Plan-and-apply (borrowed from windows-mcp-server's Plan/Apply toolset):
         # in seamless mode, adjudicate a multi-step proposal once up front
@@ -435,14 +536,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             )
             if approval_result is None:
                 emit(_end_step(task_id, model_id, "Call model", "cancelled"))
-                return {
-                    "reply": reply,
-                    "error": None,
-                    "cancelled": True,
-                    "tool_failed": last_tool_ok is False or action_failed,
-                    "observations": observations,
-                    "context": context.to_dict(),
-                }
+                return outcome(cancelled=True)
             if plan_approved:
                 for call in tool_calls:
                     try:
@@ -469,6 +563,29 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             tool_title = f"Call {call.name}"
             tool_step_id, tool_event = _begin_step(task_id, tool_title)
             emit(tool_event)
+            signature = f"{call.name}\x00{call.arguments.strip()}"
+            if done_calls.get(signature):
+                # Identical call already succeeded this turn. Re-running it can
+                # only fail (a duplicate write) or waste a slow model round.
+                duplicate_skips += 1
+                guidance = (
+                    f"{call.name} already ran with these exact arguments and "
+                    "succeeded. Do not call it again; if the task is complete, "
+                    "reply with a short summary and no tool calls."
+                )
+                emit(_end_step(task_id, tool_step_id, tool_title, "succeeded", guidance))
+                messages.append(
+                    Message(
+                        role="tool",
+                        content=guidance,
+                        tool_call_id=call.id or call.name,
+                        name=call.name,
+                    )
+                )
+                if duplicate_skips >= MAX_DUPLICATE_CALLS:
+                    stalled = True
+                    break
+                continue
             if plan_approved is False:
                 emit(_end_step(task_id, tool_step_id, tool_title, "failed", "plan denied"))
                 messages.append(
@@ -531,14 +648,7 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                 )
                 if approval_result is None:
                     emit(_end_step(task_id, tool_step_id, tool_title, "cancelled"))
-                    return {
-                        "reply": reply,
-                        "error": None,
-                        "cancelled": True,
-                        "tool_failed": last_tool_ok is False or action_failed,
-                        "observations": observations,
-                        "context": context.to_dict(),
-                    }
+                    return outcome(cancelled=True)
 
             captured: list[str] = []
             started_at = time.monotonic()
@@ -561,6 +671,8 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                     action_failed = True
             else:
                 last_tool_ok = True
+                tools_ok += 1
+                done_calls[signature] = done_calls.get(signature, 0) + 1
                 if action_kind in {"execute", "delete", "admin"}:
                     action_failed = False
             messages.append(
@@ -593,6 +705,19 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                 }
             )
 
+        if stalled:
+            break
+
+    if stalled:
+        note = (
+            "I stopped because the model kept repeating a step that had already "
+            "finished."
+        )
+        details = "; ".join(observations[-3:])
+        addition = f"{note} Completed: {details}" if details else note
+        reply = f"{reply.rstrip()}\n\n{addition}" if reply.strip() else addition
+        emit({"type": "delta", "conversationId": conversation_id, "text": addition})
+
     if not reply.strip() and last_tool_output:
         # Never dump a raw tool payload into chat. The full output is in the
         # tool card, audit log and the model's tool message.
@@ -603,17 +728,11 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
 
     persist_id, persist_event = _begin_step(task_id, "Persist reply")
     emit(persist_event)
-    with open_database() as connection:
-        append_message(connection, conversation_id, "assistant", reply)
+    if reply.strip():
+        with open_database() as connection:
+            append_message(connection, conversation_id, "assistant", reply)
     emit(_end_step(task_id, persist_id, "Persist reply", "succeeded"))
-    return {
-        "reply": reply,
-        "error": None,
-        "cancelled": False,
-        "tool_failed": last_tool_ok is False or action_failed,
-        "observations": observations,
-        "context": context.to_dict(),
-    }
+    return outcome(cancelled=False)
 
 
 def _finish_task(task_id: str, status: str, result: str | None) -> dict[str, object]:
@@ -668,6 +787,17 @@ async def chat_events(
                 checkpoint=GraphCheckpoint() if request.seamless else None,
             )
             reply = str(result.get("reply", ""))
+            if (
+                reply.strip()
+                and not result.get("verified")
+                and not result.get("cancelled")
+            ):
+                # The graph replaced the model's advice with an honest failure
+                # report. Persist it and push it into the live bubble, because
+                # run_turn deliberately did not save the unusable reply.
+                with open_database() as connection:
+                    append_message(connection, conversation_id, "assistant", reply)
+                emit({"type": "delta", "conversationId": conversation_id, "text": reply})
             if result.get("cancelled"):
                 status = "cancelled"
             elif result.get("verified"):

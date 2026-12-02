@@ -13,6 +13,7 @@ from personal_agent.tools.browser import BrowserTool
 from personal_agent.tools.calendar import CalendarCreateTool, CalendarListTool
 from personal_agent.tools.desktop_input import DesktopInputTool
 from personal_agent.tools.documents import ReadDocumentTool
+from personal_agent.tools.file_operations import FileOperationsTool, ListDirectoryTool
 from personal_agent.tools.google import (
     GoogleCalendarEventsTool,
     GoogleDocCreateTool,
@@ -133,6 +134,8 @@ registry.register(BrowserTool())
 registry.register(PlanScheduleTool())
 registry.register(ApplyScheduleTool())
 registry.register(ReadFileTool())
+registry.register(ListDirectoryTool())
+registry.register(FileOperationsTool())
 registry.register(CreateReportTool())
 registry.register(TerminalTool())
 registry.register(SystemStatusTool())

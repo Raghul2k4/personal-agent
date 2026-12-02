@@ -21,6 +21,12 @@ TurnRunner = Callable[[dict[str, object]], Awaitable[dict[str, object]]]
 
 MAX_ATTEMPTS = 2
 
+NO_TOOL_REPLY = (
+    "I did not run any tool, so nothing changed on your PC. The model in use "
+    "may not support tool calling — switch to Cloud in Settings, or pick a "
+    "tool-capable model, and ask again."
+)
+
 
 class AgentState(TypedDict, total=False):
     """Serializable graph state (checkpoint-safe)."""
@@ -40,6 +46,8 @@ class AgentState(TypedDict, total=False):
     seamless: bool
     fast: bool = False
     tool_failed: bool
+    tools_ok: int
+    action_requested: bool
     observations: list[str]
     expected_states: dict[str, str]
     context: dict[str, object]
@@ -145,6 +153,8 @@ def build_graph(
                 "verified": False,
                 "cancelled": False,
                 "tool_failed": False,
+                "tools_ok": 0,
+                "action_requested": False,
                 "observations": [],
                 "context": context.to_dict(),
             }
@@ -157,6 +167,8 @@ def build_graph(
             "verified": False,
             "cancelled": False,
             "tool_failed": False,
+            "tools_ok": 0,
+            "action_requested": False,
             "observations": [],
         }
 
@@ -179,16 +191,23 @@ def build_graph(
             "error": result.get("error"),
             "cancelled": bool(result.get("cancelled", False)),
             "tool_failed": bool(result.get("tool_failed", False)),
+            "tools_ok": int(result.get("tools_ok", 0) or 0),
+            "action_requested": bool(result.get("action_requested", False)),
             "observations": observations,
         }
 
     def verify_node(state: AgentState) -> dict[str, object]:
         # Honest success: a failed tool or recorded error can never verify,
-        # even if the assistant produced a non-empty reply.
+        # even if the assistant produced a non-empty reply. An action request
+        # also needs at least one tool to have actually run — a chatty reply is
+        # not evidence that anything happened on the PC.
+        needs_action = bool(state.get("action_requested", False))
+        used_tools = int(state.get("tools_ok", 0) or 0)
         verified = (
             not state.get("tool_failed", False)
             and not state.get("error")
             and not state.get("cancelled")
+            and (not needs_action or used_tools > 0)
             and (bool(str(state.get("reply", "")).strip()) or bool(state.get("observations")))
         )
         if state.get("seamless") and state.get("step_ids"):
@@ -211,12 +230,23 @@ def build_graph(
 
     def retry_node(state: AgentState) -> dict[str, object]:
         attempts = int(state.get("attempts", 0)) + 1
+        exhausted = attempts >= int(state.get("max_attempts", MAX_ATTEMPTS))
         if state.get("tool_failed"):
             return {
                 "attempts": attempts,
                 "final_reply": "A tool failed; the task was not completed.",
             }
-        if attempts >= int(state.get("max_attempts", MAX_ATTEMPTS)):
+        if (
+            state.get("action_requested", False)
+            and not int(state.get("tools_ok", 0) or 0)
+            and exhausted
+        ):
+            said = str(state.get("reply", "")).strip()
+            message = NO_TOOL_REPLY
+            if said:
+                message = f"{NO_TOOL_REPLY}\n\nWhat the model said instead: {said[:400]}"
+            return {"attempts": attempts, "final_reply": message}
+        if exhausted:
             return {
                 "attempts": attempts,
                 "final_reply": "I could not verify a result after the allowed retries.",

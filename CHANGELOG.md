@@ -5,6 +5,68 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Fixed (cloud mode was silently rewritten to local, 2026-12-01)
+
+- Root cause of "I ask it to do something and it tells me to do it myself": while
+  the local runtime stayed enabled, saving `mode: "cloud"` was normalised straight
+  back to `"local"`, so every request ran on the small local model even after
+  switching to Cloud in Settings. An explicit cloud choice now wins.
+- Honest completion: a turn that looks like an action request but runs no tool is
+  no longer reported as `succeeded`. The graph retries once and then fails with
+  "I did not run any tool, so nothing changed on your PC" instead of marking the
+  plan steps "Verified" on the strength of a chat reply.
+
+### Verified (end to end, 2026-12-01)
+
+- Real `/chat/stream` run in cloud mode with `seamless: true`: one approval for
+  `file_operations`, folder and file created in Downloads with the requested
+  text, task `succeeded`; the test folder was removed afterwards.
+- Second live run with the repeat guard and rule 9 in place: 8 tool calls instead
+  of 16, no duplicate calls, folder and file verified by read-back, task
+  `succeeded`. The model chose `run_terminal` over the file tools and asked for
+  approval on each command — correct but noisier than needed.
+
+### Added (real filesystem capability, 2026-12-01)
+
+- The agent could search and read files but not create, rename, move, copy,
+  delete or archive them, so file requests ended with the model telling the user
+  to do it by hand. Added `list_directory` (read) and `file_operations`
+  (create_folder, write, append, copy, move, rename, delete, compress, extract)
+  inside the configured roots. Writes use the normal write approval, deletes are
+  classed destructive and always ask, and an allowed root itself cannot be
+  deleted. Approvals are scoped per folder so a multi-file job prompts once.
+- Deleted files are gone for good — the recycle bin is not wired yet.
+- The turn now lists the allowed file roots in the system prompt, so the model
+  stops inventing a folder. Live cloud run (`scaledown/toolcall:free`) answered
+  the "create a folder in Downloads" task with
+  `file_operations({"action":"create_folder","path":"C:\\Users\\Raven\\Downloads\\agent-live-check"})`.
+
+### Changed (general, capability-driven prompt, 2026-12-01)
+
+- The system prompt was a Notepad/WhatsApp/Spotify script, which anchored the
+  model on a few demo apps. It is now categorical (web, desktop apps, files,
+  shell, system, calendar, MCP) and states the gap rule: if no tool fits, name
+  the missing capability instead of handing the task back.
+- A direct action request now gets an `ACTION REQUIRED` directive for that turn.
+  If the model still replies with advice, the advice is not shown: it is dropped
+  and the model is nudged once to call the tool (`Act instead of advising`).
+  "how do I..." questions are untouched.
+- Tool routing keeps at least one tool per capability family (web, apps, UI,
+  files, shell, system, calendar, mail, drive, messaging, MCP) when the catalogue
+  is trimmed, so large MCP installs cannot hide a whole ability.
+
+### Fixed (repeat-call loop and unrequested actions, 2026-12-01)
+
+- Live run showed a weak free model calling the same successful tool with the
+  same arguments ten times and also compressing a folder nobody asked it to
+  touch. The turn now skips an identical call that already succeeded, tells the
+  model once not to repeat it, and stops with an honest "I stopped because the
+  model kept repeating a step" note after two skips (`MAX_DUPLICATE_CALLS`).
+  Prompt rule 9 states: do only what was asked, no bonus actions.
+- `mode` on local-model settings now defaults to "not specified" instead of
+  "cloud", so a client that only sends `enabled: true` still means local while
+  an explicit `mode: "cloud"` always wins.
+
 ### Added (visual overlays, 2026-12-01)
 
 - Borrowed windows-mcp-server's green-focus / orange-click overlays: a

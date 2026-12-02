@@ -64,7 +64,7 @@ testable path through the stack, with verification before moving on.
 | 2 | Model + streaming | OpenAI-compatible provider, SSE streaming, free-model guard, 429 retries |
 | 3 | Persistence | SQLite conversations/messages, history sidebar |
 | 4 | Tool registry | Permissions, approval gate, audit log, allowlisted app launcher |
-| 5 | Scoped files | `search_files`, `read_file`, allowed roots and exclusions |
+| 5 | Scoped files | `search_files`, `read_file`, `list_directory`, `file_operations` (create/write/append/copy/move/rename/delete/zip), allowed roots and exclusions |
 | 6 | Activity Center | Persisted tasks/steps, cancellation, Companion/Operator modes |
 | 7 | Terminal | PowerShell risk classifier, confined cwd, timeout, cancellation, streamed output |
 | 8 | Memory | Structured memories, offline embedder, retrieval, Memory panel |

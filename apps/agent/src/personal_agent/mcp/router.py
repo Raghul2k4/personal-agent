@@ -20,6 +20,8 @@ CORE_TOOLS = (
     "screen_capture",
     "read_file",
     "search_files",
+    "list_directory",
+    "file_operations",
     "system_status",
     "run_terminal",
 )
@@ -44,6 +46,11 @@ SYNONYMS: dict[str, tuple[str, ...]] = {
     "calendar_create": "schedule meeting appointment event calendar".split(),
     "system_status": "device computer cpu memory disk battery network monitoring status".split(),
     "search_files": "find locate lookup search files".split(),
+    "list_directory": "list folder contents directory files inside show".split(),
+    "file_operations": (
+        "create write append rename move copy delete remove folder directory zip "
+        "unzip compress extract archive organize sort clean file"
+    ).split(),
     "read_file": "open read show file document contents".split(),
     "launch_application": "open launch start app application program".split(),
     "run_terminal": "command terminal powershell execute run script".split(),
@@ -119,10 +126,18 @@ INTENTS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     ),
     (
         re.compile(
+            r"\b(rename|move|copy|delete|remove|zip|unzip|compress|extract|"
+            r"organi[sz]e|sort|clean up|create a? ?(folder|file|directory))\b",
+            re.IGNORECASE,
+        ),
+        ("file_operations", "list_directory"),
+    ),
+    (
+        re.compile(
             r"\b(filesystem|file|folder|directory|find a file|read a file)\b",
             re.IGNORECASE,
         ),
-        ("search_files", "read_file"),
+        ("search_files", "read_file", "list_directory"),
     ),
     (
         re.compile(r"\b(terminal|powershell|run a command|execute a script)\b", re.IGNORECASE),
@@ -132,6 +147,29 @@ INTENTS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
 
 # An explicit tool name in the request is the strongest possible signal.
 _EXPLICIT_TOOL = re.compile(r"\b(mcp_[a-z0-9_]+|[a-z][a-z0-9_]{3,})\b")
+
+# One tool per capability family is always offered when the catalogue is trimmed,
+# so a whole area (files, shell, web, documents, calendar, messaging, MCP) never
+# disappears just because the user's wording did not match its description.
+FAMILY_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"^(open_url|browser|web_|fetch)"),
+    re.compile(r"^(launch_|list_installed|window_control)"),
+    re.compile(r"^(ui_automation|desktop_input|screen_capture|pyautogui)"),
+    re.compile(r"(file|document|report|doc_|list_directory|file_operations)"),
+    re.compile(r"(terminal|shell|command)"),
+    re.compile(r"^(system_|process|monitor)"),
+    re.compile(r"(calendar|schedule)"),
+    re.compile(r"(gmail|mail)"),
+    re.compile(r"(drive|doc_create)"),
+    re.compile(r"(whatsapp|message|slack|discord)"),
+    re.compile(r"^mcp_"),
+)
+
+
+def _name_of(definition: dict[str, object]) -> str:
+    function = definition.get("function", {})
+    return str(function.get("name", "")) if isinstance(function, dict) else ""
+
 
 
 def _score_definition(
@@ -184,14 +222,42 @@ def select_tools(
         scored.append((score, index, definition))
 
     chosen: list[dict[str, object]] = [item for _, item in sorted(core)]
-    remaining = max_tools - len(chosen)
-    if remaining > 0:
-        matched = [
-            item[2]
-            for item in sorted(scored, key=lambda x: (-x[0], x[1]))
-            if item[0] > 0
-        ]
-        chosen.extend(matched[:remaining])
+    names = {_name_of(item) for item in chosen}
+    budget = max_tools - len(chosen)
+
+    # Reserve a slot for every capability family before filling by relevance.
+    if keep_core:
+        for pattern in FAMILY_PATTERNS:
+            if budget <= 0:
+                break
+            candidates = [
+                definition
+                for definition in definitions
+                if _name_of(definition) not in names
+                and pattern.search(_name_of(definition))
+            ]
+            if not candidates:
+                continue
+            best = max(
+                candidates,
+                key=lambda item: _score_definition(item, tokens, intent_boost),
+            )
+            chosen.append(best)
+            names.add(_name_of(best))
+            budget -= 1
+
+    # Fill the remaining budget by relevance, then by catalogue order so an
+    # arbitrary request still gets a full, usable toolset instead of a stub.
+    ranked = sorted(scored, key=lambda item: (-item[0], item[1]))
+    for _, _, definition in ranked:
+        if budget <= 0:
+            break
+        if _name_of(definition) in names:
+            continue
+        chosen.append(definition)
+        names.add(_name_of(definition))
+        budget -= 1
+
     if chosen:
         return chosen
     return definitions[:max_tools]
