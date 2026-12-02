@@ -26,6 +26,25 @@ All notable changes are recorded here. Format follows
   `succeeded`. The model chose `run_terminal` over the file tools and asked for
   approval on each command — correct but noisier than needed.
 
+### Added (global kill switch and tamper-evident audit log, 2026-12-02)
+
+- **Pause agent** (`POST /agent/control {paused}` / `GET /agent/control`, or the
+  header button in the app). Pausing blocks every tool at the registry's single
+  enforcement point — chat turns, scheduled automations and mobile tasks alike —
+  cancels tasks in flight, rejects pending approvals, and persists across
+  restarts. Chat itself keeps working so the companion can explain; tools refuse
+  with "The agent is paused…". The turn then fails honestly instead of claiming
+  nothing happened or that the model is at fault. A pause flipped while an
+  approval is on screen still cannot let the call run.
+- **Tamper-evident audit log.** Every `audit_log` row stores `prev_hash` +
+  `entry_hash` (SHA-256 over its own fields and the previous row's hash);
+  appends are serialized (`BEGIN IMMEDIATE`). `GET /audit/verify` recomputes the
+  whole chain and reports the first broken id. Migration `016_audit_chain`
+  backfills hashes for existing rows; `initialize` re-chains any row missing a
+  hash. Verified live: forging a row in SQLite is reported (`brokenId`, "was
+  modified after it was written"), restoring the file verifies again.
+- Pause/resume themselves are audited (`agent/admin/paused|resumed`).
+
 ### Added (real filesystem capability, 2026-12-01)
 
 - The agent could search and read files but not create, rename, move, copy,

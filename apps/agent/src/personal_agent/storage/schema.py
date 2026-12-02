@@ -331,6 +331,22 @@ DROP TABLE mcp_servers;
 ALTER TABLE mcp_servers_old RENAME TO mcp_servers;
 """
 
+AUDIT_CHAIN_DOWN = """
+CREATE TABLE audit_log_old (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tool TEXT NOT NULL,
+    action_class TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    resource TEXT,
+    detail TEXT,
+    created_at TEXT NOT NULL
+);
+INSERT INTO audit_log_old(id, tool, action_class, decision, resource, detail, created_at)
+    SELECT id, tool, action_class, decision, resource, detail, created_at FROM audit_log;
+DROP TABLE audit_log;
+ALTER TABLE audit_log_old RENAME TO audit_log;
+"""
+
 MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("001_initial", INITIAL_UP, INITIAL_DOWN),
     ("002_tools", TOOLS_UP, TOOLS_DOWN),
@@ -364,5 +380,11 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
         "015_mcp_auth_mode",
         "ALTER TABLE mcp_servers ADD COLUMN auth_mode TEXT NOT NULL DEFAULT 'bearer';",
         MCP_AUTH_DOWN,
+    ),
+    (
+        "016_audit_chain",
+        "ALTER TABLE audit_log ADD COLUMN prev_hash TEXT NOT NULL DEFAULT '';\n"
+        "ALTER TABLE audit_log ADD COLUMN entry_hash TEXT NOT NULL DEFAULT '';",
+        AUDIT_CHAIN_DOWN,
     ),
 )

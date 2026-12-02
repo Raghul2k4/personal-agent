@@ -9,6 +9,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  AgentControlRecord,
   AgentSettings,
   AvailableModel,
   LocalModelSettings,
@@ -147,6 +148,13 @@ async function bridge<T>(
       bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
       return btoa(binary) as T;
     }
+    case "get_agent_control":
+      return http<T>("/agent/control");
+    case "set_agent_control":
+      return http<T>("/agent/control", {
+        method: "POST",
+        body: JSON.stringify({ paused: args.paused, reason: args.reason ?? "" }),
+      });
     case "get_local_model":
       return http<T>("/settings/local-model");
     case "list_installed_local_models":
@@ -502,6 +510,18 @@ export function setLocalModel(value: LocalModelSettings): Promise<LocalModelSett
 
 export function resumeTask(taskId: string): Promise<void> {
   return bridge<void>("resume_task", { taskId });
+}
+
+export function getAgentControl(): Promise<AgentControlRecord> {
+  return bridge<AgentControlRecord>("get_agent_control");
+}
+
+/** Global kill switch. Pausing also cancels work in flight. */
+export function setAgentControl(
+  paused: boolean,
+  reason?: string,
+): Promise<AgentControlRecord> {
+  return bridge<AgentControlRecord>("set_agent_control", { paused, reason });
 }
 
 export function getVoiceStatus(): Promise<VoiceStatus> {

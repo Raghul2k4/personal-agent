@@ -1267,6 +1267,49 @@ pub async fn set_local_model_impl(value: LocalModelWire) -> Result<LocalModelWir
         .map_err(|error| format!("invalid agent response: {error}"))
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentControlWire {
+    pub paused: bool,
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default)]
+    pub updated_at: Option<String>,
+}
+
+pub async fn get_agent_control_impl() -> Result<AgentControlWire, String> {
+    api_request::<AgentControlWire>(reqwest::Method::GET, "/agent/control", None).await
+}
+
+pub async fn set_agent_control_impl(paused: bool, reason: Option<String>) -> Result<AgentControlWire, String> {
+    let token = session_token()?;
+    let body = serde_json::json!({ "paused": paused, "reason": reason.clone().unwrap_or_default() });
+    let response = reqwest::Client::new()
+        .post(format!("{}/agent/control", bridge_base_url()))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|error| format!("agent bridge unavailable: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("agent bridge returned {}", response.status()));
+    }
+    response
+        .json::<AgentControlWire>()
+        .await
+        .map_err(|error| format!("invalid agent response: {error}"))
+}
+
+#[tauri::command]
+async fn get_agent_control() -> Result<AgentControlWire, String> {
+    get_agent_control_impl().await
+}
+
+#[tauri::command]
+async fn set_agent_control(paused: bool, reason: Option<String>) -> Result<AgentControlWire, String> {
+    set_agent_control_impl(paused, reason).await
+}
+
 #[tauri::command]
 async fn get_local_model() -> Result<LocalModelWire, String> {
     get_local_model_impl().await
@@ -2165,6 +2208,8 @@ pub fn run() {
             resume_task,
             get_local_model,
             set_local_model,
+            get_agent_control,
+            set_agent_control,
             get_voice_status,
             transcribe_audio,
             synthesize_speech,

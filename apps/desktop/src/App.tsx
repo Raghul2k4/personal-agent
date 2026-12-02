@@ -39,8 +39,10 @@ import { SystemPanel } from "@/features/system/SystemPanel";
 import {
   getConversationMessages,
   getCompanion,
+  getAgentControl,
   getShellStatus,
   listConversations,
+  setAgentControl,
   setCompanionVisible,
 } from "@/lib/bridge";
 import { friendlyTitle } from "@/lib/titles";
@@ -105,6 +107,23 @@ export default function App() {
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyQuery, setHistoryQuery] = useState("");
+  const [paused, setPaused] = useState(false);
+
+  async function togglePause() {
+    const next = !paused;
+    try {
+      const control = await setAgentControl(next);
+      setPaused(control.paused);
+    } catch {
+      // keep the last known state; the bridge error is not worth a toast here
+    }
+  }
+
+  useEffect(() => {
+    getAgentControl()
+      .then((control) => setPaused(control.paused))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     getCompanion()
@@ -229,6 +248,20 @@ export default function App() {
         </div>
 
         <div className="ml-auto flex items-center gap-2.5">
+          <Button
+            variant={paused ? "subtle" : "outline"}
+            size="sm"
+            onClick={togglePause}
+            aria-pressed={paused}
+            className={paused ? "text-xs ring-1 ring-white/50" : "text-xs"}
+            title={
+              paused
+                ? "Agent is paused: no tools can run. Click to resume."
+                : "Pause everything: blocks every tool and cancels work in flight."
+            }
+          >
+            {paused ? "Paused — resume" : "Pause agent"}
+          </Button>
           <Badge tone={connected ? "success" : "warning"} className="text-[11px]">
             <span
               className={`status-dot h-2 w-2 rounded-full ${

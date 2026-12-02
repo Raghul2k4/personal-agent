@@ -759,6 +759,7 @@ async def chat_events(
             set_task_status(connection, task_id, "running", "resumed")
     else:
         task_id = create_task(request.message).id
+    cancellations.start(task_id)
     yield frame(
         {
             "type": "task-started",

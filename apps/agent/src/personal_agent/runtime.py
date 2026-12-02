@@ -87,21 +87,42 @@ class ApprovalBroker:
         future.set_result((approved, scope))
         return True
 
+    def deny_all(self) -> int:
+        """Reject every pending approval (used by the global pause switch)."""
+        count = 0
+        for future in list(self._pending.values()):
+            if future.done():
+                continue
+            future.set_result((False, "once"))
+            count += 1
+        return count
+
 
 class CancellationRegistry:
-    """Tracks task ids the user asked to cancel."""
+    """Tracks running tasks and the task ids the user asked to cancel."""
 
     def __init__(self) -> None:
         self._cancelled: set[str] = set()
+        self._active: set[str] = set()
+
+    def start(self, task_id: str) -> None:
+        self._active.add(task_id)
 
     def cancel(self, task_id: str) -> None:
         self._cancelled.add(task_id)
+
+    def cancel_all(self) -> list[str]:
+        """Cancel every running task; returns the ids that were active."""
+        ids = sorted(self._active)
+        self._cancelled.update(ids)
+        return ids
 
     def is_cancelled(self, task_id: str) -> bool:
         return task_id in self._cancelled
 
     def clear(self, task_id: str) -> None:
         self._cancelled.discard(task_id)
+        self._active.discard(task_id)
 
 
 broker = ApprovalBroker()

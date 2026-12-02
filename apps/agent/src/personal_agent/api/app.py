@@ -117,7 +117,13 @@ from personal_agent.providers.openai_compatible import (
     auth_headers,
 )
 from personal_agent.runtime import broker, cancellations, monitoring
-from personal_agent.security.audit import list_audit, resolve_approval
+from personal_agent.security.audit import (
+    list_audit,
+    record_decision,
+    resolve_approval,
+    verify_chain,
+)
+from personal_agent.security.control import get_control, set_control
 from personal_agent.security.monitoring import METRICS
 from personal_agent.storage.conversations import (
     append_message,
@@ -138,7 +144,10 @@ from personal_agent.voice import local as local_voice
 
 from .config import token_matches
 from .schemas import (
+    AgentControlRecord,
+    AgentControlRequest,
     ApprovalDecisionRequest,
+    AuditVerifyRecord,
     AutomationCreateRequest,
     AutomationRecord,
     AutomationRunRecord,
@@ -1067,6 +1076,47 @@ def create_app() -> FastAPI:
         """Recent tool permission decisions, for the Activity Center."""
         with open_database() as connection:
             return list_audit(connection)
+
+    @app.get("/audit/verify", dependencies=[Depends(verify_token)])
+    def audit_verify() -> AuditVerifyRecord:
+        """Recompute the tamper-evident hash chain over the audit log."""
+        status = verify_chain()
+        return AuditVerifyRecord(
+            ok=status.ok,
+            checked=status.checked,
+            brokenId=status.broken_id,
+            legacy=status.legacy,
+            message=status.message,
+        )
+
+    @app.get("/agent/control", dependencies=[Depends(verify_token)])
+    def agent_control() -> AgentControlRecord:
+        control = get_control()
+        return AgentControlRecord(
+            paused=control.paused, reason=control.reason, updatedAt=control.updated_at
+        )
+
+    @app.post("/agent/control", dependencies=[Depends(verify_token)])
+    def set_agent_control(payload: AgentControlRequest) -> AgentControlRecord:
+        """Global kill switch. Pausing also cancels work in flight."""
+        control = set_control(payload.paused, payload.reason)
+        cancelled = 0
+        denied = 0
+        if payload.paused:
+            cancelled = len(cancellations.cancel_all())
+            denied = broker.deny_all()
+        record_decision(
+            "agent",
+            "admin",
+            "paused" if control.paused else "resumed",
+            detail=(
+                f"reason={control.reason or '-'}; cancelled={cancelled}; "
+                f"approvals_denied={denied}"
+            ),
+        )
+        return AgentControlRecord(
+            paused=control.paused, reason=control.reason, updatedAt=control.updated_at
+        )
 
     @app.post("/approvals/{approval_id}/decide", dependencies=[Depends(verify_token)])
     async def decide_approval(

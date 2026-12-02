@@ -20,8 +20,10 @@ from personal_agent.security.audit import (
     record_decision,
     resolve_approval,
 )
+from personal_agent.security.control import PAUSED_MESSAGE, is_paused
 from personal_agent.security.permissions import (
     ApprovalMemory,
+    PermissionDecision,
     apply_rules,
     decide,
 )
@@ -81,6 +83,16 @@ class ToolRegistry:
         action_class = tool.definition.action_class
         risk = tool.risk_for(parsed)
         resource = tool.resource_for(parsed)
+        if is_paused():
+            record_decision(name, action_class, "paused", detail=PAUSED_MESSAGE)
+            return PreparedCall(
+                name,
+                parsed,
+                tool,
+                PermissionDecision(False, False, PAUSED_MESSAGE),
+                None,
+                risk,
+            )
         granted = bool(
             task_id
             and task_grants.has(task_id, name, action_class, resource)
@@ -120,6 +132,19 @@ class ToolRegistry:
 
         if not prepared.decision.allowed:
             return ToolResult(False, prepared.decision.reason)
+
+        # The user may pause while an approval is on screen; nothing may run
+        # after the switch is flipped, even if it was already approved.
+        if is_paused():
+            if prepared.approval is not None:
+                resolve_approval(prepared.approval.id, "cancelled")
+            record_decision(
+                name,
+                action_class,
+                "paused",
+                detail="agent was paused before execution",
+            )
+            return ToolResult(False, PAUSED_MESSAGE)
 
         if prepared.approval is not None:
             if approval_result is None:

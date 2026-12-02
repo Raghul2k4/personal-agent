@@ -58,6 +58,12 @@ def initialize(path: Path | None = None) -> None:
                     (name,),
                 )
         connection.commit()
+        # Re-chain any audit rows written before hashing existed (or restored
+        # without hashes) so the whole log is verifiable.
+        from personal_agent.security.audit import backfill_chain
+
+        backfill_chain(connection)
+        connection.commit()
 
 
 def rollback_last(path: Path | None = None) -> str | None:

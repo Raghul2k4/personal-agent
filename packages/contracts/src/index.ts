@@ -255,6 +255,20 @@ export interface AutonomyRule {
   note: string;
 }
 
+export interface AgentControlRecord {
+  paused: boolean;
+  reason: string;
+  updatedAt?: string;
+}
+
+export interface AuditVerifyRecord {
+  ok: boolean;
+  checked: number;
+  brokenId?: number | null;
+  legacy: number;
+  message: string;
+}
+
 /** Boundaries the scheduler respects. */
 export interface CompanionSettings {
   checkinsEnabled: boolean;

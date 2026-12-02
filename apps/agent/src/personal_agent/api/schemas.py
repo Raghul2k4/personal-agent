@@ -276,6 +276,25 @@ class AutonomyRuleListRequest(ContractModel):
     rules: list[AutonomyRuleRecord]
 
 
+class AgentControlRecord(ContractModel):
+    paused: bool
+    reason: str = ""
+    updatedAt: str = ""
+
+
+class AgentControlRequest(ContractModel):
+    paused: bool
+    reason: str = ""
+
+
+class AuditVerifyRecord(ContractModel):
+    ok: bool
+    checked: int
+    brokenId: int | None = None
+    legacy: int = 0
+    message: str
+
+
 class LocalModelRecord(ContractModel):
     enabled: bool
     # Empty = omitted by the client; the agent then derives cloud/local from

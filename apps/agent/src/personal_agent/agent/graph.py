@@ -241,6 +241,15 @@ def build_graph(
             and not int(state.get("tools_ok", 0) or 0)
             and exhausted
         ):
+            from personal_agent.security.control import PAUSED_MESSAGE, is_paused
+
+            if is_paused():
+                return {
+                    "attempts": attempts,
+                    "final_reply": (
+                        f"{PAUSED_MESSAGE} Nothing on your PC was changed."
+                    ),
+                }
             said = str(state.get("reply", "")).strip()
             message = NO_TOOL_REPLY
             if said:
