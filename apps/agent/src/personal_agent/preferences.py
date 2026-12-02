@@ -18,7 +18,9 @@ EXCLUDED_KEY = "excluded_paths"
 
 # Free gateway models. Beam is the default text model (reasoning + tool calling);
 # vision stays on the dedicated VL model because Beam is text-only.
-TEXT_MODEL = "reflection/beam-free"
+# `kilo-auto/free` is the gateway's free router. It stays valid as individual
+# free ids churn, which hardcoded ids do not.
+TEXT_MODEL = "kilo-auto/free"
 VISION_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 VISION_ALIASES = {
     "nvidia/nemotron3.5 super vl",
@@ -140,7 +142,18 @@ def save_personality(value: Personality) -> Personality:
 def get_models() -> ModelRouting:
     raw = _read(MODELS_KEY)
     fields = {k: v for k, v in raw.items() if k in ModelRouting.__dataclass_fields__}
+    for key in ("conversation", "planning", "coding"):
+        if key in fields:
+            fields[key] = _repair_text_model(str(fields[key]))
     return ModelRouting(**fields)  # type: ignore[arg-type]
+
+
+def _repair_text_model(value: str) -> str:
+    """Replace a saved model id that no longer exists on the gateway."""
+    cleaned = (value or "").strip()
+    if cleaned.lower() in {"reflection/beam-free", "reflection/beam", ""}:
+        return TEXT_MODEL
+    return cleaned
 
 
 def save_models(value: ModelRouting) -> ModelRouting:
@@ -150,9 +163,9 @@ def save_models(value: ModelRouting) -> ModelRouting:
     }:
         vision = VISION_MODEL
     normalized = ModelRouting(
-        conversation=value.conversation,
-        planning=value.planning,
-        coding=value.coding,
+        conversation=_repair_text_model(value.conversation),
+        planning=_repair_text_model(value.planning),
+        coding=_repair_text_model(value.coding),
         vision=vision,
         allow_paid=value.allow_paid,
     )

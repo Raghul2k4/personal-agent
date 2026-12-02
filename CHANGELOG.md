@@ -26,6 +26,23 @@ All notable changes are recorded here. Format follows
   `succeeded`. The model chose `run_terminal` over the file tools and asked for
   approval on each command — correct but noisier than needed.
 
+### Changed (fewer approvals and a working default model, 2026-12-02)
+
+- **Approval scope "For this task" now means the whole task.** Approving once
+  grants that tool for any later call in the same task instead of re-asking for
+  every distinct argument set (a 4-call job used to prompt 5 times). Scope roots
+  still apply, and the hard floor is unchanged: delete/send/share/admin and
+  destructive/admin risk always ask. Plan approval grants every planned step's
+  tool for the task. Live re-check: one approval, 4 calls, read-back verified.
+- **The default model id was a model that does not exist.** `reflection/beam-free`
+  (checked against the live gateway catalog) is replaced by `kilo-auto/free`, and
+  any already-saved `reflection/beam-free` / `reflection/beam` conversation,
+  planning or coding id is repaired to `kilo-auto/free` on read. The repo's own
+  comment said to prefer the router; individual ids churn.
+- Approval-noise reduction (per-command `run_terminal` grants) is now the
+  implementation of scope=task; next queued items are personas/toolset bundles
+  and Phase 7 check-ins.
+
 ### Added (global kill switch and tamper-evident audit log, 2026-12-02)
 
 - **Pause agent** (`POST /agent/control {paused}` / `GET /agent/control`, or the

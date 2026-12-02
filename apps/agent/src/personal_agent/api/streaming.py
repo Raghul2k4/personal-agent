@@ -541,12 +541,11 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
                 for call in tool_calls:
                     try:
                         tool = registry.get(call.name)
-                        parsed = json.loads(call.arguments)
-                        if not isinstance(parsed, dict):
-                            parsed = {}
-                        resource = tool.resource_for(parsed)
+                        # Approving a plan grants each step's tool for this task
+                        # (scope roots and the hard floor still apply), not just
+                        # the exact arguments shown.
                         task_grants.grant(
-                            new_grant(task_id, call.name, tool.definition.action_class, resource)
+                            new_grant(task_id, call.name, tool.definition.action_class, "*")
                         )
                     except Exception:
                         continue

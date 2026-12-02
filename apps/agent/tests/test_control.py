@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 from personal_agent.api.app import create_app
 from personal_agent.api.config import TOKEN_ENV
 from personal_agent.runtime import ApprovalBroker, CancellationRegistry, registry
+from personal_agent.seamless import new_grant, task_grants
 from personal_agent.security.control import (
     PAUSED_MESSAGE,
     get_control,
@@ -99,6 +101,59 @@ def test_pause_between_approval_and_execution_blocks_the_tool(db: Path) -> None:
     finally:
         set_control(False)
         registry.unregister("fake")
+
+
+def test_task_grant_covers_any_resource_within_scope(db: Path) -> None:
+    """'For this task' stops re-asking for the tool, not just identical args."""
+
+    tool = FakeTool()
+    registry.register(tool)
+    try:
+        task_grants.grant(new_grant("task-1", "fake", "write", "*"))
+        first = registry.prepare("fake", "{}", task_id="task-1")
+        second = registry.prepare("fake", json.dumps({"anything": 1}), task_id="task-1")
+        assert first.approval is None
+        assert second.approval is None
+    finally:
+        registry.unregister("fake")
+        task_grants.revoke("task-1")
+
+
+@pytest.mark.parametrize("action_class", ["delete", "send", "share", "admin"])
+def test_task_grant_cannot_skip_hard_floor_actions(db: Path, action_class: str) -> None:
+    class StrongTool(FakeTool):
+        definition = ToolDefinition(
+            name="strong",
+            description="t",
+            parameters={"type": "object", "properties": {}, "additionalProperties": False},
+            action_class=action_class,
+        )
+
+    tool = StrongTool()
+    registry.register(tool)
+    try:
+        task_grants.grant(new_grant("task-1", "strong", action_class, "*"))
+        prepared = registry.prepare("strong", "{}", task_id="task-1")
+        assert prepared.approval is not None, action_class
+    finally:
+        registry.unregister("strong")
+        task_grants.revoke("task-1")
+
+
+def test_saved_stale_model_id_is_repaired(db: Path) -> None:
+    from personal_agent.preferences import ModelRouting, get_models, save_models
+
+    save_models(
+        ModelRouting(
+            conversation="reflection/beam-free",
+            planning="reflection/beam-free",
+            coding="reflection/beam-free",
+        )
+    )
+    loaded = get_models()
+    assert loaded.conversation == "kilo-auto/free"
+    assert loaded.planning == "kilo-auto/free"
+    assert loaded.coding == "kilo-auto/free"
 
 
 def test_cancellation_registry_cancel_all() -> None:

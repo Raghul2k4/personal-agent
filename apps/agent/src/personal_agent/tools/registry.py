@@ -165,8 +165,12 @@ class ToolRegistry:
             if approved and scope == "always":
                 self.memory.remember(name, action_class, True)
             if approved and scope == "task" and task_id:
-                resource = prepared.tool.resource_for(prepared.args)
-                task_grants.grant(new_grant(task_id, name, action_class, resource))
+                # Task scope means "stop asking for THIS TOOL in THIS TASK",
+                # not just this exact argument set. Scope roots and the hard
+                # floor (delete/send/share/admin, destructive/admin risk) still
+                # apply on every later call, and nothing is remembered beyond
+                # this task.
+                task_grants.grant(new_grant(task_id, name, action_class, "*"))
             if not approved:
                 return ToolResult(False, "user denied the tool call")
 

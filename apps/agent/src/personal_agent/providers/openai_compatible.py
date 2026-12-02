@@ -23,7 +23,7 @@ from personal_agent.providers.base import Message, ProviderError, StreamChunk, T
 BASE_URL_ENV = "OPENAI_BASE_URL"
 MODEL_ENV = "AGENT_MODEL"
 DEFAULT_BASE_URL = "https://ai-gateway.kilo.ai/api/v1"
-DEFAULT_MODEL = "reflection/beam-free"
+DEFAULT_MODEL = "kilo-auto/free"
 RATE_LIMIT_RETRIES = 4
 
 

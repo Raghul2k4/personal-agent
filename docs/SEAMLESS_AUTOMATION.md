@@ -336,6 +336,7 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-12-01 | User autonomy rules added | Open Dot-style rules persisted via `/settings/autonomy-rules`, applied in the registry before approval; 261 tests pass |
 | 2026-12-01 | Plan-and-apply adopted | Live: one approval for a 2-step plan, `approval-resolved: true`, task succeeded; 261 tests pass |
 | 2026-12-01 | Files, honest verify, cloud fix | Added `file_operations` / `list_directory`; action turns with no tool now fail instead of "Verified"; cloud mode no longer rewritten to local. Live seamless run: one approval, folder + file created in Downloads with the requested text, cleaned up |
+| 2026-12-02 | Approval noise reduction + stale model fix | scope=task grants the tool for the task (hard floor intact); live re-check halved approvals to 1 for a 4-call job; default model was nonexistent `reflection/beam-free`, now `kilo-auto/free`, saved stale ids repaired; 310 tests pass |
 | 2026-12-02 | Kill switch + tamper-evident audit | Live: paused turn ran no tool and created nothing; resume restored; audit chain 409 verified; forged row in SQLite detected at id, restore re-verified; 304 tests pass |
 
 Update this table every time a slice lands. A row should name the command run and
