@@ -268,9 +268,17 @@ def create_app() -> FastAPI:
     async def lifespan(_app: FastAPI):
         engine.approval_handler = automation_default_approval_handler
         await engine.start()
+        from personal_agent.companion import checkin_loop
+
+        checkin_task = asyncio.create_task(checkin_loop())
         try:
             yield
         finally:
+            checkin_task.cancel()
+            try:
+                await checkin_task
+            except asyncio.CancelledError:
+                pass
             await engine.stop()
 
     app = FastAPI(

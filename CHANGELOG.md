@@ -26,6 +26,17 @@ All notable changes are recorded here. Format follows
   `succeeded`. The model chose `run_terminal` over the file tools and asked for
   approval on each command — correct but noisier than needed.
 
+### Added (Phase 7 companion check-ins, 2026-12-02)
+
+- `CompanionSettings.checkins_enabled` etc. now have an engine. `companion.py`
+  starts with the app, ticks every 30s, and when check-ins are on and due
+  (`checkin_minutes`, 15..1440) makes ONE model turn with NO tools, stores a
+  `checkin` notification, optionally shows a desktop toast
+  (`proactive_notifications`), uses `checkin_prompt`, never fires while the
+  agent is paused, marks time before calling the model so a failing provider
+  can't hot-loop, and reports honestly if the model can't be reached. Chat and
+  all tool execution are unaffected; nothing on the PC is changed by a check-in.
+
 ### Changed (fewer approvals and a working default model, 2026-12-02)
 
 - **Approval scope "For this task" now means the whole task.** Approving once
