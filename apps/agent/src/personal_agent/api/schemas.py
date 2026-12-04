@@ -364,6 +364,47 @@ class ActivePersonaRequest(ContractModel):
     persona_id: str | None = None
 
 
+class ClarifyingQuestionRecord(ContractModel):
+    id: str
+    question: str
+    why: str = ""
+    suggestedAnswers: list[str] = Field(default_factory=list)
+    allowFreeform: bool = True
+    skippable: bool = True
+
+
+class ClarifyResultRecord(ContractModel):
+    questions: list[ClarifyingQuestionRecord]
+    notes: str = ""
+    honestFallback: bool = False
+
+
+class PromptImproverRequest(ContractModel):
+    prompt: str
+
+
+class AnsweredQuestion(ContractModel):
+    questionId: str = ""
+    question: str = ""
+    answer: str = ""
+
+
+class PromptImproveRequest(ContractModel):
+    prompt: str
+    answers: list[AnsweredQuestion] = Field(default_factory=list)
+
+
+class ImprovedPromptRecord(ContractModel):
+    original: str
+    improvedPrompt: str
+    assumptions: list[str] = Field(default_factory=list)
+    openQuestions: list[str] = Field(default_factory=list)
+    changes: list[str] = Field(default_factory=list)
+    preserved: list[str] = Field(default_factory=list)
+    answered: list[AnsweredQuestion] = Field(default_factory=list)
+    honestFallback: bool = False
+
+
 class ModelRoutingRecord(ContractModel):
     conversation: str
     planning: str

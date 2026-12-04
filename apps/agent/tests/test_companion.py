@@ -133,6 +133,7 @@ def test_daily_briefing_uses_only_real_facts_and_no_tools(
 ) -> None:
     today = companion_mod._now().date().isoformat()
 
+    monkeypatch.setenv("AGENT_CALENDAR_PROVIDER", "local")
     with open_database() as connection:
         create_task("finish the report")
         connection.execute(

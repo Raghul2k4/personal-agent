@@ -153,6 +153,7 @@ from .schemas import (
     ActivePersonaRequest,
     AgentControlRecord,
     AgentControlRequest,
+    AnsweredQuestion,
     ApprovalDecisionRequest,
     AuditVerifyRecord,
     AutomationCreateRequest,
@@ -166,6 +167,8 @@ from .schemas import (
     CalendarModeRequest,
     ChatRequest,
     ChatResponse,
+    ClarifyingQuestionRecord,
+    ClarifyResultRecord,
     CompanionSettingsRecord,
     ConversationContext,
     ConversationSummary,
@@ -175,6 +178,7 @@ from .schemas import (
     GoogleConnectorStatus,
     GoogleConnectRequest,
     GoogleConnectResponse,
+    ImprovedPromptRecord,
     KiloKeyRequest,
     LocalModelRecord,
     ManageSleepReport,
@@ -200,6 +204,8 @@ from .schemas import (
     PersonaBundleRecord,
     PersonaListRequest,
     PersonalityRecord,
+    PromptImproveRequest,
+    PromptImproverRequest,
     RootsSettingsRecord,
     SchedulingRecord,
     SettingsRecord,
@@ -1149,6 +1155,57 @@ def create_app() -> FastAPI:
         control = get_control()
         return AgentControlRecord(
             paused=control.paused, reason=control.reason, updatedAt=control.updated_at
+        )
+
+    @app.post("/prompt-improver/questions", dependencies=[Depends(verify_token)])
+    async def prompt_improver_questions(
+        payload: PromptImproverRequest,
+    ) -> ClarifyResultRecord:
+        """Ask up to 5 optional, suggested-answer clarifying questions."""
+        from personal_agent.prompt_improver import clarifying_questions
+
+        result = await clarifying_questions(payload.prompt)
+        return ClarifyResultRecord(
+            questions=[
+                ClarifyingQuestionRecord(
+                    id=q.id,
+                    question=q.question,
+                    why=q.why,
+                    suggestedAnswers=q.suggested_answers,
+                    allowFreeform=q.allow_freeform,
+                    skippable=q.skippable,
+                )
+                for q in result.questions
+            ],
+            notes=result.notes,
+            honestFallback=result.honest_fallback,
+        )
+
+    @app.post("/prompt-improver/improve", dependencies=[Depends(verify_token)])
+    async def prompt_improver_improve(
+        payload: PromptImproveRequest,
+    ) -> ImprovedPromptRecord:
+        """Rewrite a rough prompt into a detailed, faithful prompt."""
+        from personal_agent.prompt_improver import improve_prompt
+
+        result = await improve_prompt(
+            payload.prompt,
+            [
+                {"question": a.question, "answer": a.answer}
+                for a in payload.answers
+            ],
+        )
+        return ImprovedPromptRecord(
+            original=result.original,
+            improvedPrompt=result.improved_prompt,
+            assumptions=result.assumptions,
+            openQuestions=result.open_questions,
+            changes=result.changes,
+            preserved=result.preserved,
+            answered=[
+                AnsweredQuestion(question=q, answer=a) for q, a in result.answered
+            ],
+            honestFallback=result.honest_fallback,
         )
 
     @app.post("/companion/briefing", dependencies=[Depends(verify_token)])
