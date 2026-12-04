@@ -5,6 +5,28 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Changed (system prompt is generated from the live install, 2026-12-04)
+
+- The hand-written "Your toolbox" list is gone. Every turn now appends a
+  capability manifest built from the live tool registry: each enabled tool with
+  its permission class and one-line description (including MCP tools), marking
+  any tool trimmed from this request's schema. Remote claims like "convert
+  documents" or "download files" that no tool implemented can no longer drift
+  back into the prompt.
+- The same manifest states the models actually in force: conversation,
+  planning and coding per runtime, the `screen_capture` vision model, STT
+  (faster-whisper, installed or not), TTS engine (Piper or Windows SAPI), the
+  local endpoint, and whether paid models are allowed. Local vision is labelled
+  as configured-but-unwired because `screen_capture` always uses the gateway.
+- New "Eligibility and approvals" section states the action-class rules in the
+  prompt itself: read runs, write/execute may ask, and delete/send/share/admin
+  always ask with no grant or rule able to waive it.
+- `tests/test_capabilities.py` covers class labels, trimmed markers, the
+  no-tools case, and the models/speech lines.
+- The per-request tool cap rose from 24 to 40 so the whole built-in catalogue
+  (~30 tools) reaches the model; trimming now only engages with large MCP
+  catalogues, and the manifest still names anything that was trimmed.
+
 ### Added (prompt improver, 2026-12-04)
 
 - `POST /prompt-improver/questions` and `POST /prompt-improver/improve`: two

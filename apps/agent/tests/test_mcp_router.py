@@ -48,7 +48,10 @@ def test_capability_question_still_exposes_full_catalog() -> None:
 
 
 def test_trimming_keeps_one_tool_per_capability_family() -> None:
-    definitions = [_definition(f"tool_{index}") for index in range(30)]
+    definitions = [
+        _definition(f"tool_{index}")
+        for index in range(DEFAULT_MAX_TOOLS - 6)
+    ]
     definitions += [
         _definition("open_url", "Open a website"),
         _definition("run_terminal", "Run PowerShell"),

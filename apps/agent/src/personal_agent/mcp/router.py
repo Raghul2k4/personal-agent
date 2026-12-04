@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import re
 
-DEFAULT_MAX_TOOLS = 24
+# The built-in catalogue is ~30 tools and should reach the model whole, so the
+# cap only engages once MCP servers push the list genuinely large.
+DEFAULT_MAX_TOOLS = 40
 
 # Desktop control is the app's core job, so these are always offered even when
 # the catalog is trimmed. Without this the model loses ui_automation or

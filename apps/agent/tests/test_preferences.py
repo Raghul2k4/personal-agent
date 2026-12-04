@@ -65,8 +65,12 @@ def test_prompt_is_capability_general_not_app_specific() -> None:
     prompt = system_prompt().lower()
     for brand in ("notepad", "whatsapp", "spotify", "youtube", "gmail", "discord"):
         assert brand not in prompt
-    assert "categories, not a fixed script" in prompt
-    assert "exhaustive catalogue" in prompt
+    assert "generated from this install" in prompt
+    assert "only source of truth" in prompt
+    # Capabilities come from the live manifest, so the prompt must not hardcode
+    # a feature list that no tool implements.
+    assert "download files" not in prompt
+    assert "convert;" not in prompt
 
 
 def test_companion_settings_roundtrip_and_bounds(tmp_path: Path) -> None:

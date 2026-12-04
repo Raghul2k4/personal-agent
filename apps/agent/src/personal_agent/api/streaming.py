@@ -10,6 +10,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 
 from personal_agent.agent.graph import run_graph
+from personal_agent.capabilities import action_classes, capability_manifest
 from personal_agent.mcp.router import select_tools
 from personal_agent.memory.extract import extract_memories
 from personal_agent.memory.store import save_memory, search_memories
@@ -317,7 +318,22 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             }
         )
     routing = get_models()
-    system_parts: list[str] = [system_prompt()]
+    enabled_tools = _toolset_definitions()
+    selected_tools = select_tools(message, enabled_tools)
+    offered = {
+        str(item.get("function", {}).get("name", ""))
+        for item in selected_tools
+        if isinstance(item.get("function"), dict)
+    }
+    classes = action_classes(
+        enabled_tools,
+        {name: registry.get(name).definition.action_class for name in registry.names()},
+    )
+    system_parts: list[str] = [
+        system_prompt(),
+        "",
+        capability_manifest(enabled_tools, offered, classes),
+    ]
     recalled = search_memories(message, limit=3)
     if recalled:
         system_parts.append(
@@ -447,7 +463,6 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
         messages.append(Message(role="user", content=message[:MAX_CONTEXT_CHARS]))
     emit(_end_step(task_id, prepare_id, "Prepare request", "succeeded"))
 
-    selected_tools = select_tools(message, _toolset_definitions())
     last_tool_output = ""
     wants_action = action_requested
     nudged = False

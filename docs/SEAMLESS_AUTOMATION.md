@@ -340,6 +340,7 @@ scratch-window probes that confirmed focused ASCII/Unicode typing and clicks.
 | 2026-12-02 | Kill switch + tamper-evident audit | Live: paused turn ran no tool and created nothing; resume restored; audit chain 409 verified; forged row in SQLite detected at id, restore re-verified; 304 tests pass |
 | 2026-12-04 | Honest daily briefing | `POST /companion/briefing` uses only real calendar/task/memory facts, one no-tool turn, raw-facts fallback when the model is down, per-day dedupe, never while paused; 323 tests pass |
 | 2026-12-04 | Prompt improver + panel | Live `/prompt-improver/questions` and `/improve`; live browser flow: question → free-form answer → editable rewrite → Copy shows "Copied"; `preserved` filtered to the user's words, dropped answers appended verbatim, no invented methods; 335 tests pass, Ruff/typecheck/lint/cargo check clean |
+| 2026-12-04 | Generated capability manifest | System prompt now appends the live tool list (name, action class, trimmed marker) and the models for conversation/planning/coding, vision, STT and TTS. Live cloud-model answer reproduced the manifest exactly, including `screen_capture` vision model and `faster-whisper`/`windows-sapi`; 345 tests pass, Ruff clean |
 
 Update this table every time a slice lands. A row should name the command run and
 the exact result — never just "done".

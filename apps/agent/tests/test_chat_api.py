@@ -622,6 +622,36 @@ def test_prompt_lists_allowed_file_roots(
     assert any(str(root) in content for content in contents)
 
 
+def test_system_message_includes_generated_capability_manifest(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The model must be told the real tools and models, not a hardcoded list."""
+    captured: list[object] = []
+
+    class RecordingProvider:
+        async def stream(self, messages: object, tools: object = None) -> object:
+            captured.extend(list(messages))  # type: ignore[arg-type]
+            yield StreamChunk(text="ok")
+
+    monkeypatch.setattr(
+        "personal_agent.api.streaming.get_provider", lambda **kw: RecordingProvider()
+    )
+
+    with client.stream(
+        "POST", "/chat/stream", headers=_auth(), json={"message": "hello"}
+    ) as response:
+        list(response.iter_lines())
+
+    system = next(
+        content
+        for content in (getattr(item, "content", "") for item in captured)
+        if "## Tools enabled for you" in content
+    )
+    assert "`run_terminal` [execute]" in system
+    assert "## Models and speech configured now" in system
+    assert "speech output (TTS)" in system
+
+
 def test_action_request_without_any_tool_fails_honestly(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
