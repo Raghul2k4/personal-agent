@@ -1,4 +1,4 @@
-"""Phase 7 companion check-ins."""
+"""Phase 7 companion check-ins + honest daily briefing."""
 
 from __future__ import annotations
 
@@ -7,11 +7,13 @@ from pathlib import Path
 
 import pytest
 
+import personal_agent.companion as companion_mod
 from personal_agent import companion
 from personal_agent.automation.store import list_notifications
 from personal_agent.preferences import CompanionSettings, save_companion
 from personal_agent.security.control import set_control
-from personal_agent.storage.database import initialize
+from personal_agent.storage.database import initialize, open_database
+from personal_agent.storage.tasks import create_task
 
 
 @pytest.fixture()
@@ -121,3 +123,78 @@ def test_proactive_toast_when_enabled(db: Path, monkeypatch: pytest.MonkeyPatch)
     _enable(proactive_notifications=True)
     asyncio.run(companion.run_checkin_once())
     assert len(toasts) == 1
+
+
+# ---- daily briefing -------------------------------------------------------
+
+
+def test_daily_briefing_uses_only_real_facts_and_no_tools(
+    db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    today = companion_mod._now().date().isoformat()
+
+    with open_database() as connection:
+        create_task("finish the report")
+        connection.execute(
+            "INSERT INTO calendar_events(id, title, start_at, end_at, source, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                "e1",
+                "Team sync",
+                today + "T09:00",
+                today + "T09:30",
+                "local",
+                "2026-12-02T00:00:00+00:00",
+            ),
+        )
+        connection.commit()
+
+    captured: list[str] = []
+
+    async def fake_prompt(prompt: str) -> str:
+        captured.append(prompt)
+        return "- Team sync 09:00\n- finish the report"
+
+    monkeypatch.setattr(companion_mod, "run_prompt", fake_prompt)
+    monkeypatch.setattr(companion_mod, "_os_notify", lambda *a: None)
+    monkeypatch.setattr(companion_mod, "_recent_memory", lambda *a, **k: [])
+    monkeypatch.setattr(
+        companion_mod, "get_companion", lambda: CompanionSettings(proactive_notifications=False)
+    )
+
+    notification = asyncio.run(companion_mod.run_briefing_once())
+    assert notification is not None
+    assert notification.kind == companion_mod.BRIEFING_KIND
+    assert any(n.kind == companion_mod.BRIEFING_KIND for n in list_notifications())
+
+    # The model only ever sees facts we gathered; no tools are passed.
+    assert len(captured) == 1
+    assert "Team sync" in captured[0]
+    assert "finish the report" in captured[0]
+    assert "Never invent" in captured[0]
+
+
+def test_daily_briefing_is_honest_when_model_fails(
+    db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(prompt: str) -> str:
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(companion_mod, "run_prompt", broken)
+    monkeypatch.setattr(companion_mod, "_os_notify", lambda *a: None)
+    monkeypatch.setattr(companion_mod, "_today_events", lambda *a, **k: [])
+    monkeypatch.setattr(companion_mod, "_open_tasks", lambda: [])
+    monkeypatch.setattr(companion_mod, "_recent_memory", lambda *a, **k: [])
+
+    notification = asyncio.run(companion_mod.run_briefing_once())
+    assert notification is not None
+    assert "couldn't reach the model" in notification.body
+    assert "TODAY SCHEDULE: none" in notification.body
+
+
+def test_daily_briefing_blocked_while_paused(db: Path) -> None:
+    set_control(True, "test")
+    try:
+        assert asyncio.run(companion_mod.run_briefing_once()) is None
+    finally:
+        set_control(False)

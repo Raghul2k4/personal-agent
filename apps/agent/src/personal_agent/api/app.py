@@ -1151,6 +1151,16 @@ def create_app() -> FastAPI:
             paused=control.paused, reason=control.reason, updatedAt=control.updated_at
         )
 
+    @app.post("/companion/briefing", dependencies=[Depends(verify_token)])
+    async def companion_briefing() -> NotificationRecord | None:
+        """Build one honest daily briefing (no tools) and store it."""
+        from personal_agent.companion import run_briefing_once
+
+        notification = await run_briefing_once()
+        if notification is None:
+            return None
+        return NotificationRecord(**vars(notification))
+
     @app.post("/agent/control", dependencies=[Depends(verify_token)])
     def set_agent_control(payload: AgentControlRequest) -> AgentControlRecord:
         """Global kill switch. Pausing also cancels work in flight."""

@@ -95,6 +95,106 @@ async def run_checkin_once() -> Notification | None:
     return notification
 
 
+# ---------------------------------------------------------------------------
+# Daily companion briefing (honest, no tools)
+# ---------------------------------------------------------------------------
+
+BRIEFING_KIND = "briefing"
+BRIEFING_TITLE = "Daily briefing"
+
+BRIEFING_PROMPT = (
+    "You are my companion writing a short daily briefing. Use ONLY the facts "
+    "in the sections below. Never invent events, tasks, memories, times, or "
+    "numbers. If a section says 'unavailable' or 'none', say nothing about it. "
+    "Reply in at most 6 short bullets, no preamble. Include: today's schedule, "
+    "what is still open, then 1-3 gentle suggestions for my day. Suggestions "
+    "are suggestions, not actions; do not claim to have done anything."
+)
+
+
+def _today_events(now: datetime) -> list[str]:
+    from personal_agent.calendar.providers import calendar_provider
+
+    today = now.date().isoformat()
+    lines: list[str] = []
+    for event in calendar_provider().list_events():
+        start = event.start_at or ""
+        if start[:10] != today:
+            continue
+        when = start[11:16] if len(start) >= 16 else ""
+        end = (event.end_at or "")
+        span = f"-{end[11:16]}" if len(end) >= 16 and end[11:16] else ""
+        lines.append(f"{when}{span} {event.title}".strip())
+    return lines
+
+
+def _open_tasks() -> list[str]:
+    from personal_agent.storage.database import open_database
+    from personal_agent.storage.tasks import list_tasks
+
+    with open_database() as connection:
+        tasks = list_tasks(connection, limit=50)
+    closed = {"succeeded", "failed", "cancelled"}
+    return [t.description[:120] for t in tasks if t.status not in closed]
+
+
+def _recent_memory(limit: int = 6) -> list[str]:
+    from personal_agent.memory.store import list_memories
+
+    return [m.content[:160] for m in list_memories(limit=limit)]
+
+
+def _section(title: str, items: list[str], *, unavailable: bool = False) -> str:
+    if unavailable:
+        return f"{title}: unavailable"
+    if not items:
+        return f"{title}: none"
+    return title + ":\n" + "\n".join(f"- {item}" for item in items)
+
+
+async def run_briefing_once() -> Notification | None:
+    """One honest, no-tool daily briefing notification; None if paused."""
+    if is_paused():
+        return None
+
+    sections: list[str] = []
+
+    try:
+        schedule = _today_events(_now())
+        sections.append(_section("TODAY SCHEDULE", schedule))
+    except Exception:
+        sections.append(_section("TODAY SCHEDULE", [], unavailable=True))
+
+    try:
+        sections.append(_section("OPEN TASKS", _open_tasks()))
+    except Exception:
+        sections.append(_section("OPEN TASKS", [], unavailable=True))
+
+    try:
+        sections.append(_section("RECENT MEMORY", _recent_memory()))
+    except Exception:
+        sections.append(_section("RECENT MEMORY", [], unavailable=True))
+
+    facts = "\n\n".join(sections)
+    try:
+        body = (await run_prompt(f"{BRIEFING_PROMPT}\n\n{facts}")).strip()
+        if not body:
+            body = facts
+    except Exception:
+        body = "Briefing couldn't reach the model; raw facts:\n\n" + facts
+
+    notification = add_notification(
+        BRIEFING_KIND,
+        BRIEFING_TITLE,
+        body[:1500],
+        dedupe_key=f"briefing:{_now().date().isoformat()}",
+    )
+    companion = get_companion()
+    if companion.proactive_notifications:
+        _os_notify(BRIEFING_TITLE, notification.body)
+    return notification
+
+
 async def checkin_loop(tick_seconds: float = TICK_SECONDS) -> None:
     while True:
         try:
