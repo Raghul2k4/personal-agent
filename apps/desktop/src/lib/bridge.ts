@@ -12,6 +12,9 @@ import type {
   AgentControlRecord,
   AgentSettings,
   AvailableModel,
+  AnsweredQuestion,
+  ClarifyResult,
+  ImprovedPrompt,
   LocalModelSettings,
   ModelActionResult,
   ModelCatalogItem,
@@ -154,6 +157,16 @@ async function bridge<T>(
       return http<T>("/agent/control", {
         method: "POST",
         body: JSON.stringify({ paused: args.paused, reason: args.reason ?? "" }),
+      });
+    case "prompt_improver_questions":
+      return http<T>("/prompt-improver/questions", {
+        method: "POST",
+        body: JSON.stringify({ prompt: args.prompt }),
+      });
+    case "prompt_improver_improve":
+      return http<T>("/prompt-improver/improve", {
+        method: "POST",
+        body: JSON.stringify({ prompt: args.prompt, answers: args.answers ?? [] }),
       });
     case "get_local_model":
       return http<T>("/settings/local-model");
@@ -522,6 +535,19 @@ export function setAgentControl(
   reason?: string,
 ): Promise<AgentControlRecord> {
   return bridge<AgentControlRecord>("set_agent_control", { paused, reason });
+}
+
+/** Optional, skippable questions that would make a rough prompt clearer. */
+export function promptClarifyingQuestions(prompt: string): Promise<ClarifyResult> {
+  return bridge<ClarifyResult>("prompt_improver_questions", { prompt });
+}
+
+/** Rewrite a rough prompt faithfully. No tools run; nothing is invented. */
+export function promptImprove(
+  prompt: string,
+  answers: AnsweredQuestion[],
+): Promise<ImprovedPrompt> {
+  return bridge<ImprovedPrompt>("prompt_improver_improve", { prompt, answers });
 }
 
 export function getVoiceStatus(): Promise<VoiceStatus> {

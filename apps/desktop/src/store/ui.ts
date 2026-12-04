@@ -3,6 +3,7 @@ import { create } from "zustand";
 export type Mode = "companion" | "operator";
 export type Panel =
   | "activity"
+  | "prompt"
   | "connectors"
   | "memory"
   | "system"

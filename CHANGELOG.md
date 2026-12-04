@@ -5,6 +5,29 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (prompt improver, 2026-12-04)
+
+- `POST /prompt-improver/questions` and `POST /prompt-improver/improve`: two
+  no-tool model turns. Questions are optional and skippable, carry up to four
+  *suggested* answers (never facts about the user), and always allow free-form
+  text. The rewrite keeps the original text, lists assumptions, uses
+  `[FILL IN: …]` for unknowns, and falls back to the unchanged original when
+  the model cannot be reached. `questionId` now round-trips with answers.
+- Deterministic fidelity guards, not just prompt advice: `preserved` entries
+  are kept only when they occur verbatim in the user's own words, and any
+  answer the rewrite dropped is appended verbatim under "Requirements from
+  your answers". The prompt also forbids inventing methods the user did not
+  ask for (e.g. turning "clean my downloads" into "delete files").
+- Desktop "Prompt improver" panel: paste → optional questions (suggested
+  chips, free-form, skip) → editable improved prompt with Copy, plus
+  changed/kept/assumptions/open lists and the original always visible.
+- Copy uses `tauri-plugin-clipboard-manager` (declared
+  `clipboard-manager:allow-write-text`) with web fallbacks. Live in the browser
+  preview: a real click flips the button to "Copied"; the Tauri plugin path is
+  compiled but needs a manual click in the desktop window.
+- Verified: live `/prompt-improver/*` calls, live panel flow in the browser,
+  335 tests pass, `ruff`/typecheck/lint/`cargo check` clean.
+
 ### Fixed (cloud mode was silently rewritten to local, 2026-12-01)
 
 - Root cause of "I ask it to do something and it tells me to do it myself": while

@@ -46,7 +46,7 @@ answer freely or skip. Do not invent facts about the user. Return ONLY JSON:
       "skippable": true
     }
   ],
-  "notes": "one short honest note or empty string"
+  "notes": "short neutral note about ambiguity, or empty; never assert user intent"
 }
 
 ROUGH INSTRUCTION:
@@ -59,11 +59,17 @@ detailed, well-structured prompt for an AI assistant. Rules:
   user provided, including their own answers to clarifying questions.
 - Use their wording where possible; do not add facts, do not invent context,
   identity, audience, tools, or requirements.
+- Never add a method, tool, or verb the user did not ask for. If the instruction
+  is vague about how (for example what "clean" should do), keep the prompt
+  faithful, insert `[FILL IN: ...]`, and list it in "open_questions".
 - Turn implied but unstated requirements into explicit ones only when safe;
   list those in "assumptions".
 - Where a detail is required but unknown, insert `[FILL IN: ...]` and list it
   in "open_questions".
 - Keep any safety/approval constraints; never weaken them.
+- A requirement the user stated must still be visible in the rewrite; keep the
+  user's sentence verbatim when paraphrasing would risk losing it.
+- Only list in "preserved" phrases that appear verbatim in the user's text.
 Return ONLY JSON:
 
 {
@@ -71,7 +77,7 @@ Return ONLY JSON:
   "assumptions": ["..."],
   "open_questions": ["..."],
   "changes": ["what you changed and why"],
-  "preserved": ["facts/constraints kept verbatim"]
+  "preserved": ["exact phrases copied from the user's own text"]
 }
 
 USER INSTRUCTION:
@@ -96,6 +102,13 @@ class ClarifyResult:
 
 
 @dataclass(frozen=True)
+class AnswerRecord:
+    question_id: str
+    question: str
+    answer: str
+
+
+@dataclass(frozen=True)
 class ImprovedPrompt:
     original: str
     improved_prompt: str
@@ -103,7 +116,7 @@ class ImprovedPrompt:
     open_questions: list[str] = field(default_factory=list)
     changes: list[str] = field(default_factory=list)
     preserved: list[str] = field(default_factory=list)
-    answered: list[tuple[str, str]] = field(default_factory=list)
+    answered: list[AnswerRecord] = field(default_factory=list)
     honest_fallback: bool = False
 
 
@@ -129,6 +142,45 @@ def _str_list(value: object) -> list[str]:
     if isinstance(value, list):
         return [str(item).strip() for item in value if str(item).strip()]
     return []
+
+
+def _grounded(items: list[str], source: str) -> list[str]:
+    """Keep only entries that literally occur in the user's own words.
+
+    The model is asked to copy phrases verbatim; this deterministic filter
+    guarantees it. Paraphrased (possibly invented) entries are dropped, so the
+    panel never claims something was preserved when it was not.
+    """
+    haystack = " ".join(source.lower().split())
+    kept: list[str] = []
+    for item in items:
+        needle = " ".join(item.lower().split())
+        if needle and needle in haystack:
+            kept.append(item)
+    return kept
+
+
+def _enforce_answers(
+    improved: str, answers: list[AnswerRecord]
+) -> tuple[str, list[str]]:
+    """Guarantee the user's own answers survive the rewrite.
+
+    Models sometimes drop a constraint during rewriting. Anything the user
+    answered that is not literally present in the rewrite is appended verbatim
+    under an explicit requirements section; the user can still edit it.
+    """
+    haystack = " ".join(improved.lower().split())
+    missing = [
+        answer.answer
+        for answer in answers
+        if " ".join(answer.answer.lower().split()) not in haystack
+    ]
+    if not missing:
+        return improved, []
+    block = "\n\nRequirements from your answers (kept verbatim):\n" + "\n".join(
+        f"- {item}" for item in missing
+    )
+    return improved.rstrip() + block, missing
 
 
 async def _model_json(instructions: str, body: str) -> dict[str, object] | None:
@@ -194,20 +246,27 @@ async def improve_prompt(
 ) -> ImprovedPrompt:
     """Rewrite the instruction into a detailed, faithful prompt."""
     original = (original or "").strip()
-    cleaned: list[tuple[str, str]] = []
+    cleaned: list[AnswerRecord] = []
     for answer in answers or []:
         question = str(answer.get("question", "")).strip()
         value = str(answer.get("answer", "")).strip()
         if question and value:
-            cleaned.append((question, value))
+            cleaned.append(
+                AnswerRecord(
+                    question_id=str(answer.get("questionId", "")).strip(),
+                    question=question,
+                    answer=value,
+                )
+            )
 
     context = original
     if cleaned:
-        qa = "\n".join(f"Q: {q}\nA: {a}" for q, a in cleaned)
+        qa = "\n".join(f"Q: {a.question}\nA: {a.answer}" for a in cleaned)
         context = (
             f"{original}\n\nClarifying answers the user chose "
             f"(optional; honor them, do not invent beyond them):\n{qa}"
         )
+    grounding = original + "\n" + "\n".join(a.answer for a in cleaned)
 
     honest_fallback = False
     try:
@@ -226,7 +285,9 @@ async def improve_prompt(
         assumptions = _str_list(payload.get("assumptions"))
         open_questions = _str_list(payload.get("open_questions"))
         changes = _str_list(payload.get("changes"))
-        preserved = _str_list(payload.get("preserved"))
+        preserved = _grounded(_str_list(payload.get("preserved")), grounding)
+        improved, forced = _enforce_answers(improved, cleaned)
+        preserved.extend(item for item in forced if item not in preserved)
 
     return ImprovedPrompt(
         original=original,

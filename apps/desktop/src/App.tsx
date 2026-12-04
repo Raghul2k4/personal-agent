@@ -13,6 +13,7 @@ import {
   Search,
   Settings2,
   Smartphone,
+  Sparkles,
   Workflow,
   X,
   type LucideIcon,
@@ -34,6 +35,7 @@ import { ChatPanel } from "@/features/chat/ChatPanel";
 import { McpPanel } from "@/features/mcp/McpPanel";
 import { MemoryPanel } from "@/features/memory/MemoryPanel";
 import { MobilePanel } from "@/features/mobile/MobilePanel";
+import { PromptImproverPanel } from "@/features/prompt/PromptImproverPanel";
 import { SettingsPanel } from "@/features/settings/SettingsPanel";
 import { SystemPanel } from "@/features/system/SystemPanel";
 import {
@@ -60,6 +62,7 @@ const PANEL_GROUPS: { label: string; items: PanelItem[] }[] = [
     label: "Workspace",
     items: [
       { id: "activity", label: "Activity", icon: Activity, hint: "What the agent is doing" },
+      { id: "prompt", label: "Prompt improver", icon: Sparkles, hint: "Turn rough ideas into detail" },
       { id: "memory", label: "Memory", icon: BrainCircuit, hint: "What it remembers" },
       { id: "system", label: "System", icon: MonitorCog, hint: "This computer" },
     ],
@@ -464,6 +467,8 @@ export default function App() {
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 {activePanel.id === "activity" ? (
                   <ActivityCenter />
+                ) : activePanel.id === "prompt" ? (
+                  <PromptImproverPanel />
                 ) : activePanel.id === "connectors" ? (
                   <ConnectorsPanel />
                 ) : activePanel.id === "memory" ? (

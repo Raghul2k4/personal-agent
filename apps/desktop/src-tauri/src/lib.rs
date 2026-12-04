@@ -1310,6 +1310,100 @@ async fn set_agent_control(paused: bool, reason: Option<String>) -> Result<Agent
     set_agent_control_impl(paused, reason).await
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClarifyingQuestionWire {
+    pub id: String,
+    pub question: String,
+    #[serde(default)]
+    pub why: String,
+    #[serde(default)]
+    pub suggested_answers: Vec<String>,
+    #[serde(default = "default_true")]
+    pub allow_freeform: bool,
+    #[serde(default = "default_true")]
+    pub skippable: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClarifyResultWire {
+    #[serde(default)]
+    pub questions: Vec<ClarifyingQuestionWire>,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub honest_fallback: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnsweredQuestionWire {
+    #[serde(default)]
+    pub question_id: String,
+    #[serde(default)]
+    pub question: String,
+    #[serde(default)]
+    pub answer: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImprovedPromptWire {
+    pub original: String,
+    pub improved_prompt: String,
+    #[serde(default)]
+    pub assumptions: Vec<String>,
+    #[serde(default)]
+    pub open_questions: Vec<String>,
+    #[serde(default)]
+    pub changes: Vec<String>,
+    #[serde(default)]
+    pub preserved: Vec<String>,
+    #[serde(default)]
+    pub answered: Vec<AnsweredQuestionWire>,
+    #[serde(default)]
+    pub honest_fallback: bool,
+}
+
+pub async fn prompt_improver_questions_impl(prompt: String) -> Result<ClarifyResultWire, String> {
+    api_request::<ClarifyResultWire>(
+        reqwest::Method::POST,
+        "/prompt-improver/questions",
+        Some(serde_json::json!({ "prompt": prompt })),
+    )
+    .await
+}
+
+pub async fn prompt_improver_improve_impl(
+    prompt: String,
+    answers: Vec<AnsweredQuestionWire>,
+) -> Result<ImprovedPromptWire, String> {
+    api_request::<ImprovedPromptWire>(
+        reqwest::Method::POST,
+        "/prompt-improver/improve",
+        Some(serde_json::json!({ "prompt": prompt, "answers": answers })),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn prompt_improver_questions(prompt: String) -> Result<ClarifyResultWire, String> {
+    prompt_improver_questions_impl(prompt).await
+}
+
+#[tauri::command]
+async fn prompt_improver_improve(
+    prompt: String,
+    answers: Vec<AnsweredQuestionWire>,
+) -> Result<ImprovedPromptWire, String> {
+    prompt_improver_improve_impl(prompt, answers).await
+}
+
 #[tauri::command]
 async fn get_local_model() -> Result<LocalModelWire, String> {
     get_local_model_impl().await
@@ -2107,6 +2201,7 @@ pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, _event| {
@@ -2210,6 +2305,8 @@ pub fn run() {
             set_local_model,
             get_agent_control,
             set_agent_control,
+            prompt_improver_questions,
+            prompt_improver_improve,
             get_voice_status,
             transcribe_audio,
             synthesize_speech,

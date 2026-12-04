@@ -261,6 +261,43 @@ export interface AgentControlRecord {
   updatedAt?: string;
 }
 
+/** One optional clarifying question about a rough prompt. */
+export interface ClarifyingQuestion {
+  id: string;
+  question: string;
+  why: string;
+  /** Suggestions, never facts about the user. Always optional. */
+  suggestedAnswers: string[];
+  allowFreeform: boolean;
+  skippable: boolean;
+}
+
+export interface ClarifyResult {
+  questions: ClarifyingQuestion[];
+  notes: string;
+  /** True when the model could not be used; nothing was invented. */
+  honestFallback: boolean;
+}
+
+export interface AnsweredQuestion {
+  questionId: string;
+  question: string;
+  answer: string;
+}
+
+/** A faithful, more detailed rewrite of the user's rough prompt. */
+export interface ImprovedPrompt {
+  original: string;
+  improvedPrompt: string;
+  assumptions: string[];
+  openQuestions: string[];
+  changes: string[];
+  preserved: string[];
+  answered: AnsweredQuestion[];
+  /** True when the original was returned unchanged. */
+  honestFallback: boolean;
+}
+
 export interface AuditVerifyRecord {
   ok: boolean;
   checked: number;

@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
+from fastapi.testclient import TestClient
 
 from personal_agent import prompt_improver
+from personal_agent.api.app import create_app
+from personal_agent.api.config import TOKEN_ENV
 from personal_agent.providers.base import StreamChunk
+from personal_agent.storage.database import initialize
 
 QUESTIONS_JSON = """
 {
@@ -120,7 +126,7 @@ def test_improve_preserves_original_and_honors_answers(fake) -> None:  # type: i
     result = __import__("asyncio").run(
         prompt_improver.improve_prompt(
             "write a plan for X, no external tools",
-            [{"question": "Who is the audience?", "answer": "beginner"}],
+            [{"questionId": "q1", "question": "Who is the audience?", "answer": "beginner"}],
         )
     )
     assert result.original == "write a plan for X, no external tools"
@@ -128,12 +134,77 @@ def test_improve_preserves_original_and_honors_answers(fake) -> None:  # type: i
     assert result.assumptions == ["assume no prior knowledge"]
     assert "[FILL IN: deadline]" in result.open_questions[0]
     assert result.preserved == ["X", "no external tools"]
-    assert result.answered == [("Who is the audience?", "beginner")]
+    assert len(result.answered) == 1
+    assert result.answered[0].question_id == "q1"
+    assert result.answered[0].question == "Who is the audience?"
+    assert result.answered[0].answer == "beginner"
     assert result.honest_fallback is False
     sent = provider.seen[0]
     assert "write a plan for X, no external tools" in sent
     assert "beginner" in sent
     assert "do not invent" in sent.lower()
+
+
+def test_improve_drops_preserved_claims_not_in_the_users_words(fake) -> None:  # type: ignore[no-untyped-def]
+    fake(
+        """
+        {
+          "improved_prompt": "Plan X.",
+          "preserved": ["X", "what you changed and why", "never delete anything"]
+        }
+        """
+    )
+    result = __import__("asyncio").run(
+        prompt_improver.improve_prompt("plan X", [])
+    )
+    # Only phrases that literally occur in the user's own text survive.
+    assert result.preserved == ["X"]
+
+
+def test_improve_appends_a_dropped_answer_verbatim(fake) -> None:  # type: ignore[no-untyped-def]
+    fake(
+        """
+        {
+          "improved_prompt": "Write a script that moves old files.",
+          "preserved": []
+        }
+        """
+    )
+    constraint = "never delete anything"
+    result = __import__("asyncio").run(
+        prompt_improver.improve_prompt(
+            "clean my downloads",
+            [
+                {
+                    "questionId": "q1",
+                    "question": "How?",
+                    "answer": constraint,
+                }
+            ],
+        )
+    )
+    # The model dropped the constraint; it is restored verbatim, not invented.
+    assert "Requirements from your answers (kept verbatim):" in result.improved_prompt
+    assert f"- {constraint}" in result.improved_prompt
+    assert constraint in result.preserved
+
+
+def test_improve_does_not_duplicate_an_answer_already_present(fake) -> None:  # type: ignore[no-untyped-def]
+    fake(
+        """
+        {
+          "improved_prompt": "Write a plan aimed at beginners.",
+          "preserved": []
+        }
+        """
+    )
+    result = __import__("asyncio").run(
+        prompt_improver.improve_prompt(
+            "plan X",
+            [{"questionId": "q1", "question": "Audience?", "answer": "beginner"}],
+        )
+    )
+    assert "Requirements from your answers" not in result.improved_prompt
 
 
 def test_improve_ignores_blank_answers(fake) -> None:  # type: ignore[no-untyped-def]
@@ -159,3 +230,45 @@ def test_improve_honest_fallback_returns_original_unchanged(
     assert result.improved_prompt == "keep me"
     assert result.original == "keep me"
     assert result.preserved == ["keep me"]
+
+
+def test_api_round_trips_question_ids_and_filters_preserved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AGENT_DB_PATH", str(tmp_path / "agent.db"))
+    initialize(tmp_path / "agent.db")
+    monkeypatch.setenv(TOKEN_ENV, "test-session-token")
+
+    async def fake_model_json(instructions: str, body: str) -> dict[str, object]:
+        return {
+            "improved_prompt": "Plan X.",
+            "assumptions": [],
+            "open_questions": [],
+            "changes": [],
+            "preserved": ["X", "what you changed and why"],
+        }
+
+    monkeypatch.setattr(prompt_improver, "_model_json", fake_model_json)
+    client = TestClient(create_app())
+    response = client.post(
+        "/prompt-improver/improve",
+        headers={"Authorization": "Bearer test-session-token"},
+        json={
+            "prompt": "plan X",
+            "answers": [
+                {
+                    "questionId": "q1",
+                    "question": "Who is the audience?",
+                    "answer": "beginners",
+                }
+            ],
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["answered"][0]["questionId"] == "q1"
+    assert payload["answered"][0]["answer"] == "beginners"
+    # Model noise is filtered out; the user's own answer is enforced.
+    assert "what you changed and why" not in payload["preserved"]
+    assert "beginners" in payload["preserved"]
+    assert "- beginners" in payload["improvedPrompt"]

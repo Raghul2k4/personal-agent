@@ -1191,7 +1191,11 @@ def create_app() -> FastAPI:
         result = await improve_prompt(
             payload.prompt,
             [
-                {"question": a.question, "answer": a.answer}
+                {
+                    "questionId": a.questionId,
+                    "question": a.question,
+                    "answer": a.answer,
+                }
                 for a in payload.answers
             ],
         )
@@ -1203,7 +1207,10 @@ def create_app() -> FastAPI:
             changes=result.changes,
             preserved=result.preserved,
             answered=[
-                AnsweredQuestion(question=q, answer=a) for q, a in result.answered
+                AnsweredQuestion(
+                    questionId=a.question_id, question=a.question, answer=a.answer
+                )
+                for a in result.answered
             ],
             honestFallback=result.honest_fallback,
         )
