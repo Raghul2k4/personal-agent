@@ -174,6 +174,15 @@ def model_manifest() -> str:
         + ("allowed" if routing.allow_paid else "not allowed (free models only)")
         + "."
     )
+    if routing.reasoning_effort == "off" or not routing.reasoning_workloads:
+        lines.append("- Reasoning: off (no reasoning hint is sent).")
+    else:
+        lines.append(
+            f"- Reasoning: {routing.reasoning_effort} requested for "
+            + ", ".join(routing.reasoning_workloads)
+            + " (cloud only; local endpoints ignore it, and some models "
+            "emit no reasoning text)."
+        )
     return "\n".join(lines)
 
 

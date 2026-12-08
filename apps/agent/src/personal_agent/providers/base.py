@@ -37,10 +37,11 @@ class ToolCall:
 
 @dataclass
 class StreamChunk:
-    """One provider output chunk: text and/or a completed tool call."""
+    """One provider output chunk: reasoning, text and/or a completed tool call."""
 
     text: str = ""
     tool_calls: tuple[ToolCall, ...] = field(default_factory=tuple)
+    reasoning: str = ""
 
 
 class ModelProvider(Protocol):

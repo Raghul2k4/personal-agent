@@ -727,6 +727,64 @@ export function SettingsPanel() {
               />
               Allow paid models (uses your gateway credits)
             </label>
+            <Field label="Reasoning effort (cloud models)">
+              <select
+                value={routing.reasoningEffort}
+                onChange={(event) =>
+                  setRouting({
+                    ...routing,
+                    reasoningEffort: event.target
+                      .value as ModelRouting["reasoningEffort"],
+                  })
+                }
+                className={inputClass}
+              >
+                <option value="off">Off — answer directly</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </Field>
+            <div className="space-y-1">
+              <p className="text-[11px] text-white/50">Request reasoning for</p>
+              <div className="flex flex-wrap gap-3">
+                {(
+                  [
+                    ["conversation", "Conversation"],
+                    ["planning", "Planning / summaries"],
+                    ["coding", "Coding"],
+                  ] as const
+                ).map(([workload, label]) => (
+                  <label
+                    key={workload}
+                    className="flex items-center gap-1.5 text-[11px] text-white/50"
+                  >
+                    <input
+                      type="checkbox"
+                      className="accent-white"
+                      disabled={routing.reasoningEffort === "off"}
+                      checked={routing.reasoningWorkloads.includes(workload)}
+                      onChange={(event) =>
+                        setRouting({
+                          ...routing,
+                          reasoningWorkloads: event.target.checked
+                            ? [...routing.reasoningWorkloads, workload]
+                            : routing.reasoningWorkloads.filter(
+                                (item) => item !== workload,
+                              ),
+                        })
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              <p className="text-[10px] leading-relaxed text-muted/60">
+                Reasoning streams live into chat and is never saved. Models
+                decide whether to emit it — some free models send none, and
+                local endpoints ignore the hint.
+              </p>
+            </div>
             <Button size="sm" onClick={() => void saveRouting()} disabled={busy}>
               Save routing
             </Button>

@@ -713,3 +713,44 @@ def test_chat_turn_without_tools_still_succeeds(
 
     finished = [event for event in events if event["type"] == "task-finished"]
     assert finished and finished[-1]["status"] == "succeeded"
+
+
+def test_reasoning_is_streamed_live_but_not_saved(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class ReasoningProvider:
+        async def stream(self, messages: object, tools: object = None) -> object:
+            yield StreamChunk(reasoning="Check the sum: 2 + 2 = 4.")
+            yield StreamChunk(text="Four.")
+
+    monkeypatch.setattr(
+        "personal_agent.api.streaming.get_provider", lambda **kw: ReasoningProvider()
+    )
+
+    conversation_id = None
+    events = []
+    with client.stream(
+        "POST",
+        "/chat/stream",
+        headers=_auth(),
+        json={"message": "what is 2+2?"},
+    ) as response:
+        for line in response.iter_lines():
+            if not line.startswith("data:"):
+                continue
+            event = json.loads(line.removeprefix("data:"))
+            events.append(event)
+            if event["type"] == "start":
+                conversation_id = event["conversationId"]
+
+    reasoning = [event for event in events if event["type"] == "reasoning"]
+    assert reasoning and "2 + 2" in "".join(item["text"] for item in reasoning)
+    deltas = [event for event in events if event["type"] == "delta"]
+    assert "".join(item["text"] for item in deltas) == "Four."
+
+    history = client.get(
+        f"/conversations/{conversation_id}/messages", headers=_auth()
+    ).json()
+    assistant = [item for item in history if item["role"] == "assistant"]
+    assert assistant and assistant[-1]["content"] == "Four."
+    assert "Check the sum" not in assistant[-1]["content"]

@@ -37,32 +37,41 @@ def _build(
     model: str | None,
     allow_paid: bool,
     workload: str,
+    reasoning_effort: str = "",
 ) -> ModelProvider:
     if runtime == "local":
+        # The gateway reasoning hint is not part of Ollama/LM Studio's
+        # OpenAI-compatible API, so local requests stay plain.
         return create_local_provider(workload=workload)
-    return create_provider(model=model, allow_paid=allow_paid)
+    return create_provider(
+        model=model, allow_paid=allow_paid, reasoning_effort=reasoning_effort
+    )
 
 
 def get_provider(
     model: str | None = None,
     allow_paid: bool = False,
     workload: str = "conversation",
+    reasoning_effort: str = "",
 ) -> ModelProvider:
     """Return the configured provider. Unknown values fail closed."""
     name = os.environ.get(PROVIDER_ENV, DEFAULT_PROVIDER).strip().lower()
     if name == "mock":
         return MockProvider()
     if name == "local":
-        return _build("local", model, allow_paid, workload)
+        return _build("local", model, allow_paid, workload, reasoning_effort)
     if name != "openai":
         raise ProviderError(f"unknown provider: {name!r}")
-    return _build(_selected_runtime(workload), model, allow_paid, workload)
+    return _build(
+        _selected_runtime(workload), model, allow_paid, workload, reasoning_effort
+    )
 
 
 def get_fallback_provider(
     workload: str = "conversation",
     model: str | None = None,
     allow_paid: bool = False,
+    reasoning_effort: str = "",
 ) -> ModelProvider | None:
     """The other runtime in hybrid mode, or None when fallback is disabled."""
     from personal_agent.preferences import get_local_model
@@ -71,7 +80,7 @@ def get_fallback_provider(
         return None
     chosen = _selected_runtime(workload)
     other = "cloud" if chosen == "local" else "local"
-    return _build(other, model, allow_paid, workload)
+    return _build(other, model, allow_paid, workload, reasoning_effort)
 
 
 class FallbackProvider:

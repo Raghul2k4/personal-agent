@@ -333,6 +333,10 @@ export interface ModelRouting {
   coding: string;
   vision: string;
   allowPaid: boolean;
+  /** off | low | medium | high — cloud models only. */
+  reasoningEffort: "off" | "low" | "medium" | "high";
+  /** Workloads that request reasoning: conversation, planning, coding. */
+  reasoningWorkloads: string[];
 }
 
 /** A model offered by the gateway. */
@@ -444,6 +448,12 @@ export type ChatEvent =
       reason: string;
     }
   | { type: "delta"; conversationId: string; text: string }
+  | {
+      /** Internal reasoning streamed by a reasoning model. Live-only. */
+      type: "reasoning";
+      conversationId: string;
+      text: string;
+    }
   | { type: "done"; conversationId: string }
   | { type: "error"; conversationId: string; message: string }
   | {

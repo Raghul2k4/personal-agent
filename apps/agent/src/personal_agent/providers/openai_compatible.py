@@ -83,6 +83,10 @@ class ToolCallDelta(BaseModel):
 
 class ChunkDelta(BaseModel):
     content: str | None = None
+    # OpenRouter-style gateways stream internal reasoning as `reasoning`;
+    # several OpenAI-compatible servers call the same text `reasoning_content`.
+    reasoning: str | None = None
+    reasoning_content: str | None = None
     tool_calls: list[ToolCallDelta] = Field(default_factory=list)
 
 
@@ -167,6 +171,7 @@ class OpenAICompatibleProvider:
         client: httpx.AsyncClient | None = None,
         allow_paid: bool = False,
         local: bool = False,
+        reasoning_effort: str = "",
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._model = model
@@ -174,6 +179,9 @@ class OpenAICompatibleProvider:
         self._provided_client = client
         self._allow_paid = allow_paid
         self._local = local
+        self._reasoning_effort = (
+            reasoning_effort if reasoning_effort in {"low", "medium", "high"} else ""
+        )
 
     @asynccontextmanager
     async def _client(self) -> AsyncIterator[httpx.AsyncClient]:
@@ -235,6 +243,10 @@ class OpenAICompatibleProvider:
         }
         if tools:
             payload["tools"] = tools
+        # Local OpenAI-compatible servers (Ollama/LM Studio) do not implement
+        # the gateway's reasoning hint, so only cloud requests carry it.
+        if self._reasoning_effort and not self._local:
+            payload["reasoning"] = {"effort": self._reasoning_effort}
         try:
             async with client.stream(
                 "POST",
@@ -283,6 +295,9 @@ class OpenAICompatibleProvider:
                     if not chunk.choices:
                         continue
                     delta = chunk.choices[0].delta
+                    reasoning = delta.reasoning or delta.reasoning_content
+                    if reasoning:
+                        yield StreamChunk(reasoning=reasoning)
                     if delta.content:
                         yield StreamChunk(text=delta.content)
                     for call in delta.tool_calls:
@@ -318,7 +333,9 @@ class OpenAICompatibleProvider:
 
 
 def create_provider(
-    model: str | None = None, allow_paid: bool = False
+    model: str | None = None,
+    allow_paid: bool = False,
+    reasoning_effort: str = "",
 ) -> OpenAICompatibleProvider:
     """Build the gateway provider from non-secret config and the OS credential store."""
     api_key = get_kilo_key()
@@ -332,4 +349,5 @@ def create_provider(
         model=model or os.environ.get(MODEL_ENV, DEFAULT_MODEL),
         api_key=api_key,
         allow_paid=allow_paid,
+        reasoning_effort=reasoning_effort,
     )

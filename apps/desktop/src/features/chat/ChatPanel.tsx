@@ -56,6 +56,8 @@ interface Entry {
   id: number;
   role: "user" | "assistant";
   text: string;
+  /** Internal model reasoning, streamed live and never stored. */
+  reasoning?: string;
   tools?: ToolTrace[];
   streaming?: boolean;
 }
@@ -188,6 +190,15 @@ export function ChatPanel({
     subscribeChatEvents((event: ChatEvent) => {
       if (disposed) return;
       const id = activeAssistantId.current;
+      if (event.type === "reasoning" && id !== null) {
+        setEntries((current) =>
+          current.map((entry) =>
+            entry.id === id
+              ? { ...entry, reasoning: (entry.reasoning ?? "") + event.text }
+              : entry,
+          ),
+        );
+      }
       if (event.type === "delta" && id !== null) {
         replyRef.current += event.text;
         setThinking(false);
@@ -629,6 +640,17 @@ export function ChatPanel({
                       : "rounded-tl-sm border border-line bg-elevated/70 text-soft"
                   }`}
                 >
+                  {entry.role === "assistant" && entry.reasoning ? (
+                    <details className="mb-2 border-b border-white/10 pb-2">
+                      <summary className="cursor-pointer list-none text-[10px] font-semibold tracking-[0.14em] text-muted/60 uppercase transition-colors hover:text-soft [&::-webkit-details-marker]:hidden">
+                        Reasoning
+                        {entry.streaming && !entry.text ? " · thinking…" : ""}
+                      </summary>
+                      <pre className="mt-1.5 max-h-64 overflow-y-auto font-sans text-[11px] leading-relaxed whitespace-pre-wrap break-words text-muted/80">
+                        {entry.reasoning}
+                      </pre>
+                    </details>
+                  ) : null}
                   {entry.role === "assistant" && entry.text ? (
                     <div className="markdown">
                       <ReactMarkdown remarkPlugins={[remarkGfm]}>

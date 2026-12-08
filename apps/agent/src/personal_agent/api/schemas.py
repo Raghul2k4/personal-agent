@@ -411,6 +411,10 @@ class ModelRoutingRecord(ContractModel):
     coding: str
     vision: str
     allow_paid: bool
+    reasoning_effort: str = "medium"
+    reasoning_workloads: list[str] = Field(
+        default_factory=lambda: ["conversation"]
+    )
 
 
 class AvailableModelRecord(ContractModel):

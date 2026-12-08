@@ -1714,6 +1714,8 @@ pub struct ModelRoutingWire {
     pub coding: String,
     pub vision: String,
     pub allow_paid: bool,
+    pub reasoning_effort: String,
+    pub reasoning_workloads: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize)]

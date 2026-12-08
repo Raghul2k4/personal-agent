@@ -88,6 +88,7 @@ def test_model_manifest_reports_vision_stt_and_tts() -> None:
     assert "faster-whisper" in manifest
     assert "speech output (TTS):" in manifest
     assert "Paid cloud models:" in manifest
+    assert "Reasoning:" in manifest
 
 
 def test_model_manifest_is_honest_about_unwired_local_vision() -> None:

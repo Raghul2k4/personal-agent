@@ -5,6 +5,30 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (model reasoning support, 2026-12-08)
+
+- Reasoning-capable cloud models can now be asked to think before answering and
+  their reasoning streams live into chat. The provider parses `reasoning` and
+  `reasoning_content` deltas (`StreamChunk.reasoning`) and, when configured,
+  sends the gateway's OpenRouter-style `reasoning: {effort}` hint. Local
+  endpoints never receive the hint.
+- New per-workload settings in Model routing: effort (`off`/`low`/`medium`/
+  `high`, default `medium`) and which workloads request it (default:
+  conversation only). Values are normalized on save and read; unknown efforts
+  become `off`.
+- Chat shows reasoning in a collapsed "Reasoning" block above the reply while
+  it streams. Reasoning is live-only by design: it is capped at 12,000 chars
+  per turn, never persisted, never shown in history/reload, and never written
+  into the assistant message.
+- The generated capability manifest now states the reasoning effort/workloads
+  in force, so "what models/settings do you use" answers stay truthful.
+- Verified live against the gateway's free reasoning model
+  (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`): `/chat/stream`
+  emitted 102 reasoning events; browser preview showed the "Reasoning ·
+  thinking…" block streaming before the reply. 350 tests pass;
+  ruff/typecheck/lint/`cargo check` clean. Some models emit no reasoning text
+  even when asked — that remains model-dependent.
+
 ### Changed (system prompt is generated from the live install, 2026-12-04)
 
 - The hand-written "Your toolbox" list is gone. Every turn now appends a

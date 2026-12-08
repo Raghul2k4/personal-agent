@@ -57,6 +57,9 @@ SEAMLESS_TOOL_ROUNDS = 16
 # A model that loops re-issues the exact same call it already completed. Skip
 # repeats instead of executing them again, and stop the turn if it keeps going.
 MAX_DUPLICATE_CALLS = 2
+# Reasoning is live-only (never stored). Cap it so a runaway model cannot flood
+# the UI or the SSE connection.
+MAX_REASONING_CHARS = 12000
 _PLAN_SPLIT = re.compile(
     r"\s+then\s+|\s+and\s+then\s+|\s+and\s+|;\s*|,\s*|\n+", re.IGNORECASE
 )
@@ -403,10 +406,16 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
         }
     )
     provider = get_provider(
-        model=routing.conversation, allow_paid=routing.allow_paid, workload="conversation"
+        model=routing.conversation,
+        allow_paid=routing.allow_paid,
+        workload="conversation",
+        reasoning_effort=routing.reasoning_for("conversation"),
     )
     fallback = get_fallback_provider(
-        workload="conversation", model=routing.conversation, allow_paid=routing.allow_paid
+        workload="conversation",
+        model=routing.conversation,
+        allow_paid=routing.allow_paid,
+        reasoning_effort=routing.reasoning_for("conversation"),
     )
     if fallback is not None:
         other = "cloud" if runtime == "local" else "local"
@@ -469,6 +478,8 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
     done_calls: dict[str, int] = {}
     duplicate_skips = 0
     stalled = False
+    reasoning_chars = 0
+    reasoning_capped = False
     max_rounds = SEAMLESS_TOOL_ROUNDS if seamless else MAX_TOOL_ROUNDS
     for _round in range(max_rounds):
         model_id, model_event = _begin_step(task_id, "Call model")
@@ -484,6 +495,25 @@ async def run_turn(state: dict[str, object], emit: EventSink) -> dict[str, objec
             async for chunk in provider.stream(messages, selected_tools):
                 if cancellations.is_cancelled(task_id):
                     break
+                if chunk.reasoning and not reasoning_capped:
+                    if reasoning_chars + len(chunk.reasoning) > MAX_REASONING_CHARS:
+                        reasoning_capped = True
+                        emit(
+                            {
+                                "type": "reasoning",
+                                "conversationId": conversation_id,
+                                "text": "\n… reasoning truncated …",
+                            }
+                        )
+                    else:
+                        reasoning_chars += len(chunk.reasoning)
+                        emit(
+                            {
+                                "type": "reasoning",
+                                "conversationId": conversation_id,
+                                "text": chunk.reasoning,
+                            }
+                        )
                 if chunk.text:
                     round_text += chunk.text
                     if not hold_text:

@@ -200,3 +200,32 @@ def test_set_active_persona_rejects_unknown_id() -> None:
 
     with pytest.raises(ValueError, match='unknown persona'):
         set_active_persona('nope')
+
+
+def test_reasoning_defaults_to_conversation_only() -> None:
+    routing = get_models()
+    assert routing.reasoning_effort == "medium"
+    assert routing.reasoning_workloads == ["conversation"]
+    assert routing.reasoning_for("conversation") == "medium"
+    assert routing.reasoning_for("planning") == ""
+    assert routing.reasoning_for("vision") == ""
+
+
+def test_reasoning_is_normalized_and_roundtrips() -> None:
+    saved = save_models(
+        ModelRouting(
+            reasoning_effort="HIGH",
+            reasoning_workloads=["coding", "bogus", "coding"],
+        )
+    )
+    assert saved.reasoning_effort == "high"
+    assert saved.reasoning_workloads == ["coding"]
+    assert saved.reasoning_for("coding") == "high"
+    assert saved.reasoning_for("conversation") == ""
+    assert get_models().reasoning_workloads == ["coding"]
+
+    off = save_models(
+        ModelRouting(reasoning_effort="nonsense", reasoning_workloads=["conversation"])
+    )
+    assert off.reasoning_effort == "off"
+    assert off.reasoning_for("conversation") == ""

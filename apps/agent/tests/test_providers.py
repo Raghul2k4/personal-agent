@@ -196,6 +196,79 @@ def test_openai_provider_parses_sse_deltas() -> None:
     assert asyncio.run(run()) == ["Hel", "lo"]
 
 
+def test_reasoning_deltas_are_parsed_and_hint_is_sent() -> None:
+    payloads: list[dict[str, object]] = []
+    chunks = [
+        {"choices": [{"delta": {"reasoning": "Think "}}]},
+        {"choices": [{"delta": {"reasoning_content": "hard."}}]},
+        {"choices": [{"delta": {"content": "42"}}]},
+    ]
+    body = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "kilo-auto/free",
+                            "pricing": {"prompt": "0", "completion": "0"},
+                        }
+                    ]
+                },
+            )
+        payloads.append(json.loads(request.content))
+        return httpx.Response(
+            200, text=body, headers={"content-type": "text/event-stream"}
+        )
+
+    async def run() -> list[tuple[str, str]]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAICompatibleProvider(
+                "https://example.test/v1",
+                "kilo-auto/free",
+                "test-key",
+                client=client,
+                reasoning_effort="medium",
+            )
+            return [
+                (chunk.reasoning, chunk.text)
+                async for chunk in provider.stream([Message("user", "hi")])
+            ]
+
+    assert asyncio.run(run()) == [("Think ", ""), ("hard.", ""), ("", "42")]
+    assert payloads and payloads[0]["reasoning"] == {"effort": "medium"}
+
+
+def test_local_requests_never_carry_the_reasoning_hint() -> None:
+    payloads: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            text='data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n',
+            headers={"content-type": "text/event-stream"},
+        )
+
+    async def run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAICompatibleProvider(
+                "http://127.0.0.1:11434/v1",
+                "qwen2.5:1.5b",
+                "local",
+                client=client,
+                allow_paid=True,
+                local=True,
+                reasoning_effort="high",
+            )
+            [chunk async for chunk in provider.stream([Message("user", "hi")])]
+
+    asyncio.run(run())
+    assert payloads and "reasoning" not in payloads[0]
+
+
 def test_rate_limited_router_is_retried() -> None:
     attempts: list[str] = []
 

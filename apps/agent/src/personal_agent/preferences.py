@@ -32,6 +32,11 @@ VISION_ALIASES = {
     "nemotron3.5 super vl",
 }
 
+# Reasoning support. The gateway takes an OpenRouter-style
+# `reasoning: {effort}` hint; only these values are sent.
+REASONING_EFFORTS = frozenset({"off", "low", "medium", "high"})
+REASONING_WORKLOADS = ("conversation", "planning", "coding")
+
 
 @dataclass(frozen=True)
 class Personality:
@@ -119,6 +124,16 @@ class ModelRouting:
     coding: str = TEXT_MODEL
     vision: str = VISION_MODEL
     allow_paid: bool = False
+    # Ask reasoning-capable cloud models to think before answering, and let the
+    # user choose which workloads pay that latency/cost. "off" sends nothing.
+    reasoning_effort: str = "medium"
+    reasoning_workloads: list[str] = field(default_factory=lambda: ["conversation"])
+
+    def reasoning_for(self, workload: str) -> str:
+        """The effort to send for one workload, or "" when reasoning is off."""
+        if self.reasoning_effort not in REASONING_EFFORTS - {"off"}:
+            return ""
+        return self.reasoning_effort if workload in self.reasoning_workloads else ""
 
 
 def _read(key: str) -> dict[str, object]:
@@ -240,7 +255,28 @@ def get_models() -> ModelRouting:
     for key in ("conversation", "planning", "coding"):
         if key in fields:
             fields[key] = _repair_text_model(str(fields[key]))
+    if "reasoning_effort" in fields or "reasoning_workloads" in fields:
+        effort, workloads = _normalize_reasoning(
+            fields.get("reasoning_effort", "medium"),
+            fields.get("reasoning_workloads", []),
+        )
+        fields["reasoning_effort"] = effort
+        fields["reasoning_workloads"] = workloads
     return ModelRouting(**fields)  # type: ignore[arg-type]
+
+
+def _normalize_reasoning(
+    effort: object, workloads: object
+) -> tuple[str, list[str]]:
+    value = str(effort).strip().lower()
+    if value not in REASONING_EFFORTS:
+        value = "off"
+    wanted = (
+        {str(item).strip().lower() for item in workloads}
+        if isinstance(workloads, list)
+        else set()
+    )
+    return value, [name for name in REASONING_WORKLOADS if name in wanted]
 
 
 def _repair_text_model(value: str) -> str:
@@ -257,12 +293,17 @@ def save_models(value: ModelRouting) -> ModelRouting:
         alias.lower().replace("-", "") for alias in VISION_ALIASES
     }:
         vision = VISION_MODEL
+    effort, workloads = _normalize_reasoning(
+        value.reasoning_effort, value.reasoning_workloads
+    )
     normalized = ModelRouting(
         conversation=_repair_text_model(value.conversation),
         planning=_repair_text_model(value.planning),
         coding=_repair_text_model(value.coding),
         vision=vision,
         allow_paid=value.allow_paid,
+        reasoning_effort=effort,
+        reasoning_workloads=workloads,
     )
     _write(MODELS_KEY, asdict(normalized))
     return normalized
