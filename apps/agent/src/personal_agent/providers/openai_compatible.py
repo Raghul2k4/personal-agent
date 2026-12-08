@@ -325,8 +325,11 @@ class OpenAICompatibleProvider:
             if self._local:
                 raise ProviderError(
                     f"Local model {self._model!r} did not answer at "
-                    f"{self._base_url}: {exc}. A cold model load can take a "
-                    "minute — check Ollama and try again.",
+                    f"{self._base_url}: {exc}. Nothing is listening there or "
+                    "the model is still loading — start the local server for "
+                    "this endpoint (Settings → Local models), or switch "
+                    "Access to Cloud/Hybrid there if you did not mean to use "
+                    "a local model.",
                     status_code=503,
                 ) from exc
             raise ProviderError(f"gateway request failed: {exc}") from exc

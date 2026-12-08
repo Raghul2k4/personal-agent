@@ -5,6 +5,15 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Fixed (misleading local-model error, 2026-12-08)
+
+- A persisted Local mode pointing at a dead LM Studio endpoint (`:8000`)
+  failed with “check Ollama”, sending the user to the wrong server. The
+  local-provider error now names the actual endpoint and tells the user to
+  start that server (Settings → Local models) or switch Access to
+  Cloud/Hybrid there if local was not intended. (The reporter's settings
+  were switched back to Cloud and verified live; no routing code changed.)
+
 ### Added (Cowork-lite Job Runner, 2026-12-08)
 
 - Direction and rationale recorded in `docs/ideas/cowork-lite-job-runner.md`:

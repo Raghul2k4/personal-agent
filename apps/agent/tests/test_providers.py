@@ -131,6 +131,30 @@ def test_local_404_names_the_missing_local_model() -> None:
     asyncio.run(run())
 
 
+def test_local_unreachable_names_endpoint_and_cloud_escape() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    async def run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAICompatibleProvider(
+                "http://127.0.0.1:8000/v1",
+                "qwen2.5:1.5b",
+                "local",
+                client=client,
+                allow_paid=True,
+                local=True,
+            )
+            with pytest.raises(ProviderError) as caught:
+                [chunk async for chunk in provider.stream([Message("user", "hi")])]
+            message = str(caught.value)
+            assert "127.0.0.1:8000" in message
+            assert "Settings" in message
+            assert "Cloud" in message
+
+    asyncio.run(run())
+
+
 def _client(handler: httpx.MockTransport) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=handler)
 
