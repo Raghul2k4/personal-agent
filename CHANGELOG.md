@@ -5,6 +5,18 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (one-click model switcher, 2026-12-08)
+
+- Top bar now shows the current access mode + chat model (e.g.
+  “Cloud · kilo-auto/free”). One click opens a popover to switch
+  Cloud/Hybrid/Local, the conversation model, and reasoning effort — applied
+  immediately, no Settings → dropdown → Save round-trip. Full per-workload
+  routing remains under “All model settings →”.
+- Fixed Settings: clicking Hybrid no longer silently sets every workload to
+  Local; existing per-workload choices are preserved.
+- Verified in browser preview (screenshot): button label, popover, pressed
+  Access state, model/reasoning selects. Typecheck/lint clean.
+
 ### Fixed (misleading local-model error, 2026-12-08)
 
 - A persisted Local mode pointing at a dead LM Studio endpoint (`:8000`)

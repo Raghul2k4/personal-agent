@@ -33,6 +33,7 @@ import { ConnectorsPanel } from "@/features/connectors/ConnectorsPanel";
 import { AutomationPanel } from "@/features/automation/AutomationPanel";
 import { CalendarPanel } from "@/features/calendar/CalendarPanel";
 import { JobsPanel } from "@/features/jobs/JobsPanel";
+import { ModelSwitcher } from "@/features/settings/ModelSwitcher";
 import { ChatPanel } from "@/features/chat/ChatPanel";
 import { McpPanel } from "@/features/mcp/McpPanel";
 import { MemoryPanel } from "@/features/memory/MemoryPanel";
@@ -254,6 +255,7 @@ export default function App() {
         </div>
 
         <div className="ml-auto flex items-center gap-2.5">
+          <ModelSwitcher />
           <Button
             variant={paused ? "subtle" : "outline"}
             size="sm"

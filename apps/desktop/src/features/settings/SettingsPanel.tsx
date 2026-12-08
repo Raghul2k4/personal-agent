@@ -165,8 +165,12 @@ export function SettingsPanel() {
     setBusy(true);
     setError(null);
     try {
-      const workloads = Object.fromEntries(
-        Object.entries(localModel.workloads).map(([key]) => [key, mode === "hybrid" ? "local" : mode]),
+      const workloads = (
+        mode === "hybrid"
+          ? localModel.workloads
+          : Object.fromEntries(
+              Object.entries(localModel.workloads).map(([key]) => [key, mode]),
+            )
       ) as LocalModelSettings["workloads"];
       const next = await setLocalModel({
         ...localModel,
