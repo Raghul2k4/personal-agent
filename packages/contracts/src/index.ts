@@ -339,6 +339,38 @@ export interface ModelRouting {
   reasoningWorkloads: string[];
 }
 
+/** One persisted step of a durable job. */
+export interface JobStep {
+  title: string;
+  status: string;
+  detail: string;
+}
+
+/** A durable, resumable long-running job (Cowork-lite Job Runner). */
+export interface Job {
+  id: string;
+  goal: string;
+  workspace: string;
+  status: string;
+  template: string;
+  steps: JobStep[];
+  maxSteps: number;
+  deadlineMinutes: number;
+  detail: string;
+  reportPath: string | null;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+/** A named job template (morning briefing, inbox triage, evening review). */
+export interface JobTemplate {
+  name: string;
+  label: string;
+  goal: string;
+}
+
 /** A model offered by the gateway. */
 export interface AvailableModel {
   id: string;

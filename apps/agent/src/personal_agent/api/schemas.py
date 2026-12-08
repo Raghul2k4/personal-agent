@@ -537,3 +537,44 @@ class TaskDetail(TaskRecord):
     """A task together with its ordered steps."""
 
     steps: list[TaskStepRecord]
+
+
+class JobCreateRequest(ContractModel):
+    """Create a durable job from a goal (planning happens immediately)."""
+
+    goal: str = Field(min_length=1)
+    workspace: str = ""
+    max_steps: int = 12
+    deadline_minutes: int = 60
+    template: str = ""
+
+
+class JobStepRecord(ContractModel):
+    title: str
+    status: str
+    detail: str = ""
+
+
+class JobRecord(ContractModel):
+    """One durable job and its persisted step states."""
+
+    id: str
+    goal: str
+    workspace: str
+    status: str
+    template: str = ""
+    steps: list[JobStepRecord] = Field(default_factory=list)
+    max_steps: int = 12
+    deadline_minutes: int = 60
+    detail: str = ""
+    report_path: str | None = None
+    created_at: str = ""
+    updated_at: str = ""
+    started_at: str | None = None
+    finished_at: str | None = None
+
+
+class JobTemplateRecord(ContractModel):
+    name: str
+    label: str
+    goal: str

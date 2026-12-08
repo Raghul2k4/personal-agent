@@ -9,6 +9,7 @@ export type Panel =
   | "system"
   | "mcp"
   | "calendar"
+  | "jobs"
   | "automations"
   | "mobile"
   | "settings";

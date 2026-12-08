@@ -5,6 +5,33 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (Cowork-lite Job Runner, 2026-12-08)
+
+- Direction and rationale recorded in `docs/ideas/cowork-lite-job-runner.md`:
+  v1 is one user, money is the scarce resource, success = long jobs finish.
+  Not a Cowork clone — the same job loop for $0/month on the user's own
+  folders, with deterministic code owning reliability.
+- Durable jobs (`jobs` table, migration 017): goal → model plan (capped by
+  max_steps) → one approval → step execution through the normal registry
+  gate → verified Markdown report in the workspace. Every step transition is
+  persisted before the next step starts; jobs left running by a restart are
+  recovered to `paused` and resume at the first unfinished step.
+- Each step is a mini tool loop (up to 6 rounds, one retry): a step only
+  succeeds when the model stops calling tools, with per-round failures fed
+  back as tool messages so the model can recover inside the step.
+- Plan approval grants write/execute tools scoped to the job workspace for
+  the deadline. The hard floor is untouched: delete/send/share/admin still
+  wait on the approval broker (`needs_approval`) until the user decides.
+- Budgets enforced: max steps and a wall-clock deadline; pause/resume/cancel
+  endpoints; templates (morning briefing, inbox triage drafts-only, evening
+  review) runnable from the panel or as automation `action_kind: "job"`.
+- Desktop Jobs panel (Plan group): create/plan, template buttons, per-job
+  steps/status/detail/report, approve/pause/resume/cancel, live refresh.
+- Live-verified against the free gateway: a two-step job wrote `hello.txt`
+  with exact content, read it back, and produced its report (the first live
+  run caught and fixed a single-round step bug — see the regression test).
+  358 tests pass; ruff/typecheck/lint/`cargo check` clean.
+
 ### Added (model reasoning support, 2026-12-08)
 
 - Reasoning-capable cloud models can now be asked to think before answering and

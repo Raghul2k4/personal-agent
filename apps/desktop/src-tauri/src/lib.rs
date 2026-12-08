@@ -1404,6 +1404,142 @@ async fn prompt_improver_improve(
     prompt_improver_improve_impl(prompt, answers).await
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobStepWire {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub detail: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobWire {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub goal: String,
+    #[serde(default)]
+    pub workspace: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub template: String,
+    #[serde(default)]
+    pub steps: Vec<JobStepWire>,
+    #[serde(default)]
+    pub max_steps: i64,
+    #[serde(default)]
+    pub deadline_minutes: i64,
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default)]
+    pub report_path: Option<String>,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default)]
+    pub started_at: Option<String>,
+    #[serde(default)]
+    pub finished_at: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobTemplateWire {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub goal: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateJobWire {
+    pub goal: String,
+    #[serde(default)]
+    pub workspace: String,
+    #[serde(default)]
+    pub max_steps: i64,
+    #[serde(default)]
+    pub deadline_minutes: i64,
+    #[serde(default)]
+    pub template: String,
+}
+
+pub async fn list_jobs_impl() -> Result<Vec<JobWire>, String> {
+    api_request::<Vec<JobWire>>(reqwest::Method::GET, "/jobs", None).await
+}
+
+pub async fn list_job_templates_impl() -> Result<Vec<JobTemplateWire>, String> {
+    api_request::<Vec<JobTemplateWire>>(reqwest::Method::GET, "/jobs/templates", None).await
+}
+
+pub async fn create_job_impl(value: CreateJobWire) -> Result<JobWire, String> {
+    api_request::<JobWire>(
+        reqwest::Method::POST,
+        "/jobs",
+        Some(serde_json::json!({
+            "goal": value.goal,
+            "workspace": value.workspace,
+            "maxSteps": value.max_steps,
+            "deadlineMinutes": value.deadline_minutes,
+            "template": value.template,
+        })),
+    )
+    .await
+}
+
+pub async fn job_action_impl(action: &str, job_id: &str) -> Result<JobWire, String> {
+    api_request::<JobWire>(
+        reqwest::Method::POST,
+        &format!("/jobs/{job_id}/{action}"),
+        None,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn list_jobs() -> Result<Vec<JobWire>, String> {
+    list_jobs_impl().await
+}
+
+#[tauri::command]
+async fn list_job_templates() -> Result<Vec<JobTemplateWire>, String> {
+    list_job_templates_impl().await
+}
+
+#[tauri::command]
+async fn create_job(value: CreateJobWire) -> Result<JobWire, String> {
+    create_job_impl(value).await
+}
+
+#[tauri::command]
+async fn approve_job(job_id: String) -> Result<JobWire, String> {
+    job_action_impl("approve", &job_id).await
+}
+
+#[tauri::command]
+async fn pause_job(job_id: String) -> Result<JobWire, String> {
+    job_action_impl("pause", &job_id).await
+}
+
+#[tauri::command]
+async fn resume_job(job_id: String) -> Result<JobWire, String> {
+    job_action_impl("resume", &job_id).await
+}
+
+#[tauri::command]
+async fn cancel_job(job_id: String) -> Result<JobWire, String> {
+    job_action_impl("cancel", &job_id).await
+}
+
 #[tauri::command]
 async fn get_local_model() -> Result<LocalModelWire, String> {
     get_local_model_impl().await
@@ -2309,6 +2445,13 @@ pub fn run() {
             set_agent_control,
             prompt_improver_questions,
             prompt_improver_improve,
+            list_jobs,
+            list_job_templates,
+            create_job,
+            approve_job,
+            pause_job,
+            resume_job,
+            cancel_job,
             get_voice_status,
             transcribe_audio,
             synthesize_speech,

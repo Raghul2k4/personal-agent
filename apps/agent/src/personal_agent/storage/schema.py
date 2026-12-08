@@ -387,4 +387,30 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
         "ALTER TABLE audit_log ADD COLUMN entry_hash TEXT NOT NULL DEFAULT '';",
         AUDIT_CHAIN_DOWN,
     ),
+    (
+        "017_jobs",
+        """
+        CREATE TABLE IF NOT EXISTS jobs (
+            id TEXT PRIMARY KEY,
+            goal TEXT NOT NULL,
+            workspace TEXT NOT NULL,
+            status TEXT NOT NULL,
+            template TEXT NOT NULL DEFAULT '',
+            steps_json TEXT NOT NULL DEFAULT '[]',
+            max_steps INTEGER NOT NULL DEFAULT 12,
+            deadline_minutes INTEGER NOT NULL DEFAULT 60,
+            detail TEXT NOT NULL DEFAULT '',
+            report_path TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            started_at TEXT,
+            finished_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
+        """,
+        """
+        DROP INDEX IF EXISTS idx_jobs_status;
+        DROP TABLE IF EXISTS jobs;
+        """,
+    ),
 )

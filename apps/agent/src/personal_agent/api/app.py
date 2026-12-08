@@ -179,6 +179,10 @@ from .schemas import (
     GoogleConnectRequest,
     GoogleConnectResponse,
     ImprovedPromptRecord,
+    JobCreateRequest,
+    JobRecord,
+    JobStepRecord,
+    JobTemplateRecord,
     KiloKeyRequest,
     LocalModelRecord,
     ManageSleepReport,
@@ -283,6 +287,9 @@ def create_app() -> FastAPI:
     async def lifespan(_app: FastAPI):
         engine.approval_handler = automation_default_approval_handler
         await engine.start()
+        from personal_agent.jobs import recover_interrupted
+
+        recover_interrupted()
         from personal_agent.companion import checkin_loop
 
         checkin_task = asyncio.create_task(checkin_loop())
@@ -1214,6 +1221,102 @@ def create_app() -> FastAPI:
             ],
             honestFallback=result.honest_fallback,
         )
+
+    def _job_record(job) -> JobRecord:
+        return JobRecord(
+            id=job.id,
+            goal=job.goal,
+            workspace=job.workspace,
+            status=job.status,
+            template=job.template,
+            steps=[
+                JobStepRecord(title=s.title, status=s.status, detail=s.detail)
+                for s in job.steps
+            ],
+            max_steps=job.max_steps,
+            deadline_minutes=job.deadline_minutes,
+            detail=job.detail,
+            report_path=job.report_path,
+            created_at=job.created_at,
+            updated_at=job.updated_at,
+            started_at=job.started_at,
+            finished_at=job.finished_at,
+        )
+
+    @app.get("/jobs/templates", dependencies=[Depends(verify_token)])
+    def job_templates() -> list[JobTemplateRecord]:
+        from personal_agent.jobs import list_templates
+
+        return [JobTemplateRecord(**item) for item in list_templates()]
+
+    @app.post("/jobs", dependencies=[Depends(verify_token)])
+    async def create_job(payload: JobCreateRequest) -> JobRecord:
+        """Create a planned job (goal -> approved plan -> execution)."""
+        from personal_agent.jobs import create_job as engine_create_job
+
+        try:
+            job = await engine_create_job(
+                payload.goal,
+                payload.workspace,
+                max_steps=payload.max_steps,
+                deadline_minutes=payload.deadline_minutes,
+                template=payload.template,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return _job_record(job)
+
+    @app.get("/jobs", dependencies=[Depends(verify_token)])
+    def list_jobs() -> list[JobRecord]:
+        from personal_agent.jobs import list_jobs as engine_list_jobs
+
+        return [_job_record(job) for job in engine_list_jobs()]
+
+    @app.get("/jobs/{job_id}", dependencies=[Depends(verify_token)])
+    def get_job(job_id: str) -> JobRecord:
+        from personal_agent.jobs import get_job as engine_get_job
+
+        job = engine_get_job(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
+        return _job_record(job)
+
+    @app.post("/jobs/{job_id}/approve", dependencies=[Depends(verify_token)])
+    async def approve_job(job_id: str) -> JobRecord:
+        """Approve the plan and start (or resume) execution in the background."""
+        from personal_agent.jobs import start_job
+
+        try:
+            return _job_record(start_job(job_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/jobs/{job_id}/pause", dependencies=[Depends(verify_token)])
+    def pause_job(job_id: str) -> JobRecord:
+        from personal_agent.jobs import pause_job as engine_pause_job
+
+        try:
+            return _job_record(engine_pause_job(job_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/jobs/{job_id}/resume", dependencies=[Depends(verify_token)])
+    async def resume_job(job_id: str) -> JobRecord:
+        from personal_agent.jobs import start_job
+
+        try:
+            return _job_record(start_job(job_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/jobs/{job_id}/cancel", dependencies=[Depends(verify_token)])
+    def cancel_job(job_id: str) -> JobRecord:
+        from personal_agent.jobs import cancel_job as engine_cancel_job
+
+        try:
+            return _job_record(engine_cancel_job(job_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/companion/briefing", dependencies=[Depends(verify_token)])
     async def companion_briefing() -> NotificationRecord | None:

@@ -6,6 +6,7 @@ import {
   CalendarDays,
   History,
   Link2,
+  ListChecks,
   MessageSquare,
   MonitorCog,
   PlugZap,
@@ -31,6 +32,7 @@ import { ActivityCenter } from "@/features/activity/ActivityCenter";
 import { ConnectorsPanel } from "@/features/connectors/ConnectorsPanel";
 import { AutomationPanel } from "@/features/automation/AutomationPanel";
 import { CalendarPanel } from "@/features/calendar/CalendarPanel";
+import { JobsPanel } from "@/features/jobs/JobsPanel";
 import { ChatPanel } from "@/features/chat/ChatPanel";
 import { McpPanel } from "@/features/mcp/McpPanel";
 import { MemoryPanel } from "@/features/memory/MemoryPanel";
@@ -79,6 +81,7 @@ const PANEL_GROUPS: { label: string; items: PanelItem[] }[] = [
     label: "Plan",
     items: [
       { id: "calendar", label: "Calendar", icon: CalendarDays, hint: "Time and plans" },
+      { id: "jobs", label: "Jobs", icon: ListChecks, hint: "Long tasks, Cowork-style" },
       { id: "automations", label: "Automations", icon: Workflow, hint: "Recurring work" },
     ],
   },
@@ -481,6 +484,8 @@ export default function App() {
                   <CalendarPanel />
                 ) : activePanel.id === "automations" ? (
                   <AutomationPanel />
+                ) : activePanel.id === "jobs" ? (
+                  <JobsPanel />
                 ) : activePanel.id === "mobile" ? (
                   <MobilePanel />
                 ) : (

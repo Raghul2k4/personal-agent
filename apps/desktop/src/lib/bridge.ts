@@ -15,6 +15,8 @@ import type {
   AnsweredQuestion,
   ClarifyResult,
   ImprovedPrompt,
+  Job,
+  JobTemplate,
   LocalModelSettings,
   ModelActionResult,
   ModelCatalogItem,
@@ -168,6 +170,23 @@ async function bridge<T>(
         method: "POST",
         body: JSON.stringify({ prompt: args.prompt, answers: args.answers ?? [] }),
       });
+    case "list_jobs":
+      return http<T>("/jobs");
+    case "list_job_templates":
+      return http<T>("/jobs/templates");
+    case "create_job":
+      return http<T>("/jobs", {
+        method: "POST",
+        body: JSON.stringify(args.value),
+      });
+    case "approve_job":
+      return http<T>(`/jobs/${args.jobId}/approve`, { method: "POST" });
+    case "pause_job":
+      return http<T>(`/jobs/${args.jobId}/pause`, { method: "POST" });
+    case "resume_job":
+      return http<T>(`/jobs/${args.jobId}/resume`, { method: "POST" });
+    case "cancel_job":
+      return http<T>(`/jobs/${args.jobId}/cancel`, { method: "POST" });
     case "get_local_model":
       return http<T>("/settings/local-model");
     case "list_installed_local_models":
@@ -548,6 +567,43 @@ export function promptImprove(
   answers: AnsweredQuestion[],
 ): Promise<ImprovedPrompt> {
   return bridge<ImprovedPrompt>("prompt_improver_improve", { prompt, answers });
+}
+
+export interface CreateJobInput {
+  goal: string;
+  workspace: string;
+  maxSteps: number;
+  deadlineMinutes: number;
+  template: string;
+}
+
+/** Durable Cowork-lite jobs: create → approve plan → run/resume/pause. */
+export function listJobs(): Promise<Job[]> {
+  return bridge<Job[]>("list_jobs");
+}
+
+export function listJobTemplates(): Promise<JobTemplate[]> {
+  return bridge<JobTemplate[]>("list_job_templates");
+}
+
+export function createJob(value: CreateJobInput): Promise<Job> {
+  return bridge<Job>("create_job", { value });
+}
+
+export function approveJob(jobId: string): Promise<Job> {
+  return bridge<Job>("approve_job", { jobId });
+}
+
+export function pauseJob(jobId: string): Promise<Job> {
+  return bridge<Job>("pause_job", { jobId });
+}
+
+export function resumeJob(jobId: string): Promise<Job> {
+  return bridge<Job>("resume_job", { jobId });
+}
+
+export function cancelJob(jobId: string): Promise<Job> {
+  return bridge<Job>("cancel_job", { jobId });
 }
 
 export function getVoiceStatus(): Promise<VoiceStatus> {

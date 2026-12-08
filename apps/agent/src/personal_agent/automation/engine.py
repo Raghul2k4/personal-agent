@@ -352,6 +352,16 @@ class AutomationEngine:
             _os_notify(item.name, result[:200])
             return result
 
+        # ── job: start a durable Cowork-lite job from a template ───────────
+        if item.action_kind == "job":
+            from personal_agent.jobs import run_template
+
+            job = await run_template(item.action_value.strip())
+            result = f"job {job.id} ({job.status}): {job.goal[:120]}"
+            add_notification("automation", item.name, result[:200])
+            _os_notify(item.name, result[:200])
+            return result
+
         raise ValueError(f"unknown action_kind: {item.action_kind!r}")
 
 
