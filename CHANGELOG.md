@@ -5,6 +5,36 @@ All notable changes are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (Golden Jobs reliability harness, 2026-12-09)
+
+- `scripts/golden_jobs.py`: five representative jobs (write+read-back,
+  organize files, project pack, summarize notes, CSV report) run end-to-end
+  against an isolated agent. A job passes only when the Job Runner reports
+  `succeeded`, its Markdown report exists, and deterministic file/content
+  checks pass — model claims never count. Supports `--only` reruns (results
+  merge, history kept) and `--local` offline runs on Ollama/LM Studio.
+  Results: `docs/golden-jobs/2026-12-09.json` (+ `.md` summary).
+- First live run (free gateway): **3 of 5 passed** with strict artifact
+  checks (write/verify, organize, project pack). The other two were blocked
+  by gateway quota (`PROMOTION_MODEL_LIMIT_REACHED`, 429 across every free
+  model probed) — an external limit, recorded honestly — not step logic.
+  Offline reruns of those two on local `qwen2.5:1.5b` additionally exposed
+  false step success (prose “done”, no file written), which the completion
+  gate below now pauses honestly; the 1.5B model still did not reliably
+  call tools on retry, so local execution of those jobs remains unproven.
+- Fixes the run exposed, all regression-tested:
+  - Provider 429 backoff: 6 attempts with 2s/4s/8s/16s/16s waits (was
+    0.5s/1s/2s, exhausted before free-router windows reset); job steps also
+    cool down 15s before retrying a rate-limited attempt.
+  - Planner now prefers fewer, atomic steps: discovery+reading combined,
+    writing/creating/moving kept as its own tool-verifiable step.
+  - **Step completion gate:** a step no longer succeeds on prose alone. It
+    needs a successful tool call this step, and write/create/move-class
+    steps need a successful write/execute tool. Local-model runs had
+    reported `succeeded` while writing nothing; those now pause honestly.
+- Judge/merge/retry logic covered by `tests/test_golden_jobs.py`; full suite
+  and live evidence in `docs/golden-jobs/2026-12-09.md`.
+
 ### Added (one-click model switcher, 2026-12-08)
 
 - Top bar now shows the current access mode + chat model (e.g.

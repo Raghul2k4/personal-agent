@@ -43,6 +43,41 @@ MAX_PLAN_STEPS = 25
 STEP_ATTEMPTS = 2
 MAX_STEP_ROUNDS = 6
 
+# Step titles implying a file/system effect. Used by the completion gate in
+# _run_step: such steps must show a successful write/execute-class tool, not
+# just prose claiming the work happened (Golden Jobs, 2026-12-09: two local
+# jobs reported `succeeded` while writing nothing at all).
+_MUTATING_TITLE_HINTS = (
+    "write",
+    "create",
+    "move",
+    "copy",
+    "rename",
+    "delete",
+    "save",
+    "generate",
+    "append",
+    "export",
+)
+
+
+def _missing_tool_requirement(
+    title: str, successful: list[tuple[str, str]]
+) -> str:
+    """Why a step that produced only text (or reads) must not count as done."""
+    if not successful:
+        return "no successful tool call happened in this step"
+    lowered = title.lower()
+    if any(hint in lowered for hint in _MUTATING_TITLE_HINTS) and not any(
+        action_class in {"write", "execute", "delete", "send", "share", "admin"}
+        for _name, action_class in successful
+    ):
+        return (
+            "the step implies writing/creating/moving, but no "
+            "write/execute tool succeeded"
+        )
+    return ""
+
 TEMPLATES: dict[str, dict[str, str]] = {
     "morning_briefing": {
         "label": "Morning briefing + plan",
@@ -160,9 +195,14 @@ async def create_job(
 
     system = (
         "You plan desktop jobs for an AI operator that executes one step at a "
-        "time with tools and verifies each result. Break the goal into short, "
-        "concrete, ordered steps a tool-using agent can carry out. "
-        f"Use at most {max_steps} steps. Respond with ONLY a JSON array of "
+        "time with tools and verifies each result. Break the goal into concrete, "
+        "ordered steps a tool-using agent can carry out. Prefer 2 to 6 steps. "
+        "Combine discovery with reading into one step, but keep "
+        "writing/creating/moving in its own step, separate from reading or "
+        "analyzing, so every step has one clear tool-verifiable outcome. Never "
+        "spend a step on a single fact or item. Every step must use tools and "
+        f"produce a concrete result. Use at most {max_steps} steps. Respond "
+        "with ONLY a JSON array of "
         'step-title strings, e.g. ["List the files in the folder", '
         '"Summarize the reports"]. No prose, no numbering.'
     )
@@ -327,6 +367,20 @@ async def _wait_approval(prepared, job_id: str, timeout: float) -> tuple[bool, s
         return None
 
 
+def _attempt_guidance(last_error: str) -> str:
+    """Retry prompt addendum, explicit about mandatory tool use when gated."""
+    if not last_error:
+        return ""
+    guidance = f"Previous attempt failed: {last_error}. Try a different approach.\n"
+    if "without required tool use" in last_error:
+        guidance += (
+            "IMPORTANT: this attempt MUST call a tool. For a step that "
+            "creates or changes a file, call the file write tool and verify "
+            "the result; a text-only answer will be rejected again.\n"
+        )
+    return guidance
+
+
 async def _run_step(job: Job, step: JobStep, observations: list[str]) -> _StepOutcome:
     definitions = _tool_definitions()
     offered_defs = select_tools(f"{job.goal} {step.title}", definitions)
@@ -343,18 +397,14 @@ async def _run_step(job: Job, step: JobStep, observations: list[str]) -> _StepOu
     provider = _provider("conversation")
     notes = "\n".join(observations[-6:])
     last_error = ""
+    successful_tools: list[tuple[str, str]] = []
     for _attempt in range(STEP_ATTEMPTS):
         prompt = (
             f"Job goal: {job.goal}\n"
             f"Workspace: {job.workspace}\n"
             f"Current step: {step.title}\n"
             + (f"Completed so far:\n{notes}\n" if notes else "")
-            + (
-                f"Previous attempt failed: {last_error}. "
-                "Try a different approach.\n"
-                if last_error
-                else ""
-            )
+            + _attempt_guidance(last_error)
             + "Carry out THIS step now with tools. Do not hand it back."
         )
         messages: list[Message] = [
@@ -439,6 +489,9 @@ async def _run_step(job: Job, step: JobStep, observations: list[str]) -> _StepOu
                 )
                 if result.ok:
                     details.append(f"{call.name}: {result.message[:200]}")
+                    successful_tools.append(
+                        (call.name, prepared.definition.action_class)
+                    )
                 else:
                     round_failures.append(f"{call.name}: {result.message[:300]}")
                 messages.append(
@@ -454,8 +507,20 @@ async def _run_step(job: Job, step: JobStep, observations: list[str]) -> _StepOu
 
         if failures:
             last_error = "; ".join(failures)
+            if "rate-limited" in last_error and _attempt + 1 < STEP_ATTEMPTS:
+                # The provider already backed off hard and still hit the free
+                # router's window; give the window time to reset before the
+                # step's second attempt instead of burning it immediately.
+                await asyncio.sleep(15)
             continue
         if details:
+            missing = _missing_tool_requirement(step.title, successful_tools)
+            if missing:
+                last_error = (
+                    f"step ended without required tool use ({missing}); "
+                    "carry it out with tools and verify the result"
+                )
+                continue
             return _StepOutcome(True, " | ".join(details)[:1000] or "completed")
         last_error = "model produced no output and called no tool"
     return _StepOutcome(False, last_error or "step failed")

@@ -73,6 +73,14 @@ def _write_call(workspace: Path) -> ToolCall:
     return ToolCall(id="call-1", name="file_operations", arguments=json.dumps(args))
 
 
+def _read_call(path: Path) -> ToolCall:
+    return ToolCall(
+        id="call-read",
+        name="read_file",
+        arguments=json.dumps({"path": str(path)}),
+    )
+
+
 def test_create_job_rejects_workspace_outside_roots(tmp_path: Path) -> None:
     async def run() -> None:
         with pytest.raises(ValueError, match="outside the allowed roots"):
@@ -93,6 +101,8 @@ def test_job_runs_to_completion_and_writes_report(
     provider = ScriptedProvider(
         steps=[
             ("", (_write_call(fresh_db),)),
+            ("Wrote it.", ()),
+            ("", (_read_call(fresh_db / "note.txt"),)),
             ("Note written and verified.", ()),
         ]
     )
@@ -126,7 +136,12 @@ def test_pause_then_resume_continues_at_next_step(
             jobs.pause_job(holder["id"])
 
     provider = ScriptedProvider(
-        steps=[("", (_write_call(fresh_db),)), ("All done.", ())],
+        steps=[
+            ("", (_write_call(fresh_db),)),
+            ("Wrote it.", ()),
+            ("", (_read_call(fresh_db / "note.txt"),)),
+            ("All done.", ()),
+        ],
         on_step=pause_after_first,
     )
     _install(monkeypatch, provider)
@@ -234,7 +249,12 @@ def test_jobs_api_roundtrip(
     token = "test-token"
     monkeypatch.setenv("PERSONAL_AGENT_SESSION_TOKEN", token)
     provider = ScriptedProvider(
-        steps=[("", (_write_call(fresh_db),)), ("Confirmed.", ())]
+        steps=[
+            ("", (_write_call(fresh_db),)),
+            ("Wrote it.", ()),
+            ("", (_read_call(fresh_db / "note.txt"),)),
+            ("Confirmed.", ()),
+        ]
     )
     _install(monkeypatch, provider)
     headers = {"Authorization": f"Bearer {token}"}
@@ -267,3 +287,85 @@ def test_jobs_api_roundtrip(
     templates = client.get("/jobs/templates", headers=headers)
     assert templates.status_code == 200
     assert {item["name"] for item in templates.json()} >= {"morning_briefing"}
+
+
+def test_missing_tool_requirement_rules() -> None:
+    assert jobs._missing_tool_requirement("Write the note", []) != ""
+    assert (
+        jobs._missing_tool_requirement("Write report.md", [("read_file", "read")])
+        != ""
+    )
+    assert (
+        jobs._missing_tool_requirement(
+            "Write report.md", [("file_operations", "write")]
+        )
+        == ""
+    )
+    assert (
+        jobs._missing_tool_requirement("Read the notes", [("read_file", "read")])
+        == ""
+    )
+    guidance = jobs._attempt_guidance(
+        "step ended without required tool use (no successful tool call)"
+    )
+    assert "MUST call a tool" in guidance
+    assert "Previous attempt failed" in guidance
+    assert jobs._attempt_guidance("") == ""
+
+
+def test_text_only_step_fails_instead_of_claiming_success(
+    fresh_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression (Golden Jobs local run): prose "done" is not done."""
+    provider = ScriptedProvider(
+        plan='["Write the note"]',
+        steps=[
+            ("I wrote the note in my head.", ()),
+            ("Still only text.", ()),
+        ],
+    )
+    _install(monkeypatch, provider)
+
+    async def run() -> str:
+        job = await jobs.create_job("Write a note file", str(fresh_db))
+        jobs.start_job(job.id)
+        await asyncio.gather(jobs._running[job.id])
+        return job.id
+
+    job_id = asyncio.run(run())
+    done = get_job(job_id)
+    assert done is not None
+    assert done.status == "paused"
+    assert done.steps[0].status == "failed"
+    assert "no successful tool call" in done.steps[0].detail
+    assert not (fresh_db / "note.txt").exists()
+
+
+def test_read_then_talk_missing_the_write_fails(
+    fresh_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A read plus a confident answer is not the requested report file."""
+    (fresh_db / "data.txt").write_text("1,2\n", encoding="utf-8")
+    provider = ScriptedProvider(
+        plan='["Read data.txt and write report.md"]',
+        steps=[
+            ("", (_read_call(fresh_db / "data.txt"),)),
+            ("The total is 3.", ()),
+            ("The total is definitely 3.", ()),
+        ],
+    )
+    _install(monkeypatch, provider)
+
+    async def run() -> str:
+        job = await jobs.create_job("Read data and write a report", str(fresh_db))
+        jobs.start_job(job.id)
+        await asyncio.gather(jobs._running[job.id])
+        return job.id
+
+    job_id = asyncio.run(run())
+    done = get_job(job_id)
+    assert done is not None
+    assert done.status == "paused"
+    assert done.steps[0].status == "failed"
+    assert "write/execute" in done.steps[0].detail
+    assert not (fresh_db / "report.md").exists()

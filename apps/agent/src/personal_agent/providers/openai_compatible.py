@@ -24,7 +24,17 @@ BASE_URL_ENV = "OPENAI_BASE_URL"
 MODEL_ENV = "AGENT_MODEL"
 DEFAULT_BASE_URL = "https://ai-gateway.kilo.ai/api/v1"
 DEFAULT_MODEL = "kilo-auto/free"
-RATE_LIMIT_RETRIES = 4
+RATE_LIMIT_RETRIES = 6
+
+
+async def _rate_limit_sleep(attempt: int) -> None:
+    """Exponential backoff between gateway 429 retries: 2s, 4s, 8s, 16s, 16s.
+
+    The free router is shared and rate-limits in per-minute windows; the old
+    0.5s/1s/2s waits exhausted retries long before a window reset, which the
+    Golden Jobs run proved (two jobs died on 429s mid-flight).
+    """
+    await asyncio.sleep(min(2 ** (attempt + 1), 16))
 
 
 def auth_headers(api_key: str) -> dict[str, str]:
@@ -227,7 +237,7 @@ class OpenAICompatibleProvider:
                                 status_code=429,
                             ) from exc
                         raise
-                    await asyncio.sleep(0.5 * (2**attempt))
+                    await _rate_limit_sleep(attempt)
 
     async def _stream_single(
         self,

@@ -1,0 +1,332 @@
+{
+  "generated_at": "2026-12-09T06:11:36+00:00",
+  "jobs": {
+    "write_verify": {
+      "id": "write_verify",
+      "title": "Write a file and read it back",
+      "status": "succeeded",
+      "passed": true,
+      "durationSeconds": 97.9,
+      "jobId": "ef047067c2554991",
+      "reportPath": "C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\write_verify\\job-report-ef047067.md",
+      "detail": "completed 2 steps",
+      "steps": [
+        {
+          "title": "Create C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\write_verify\\hello.txt containing exactly: job runner works.",
+          "status": "succeeded",
+          "detail": "file_operations: Wrote 17 characters to C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\write_verify\\hello.txt (17 bytes). | read_file: job runner works. | Created hello.txt and verified its contents: job runner works."
+        },
+        {
+          "title": "Read hello.txt back and verify it contains exactly: job runner works.",
+          "status": "succeeded",
+          "detail": "read_file: job runner works. | Verified: hello.txt contains exactly \"job runner works.\""
+        }
+      ],
+      "failures": [],
+      "checkedAt": "2026-12-09T05:05:33+00:00"
+    },
+    "organize_files": {
+      "id": "organize_files",
+      "title": "Organize mixed files into folders with an index",
+      "status": "succeeded",
+      "passed": true,
+      "durationSeconds": 399.3,
+      "jobId": "3e58e4c4c6da4586",
+      "reportPath": "C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files\\job-report-3e58e4c4.md",
+      "detail": "completed 4 steps",
+      "steps": [
+        {
+          "title": "List the loose files in the workspace directory",
+          "status": "succeeded",
+          "detail": "list_directory: 4 entries in C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files:\nfile alpha.txt (23 B)\nfile beta.txt (21 B)\nfile readme.md (27 B)\nfile sales.csv (28 B) | The workspace contains exactly the four loose files: alpha.txt, beta.txt, readme.md, and sales.csv. I'll now create the folders and move each file into its extension folder. | file_operations: Folder ready: C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files\\txt | file_operations: Folder ready: C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files\\csv | file_operations: Folder ready: C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files\\md | Now I'll move each file into its matching folder. | file_operations: Moved file C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files\\alpha.txt to C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files\\txt\\alpha.txt. |"
+        },
+        {
+          "title": "Create txt, csv, and md subfolders inside the workspace",
+          "status": "succeeded",
+          "detail": "I'll continue moving the remaining files. Let me move beta.txt into txt/ next. | Let me check the current state of the directory to see what files remain. | list_directory: 4 entries in C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files:\ndir  csv/\ndir  md/\ndir  txt/\nfile index.txt (70 B) | It looks like the state has changed — alpha.txt was moved already, and now there's an index.txt at root too. Let me check what's inside each subfolder to understand the full picture. | list_directory: 2 entries in C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files\\txt:\nfile alpha.txt (23 B)\nfile beta.txt (21 B) | list_directory: 1 entries in C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files\\csv:\nfile sales.csv (28 B) | list_directory: 1 entries in C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files\\md:\nfile readme.md (27 B) | read_file: txt/\n- alpha.txt\n- beta.txt\n\ncsv/\n- sales.csv\n"
+        },
+        {
+          "title": "Move alpha.txt and beta.txt into txt/, sales.csv into csv/, and readme.md into md/",
+          "status": "succeeded",
+          "detail": "I'll verify the final state by reading index.txt and listing the workspace root to confirm everything is correctly organized. | read_file: txt/\n- alpha.txt\n- beta.txt\n\ncsv/\n- sales.csv\n\nmd/\n- readme.md | list_directory: 4 entries in C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files:\ndir  csv/\ndir  md/\ndir  txt/\nfile index.txt (70 B) | The workspace is fully organized. All four files have been moved into their extension folders (txt/ has alpha.txt and beta.txt, csv/ has sales.csv, md/ has readme.md), no loose files remain at the roo"
+        },
+        {
+          "title": "Write index.txt in the workspace root listing each moved file grouped by folder",
+          "status": "succeeded",
+          "detail": "file_operations: Wrote 62 characters to C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\organize_files\\index.txt (70 bytes). | Done. index.txt has been written at the workspace root listing alpha.txt and beta.txt under txt/, sales.csv under csv/, and readme.md under md/. All four files are moved into their extension folders w"
+        }
+      ],
+      "failures": [],
+      "checkedAt": "2026-12-09T05:07:10+00:00"
+    },
+    "project_pack": {
+      "id": "project_pack",
+      "title": "Create a project folder with three exact files",
+      "status": "succeeded",
+      "passed": true,
+      "durationSeconds": 277.1,
+      "jobId": "00e3b05e52eb44cf",
+      "reportPath": "C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\job-report-00e3b05e.md",
+      "detail": "completed 3 steps",
+      "steps": [
+        {
+          "title": "Create the project folder in C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack",
+          "status": "succeeded",
+          "detail": "file_operations: Folder ready: C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\project | file_operations: Wrote 93 characters to C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\project\\agenda.md (97 bytes). | file_operations: Wrote 24 characters to C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\project\\notes.txt (24 bytes). | file_operations: Wrote 43 characters to C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\project\\actions.csv (45 bytes). | All three files are written. Now listing the folder to confirm: | list_directory: 3 entries in C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\project:\nfile actions.csv (45 B)\nfile agenda.md (97 B)\nfile notes.txt (24 B) | Done. The `project` folder was created and contains all three files:\n- `agenda.md` — Launch Review agenda including 'Approve budget'\n- `notes.txt` — 'Decision: ship on Frid"
+        },
+        {
+          "title": "Create agenda.md, notes.txt, and actions.csv inside the project folder",
+          "status": "succeeded",
+          "detail": "file_operations: Folder ready: C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\project (already completed; replayed, not run again) | file_operations: Wrote 86 characters to C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\project\\agenda.md (90 bytes). | file_operations: Wrote 24 characters to C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\project\\notes.txt (24 bytes). | file_operations: Wrote 43 characters to C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\project\\actions.csv (45 bytes). | list_directory: 3 entries in C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\project:\nfile actions.csv (45 B)\nfile agenda.md (90 B)\nfile notes.txt (24 B) | Done. The `project` folder contains all three files:\n\n- `agenda.md` — Launch Review agenda including 'Approve budget'\n- `notes.txt` — 'Decision: ship on Friday'\n- `actions.csv` — header `task,o"
+        },
+        {
+          "title": "List the project folder contents to confirm all three files exist",
+          "status": "succeeded",
+          "detail": "list_directory: 3 entries in C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\project_pack\\project:\nfile actions.csv (45 B)\nfile agenda.md (90 B)\nfile notes.txt (24 B) | Confirmed — the `project` folder contains all three files:\n- `agenda.md` (90 B)\n- `notes.txt` (24 B)\n- `actions.csv` (45 B)"
+        }
+      ],
+      "failures": [],
+      "checkedAt": "2026-12-09T05:13:50+00:00"
+    },
+    "summarize_notes": {
+      "id": "summarize_notes",
+      "title": "Summarize three notes into one facts file",
+      "runtime": "local",
+      "status": "paused",
+      "passed": false,
+      "durationSeconds": 145.3,
+      "jobId": "45b8773d7590482d",
+      "reportPath": null,
+      "detail": "step failed: Read each .txt file — step ended without required tool use (no successful tool call happened in this step); carry it out with tools and verify the result; resume to retry",
+      "steps": [
+        {
+          "title": "List the files in the folder",
+          "status": "succeeded",
+          "detail": "list_directory: 1 entries in C:\\Users\\Raven\\AppData\\Local\\Temp\\personal-agent-golden\\workspace\\summarize_notes:\ndir  notes/ | The JSON format you provided is used to describe and execute functions in a personal agent system. Here's a breakdown of how to format your JSON:\n\n1. `name`: The name of the function you want to call."
+        },
+        {
+          "title": "Read each .txt file",
+          "status": "failed",
+          "detail": "step ended without required tool use (no successful tool call happened in this step); carry it out with tools and verify the result"
+        },
+        {
+          "title": "Extract summary details from files",
+          "status": "pending",
+          "detail": ""
+        },
+        {
+          "title": "Summarize the findings",
+          "status": "pending",
+          "detail": ""
+        },
+        {
+          "title": "Create summary.md",
+          "status": "pending",
+          "detail": ""
+        },
+        {
+          "title": "Verify facts in summary",
+          "status": "pending",
+          "detail": ""
+        },
+        {
+          "title": "Add approved budget, launch date, migration downtime, and training risk",
+          "status": "pending",
+          "detail": ""
+        }
+      ],
+      "failures": [
+        "job ended paused: step failed: Read each .txt file — step ended without required tool use (no successful tool call happened in this step); carry it out with tools and verify the result; resume to retry",
+        "summary.md is missing"
+      ],
+      "checkedAt": "2026-12-09T06:05:04+00:00"
+    },
+    "csv_report": {
+      "id": "csv_report",
+      "title": "Compute totals from a CSV into a report",
+      "runtime": "local",
+      "status": "paused",
+      "passed": false,
+      "durationSeconds": 246.2,
+      "jobId": "e2b771a62ad74f4f",
+      "reportPath": null,
+      "detail": "step failed: Group by product and calculate revenue per product — step ended without required tool use (no successful tool call happened in this step); carry it out with tools and verify the result; resume to retry",
+      "steps": [
+        {
+          "title": "Load the sales.csv file into the workspace",
+          "status": "succeeded",
+          "detail": "read_file: product,revenue\nWidget,120\nGadget,85\nWidget,30\nCable,45\n | The provided tool_response is in a string format, but it doesn't contain any valid JSON objects or tool functions that can be parsed. The string \"Widget,120\" and \"Gadget,85\" are just strings and don't"
+        },
+        {
+          "title": "Exclude the header row and read the content",
+          "status": "succeeded",
+          "detail": "read_file: product,revenue\nWidget,120\nGadget,85\nWidget,30\nCable,45\n | The provided text does not match any predefined function calls or tool responses from the given list. The text \"Widget,120,Gadget,85,Widget,30,Cable,45\" is simply a string of numbers and product names"
+        },
+        {
+          "title": "Count the number of rows excluding the header",
+          "status": "succeeded",
+          "detail": "read_file: product,revenue\nWidget,120\nGadget,85\nWidget,30\nCable,45\n | The given text is a JSON representation of a report. It contains the product and revenue information for two products: Widget and Gadget. The revenue figures for these products are provided as percent"
+        },
+        {
+          "title": "Sum the revenue column",
+          "status": "succeeded",
+          "detail": "read_file: product,revenue\nWidget,120\nGadget,85\nWidget,30\nCable,45\n | The tool received a request for product and revenue information. It provided data for Widget, Gadget, and Cable with their respective revenue amounts."
+        },
+        {
+          "title": "Group by product and calculate revenue per product",
+          "status": "failed",
+          "detail": "step ended without required tool use (no successful tool call happened in this step); carry it out with tools and verify the result"
+        },
+        {
+          "title": "Sort the products by revenue",
+          "status": "pending",
+          "detail": ""
+        },
+        {
+          "title": "Output the results into report.md",
+          "status": "pending",
+          "detail": ""
+        }
+      ],
+      "failures": [
+        "job ended paused: step failed: Group by product and calculate revenue per product — step ended without required tool use (no successful tool call happened in this step); carry it out with tools and verify the result; resume to retry",
+        "report.md is missing"
+      ],
+      "checkedAt": "2026-12-09T06:07:29+00:00"
+    }
+  },
+  "history": [
+    {
+      "id": "write_verify",
+      "passed": false,
+      "status": "running",
+      "durationSeconds": 56.5,
+      "checkedAt": "2026-12-09T04:56:36+00:00"
+    },
+    {
+      "id": "organize_files",
+      "passed": false,
+      "status": "running",
+      "durationSeconds": 75.6,
+      "checkedAt": "2026-12-09T04:57:32+00:00"
+    },
+    {
+      "id": "project_pack",
+      "passed": false,
+      "status": "running",
+      "durationSeconds": 73.5,
+      "checkedAt": "2026-12-09T04:58:48+00:00"
+    },
+    {
+      "id": "summarize_notes",
+      "passed": false,
+      "status": "running",
+      "durationSeconds": 200.1,
+      "checkedAt": "2026-12-09T05:00:01+00:00"
+    },
+    {
+      "id": "csv_report",
+      "passed": false,
+      "status": "running",
+      "durationSeconds": 50.8,
+      "checkedAt": "2026-12-09T05:03:21+00:00"
+    },
+    {
+      "id": "write_verify",
+      "passed": true,
+      "status": "succeeded",
+      "durationSeconds": 97.9,
+      "checkedAt": "2026-12-09T05:05:33+00:00"
+    },
+    {
+      "id": "organize_files",
+      "passed": true,
+      "status": "succeeded",
+      "durationSeconds": 399.3,
+      "checkedAt": "2026-12-09T05:07:10+00:00"
+    },
+    {
+      "id": "project_pack",
+      "passed": true,
+      "status": "succeeded",
+      "durationSeconds": 277.1,
+      "checkedAt": "2026-12-09T05:13:50+00:00"
+    },
+    {
+      "id": "summarize_notes",
+      "passed": false,
+      "status": "paused",
+      "durationSeconds": 220.0,
+      "checkedAt": "2026-12-09T05:18:27+00:00"
+    },
+    {
+      "id": "csv_report",
+      "passed": false,
+      "status": "paused",
+      "durationSeconds": 25.9,
+      "checkedAt": "2026-12-09T05:22:07+00:00"
+    },
+    {
+      "id": "summarize_notes",
+      "passed": false,
+      "status": "paused",
+      "durationSeconds": 169.2,
+      "checkedAt": "2026-12-09T05:38:31+00:00"
+    },
+    {
+      "id": "csv_report",
+      "passed": false,
+      "status": "paused",
+      "durationSeconds": 173.3,
+      "checkedAt": "2026-12-09T05:41:20+00:00"
+    },
+    {
+      "id": "summarize_notes",
+      "passed": false,
+      "status": "succeeded",
+      "runtime": "local",
+      "durationSeconds": 391.2,
+      "checkedAt": "2026-12-09T05:48:35+00:00"
+    },
+    {
+      "id": "csv_report",
+      "passed": false,
+      "status": "succeeded",
+      "runtime": "local",
+      "durationSeconds": 75.8,
+      "checkedAt": "2026-12-09T05:55:06+00:00"
+    },
+    {
+      "id": "summarize_notes",
+      "passed": false,
+      "status": "paused",
+      "runtime": "local",
+      "durationSeconds": 238.4,
+      "checkedAt": "2026-12-09T05:58:04+00:00"
+    },
+    {
+      "id": "csv_report",
+      "passed": false,
+      "status": "paused",
+      "runtime": "local",
+      "durationSeconds": 122.5,
+      "checkedAt": "2026-12-09T06:02:02+00:00"
+    },
+    {
+      "id": "summarize_notes",
+      "passed": false,
+      "status": "paused",
+      "runtime": "local",
+      "durationSeconds": 145.3,
+      "checkedAt": "2026-12-09T06:05:04+00:00"
+    },
+    {
+      "id": "csv_report",
+      "passed": false,
+      "status": "paused",
+      "runtime": "local",
+      "durationSeconds": 246.2,
+      "checkedAt": "2026-12-09T06:07:29+00:00"
+    }
+  ]
+}

@@ -330,6 +330,52 @@ def test_rate_limited_router_is_retried() -> None:
     assert attempts == ["kilo-auto/free", "kilo-auto/free"]
 
 
+def test_persistent_rate_limit_exhausts_backoff_then_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[int] = []
+    sleeps: list[int] = []
+
+    async def instant_sleep(attempt: int) -> None:
+        sleeps.append(attempt)
+
+    monkeypatch.setattr(
+        "personal_agent.providers.openai_compatible._rate_limit_sleep", instant_sleep
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "kilo-auto/free",
+                            "pricing": {"prompt": "0", "completion": "0"},
+                        }
+                    ]
+                },
+            )
+        calls.append(1)
+        return httpx.Response(429, json={"error": {"message": "rate limited"}})
+
+    async def run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAICompatibleProvider(
+                "https://example.test/v1", "kilo-auto/free", "test-key", client=client
+            )
+            with pytest.raises(ProviderError) as caught:
+                [chunk async for chunk in provider.stream([Message("user", "hi")])]
+            assert caught.value.status_code == 429
+            assert "rate-limited" in str(caught.value)
+
+    asyncio.run(run())
+    from personal_agent.providers.openai_compatible import RATE_LIMIT_RETRIES
+
+    assert len(calls) == RATE_LIMIT_RETRIES
+    assert sleeps == list(range(RATE_LIMIT_RETRIES - 1))
+
+
 def test_chunk_validation_rejects_malformed_payload() -> None:
     with pytest.raises(ValueError):
         CompletionChunk.model_validate({"choices": [{"delta": {"content": 42}}]})
